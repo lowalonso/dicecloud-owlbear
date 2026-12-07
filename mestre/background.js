@@ -9,8 +9,8 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken,
-} from "./comum.js?v=1.1.2";
-import { tamanhoToken } from "../embers.js?v=1.1.2";
+} from "./comum.js?v=1.2.0";
+import { tamanhoToken } from "../embers.js?v=1.2.0";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -110,12 +110,21 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=1.1.2"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=1.2.0"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
     icons: [{ icon: AQUI("./icones/espadas.svg"), label: "Adicionar ao combate", filter: so }],
     onClick: (ctx) => adicionarAoCombate(ctx.items),
+  });
+  OBR.contextMenu.create({
+    id: `${ID}/notas`,
+    icons: [{ icon: AQUI("./icones/livro.svg"), label: "Notas do puzzle", filter: { roles: ["GM"], max: 1, every: [{ key: ["metadata", `${ID}/marcador`], value: undefined, operator: "!=" }] } }],
+    onClick: async (ctx) => {
+      localStorage.setItem(K_FOCO, JSON.stringify({ ids: ctx.items.map((i) => i.id), at: Date.now() }));
+      await OBR.action.open();
+      OBR.broadcast.sendMessage(`${ID}/foco`, {}, { destination: "LOCAL" });
+    },
   });
   OBR.contextMenu.create({
     id: `${ID}/abrir`,

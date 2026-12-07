@@ -1,17 +1,17 @@
 // Mesa do Mestre (D&D 5e) — painel do Owlbear Rodeo.
 // Mestre: combate e iniciativa, bestiário, ataques e danos (Dice+), efeitos do Embers, marcadores no mapa.
 // Jogadores: veem a ordem de iniciativa e de quem é a vez.
-import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR, { buildImage } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
-  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm, idsDoMarcador,
+  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm, idsDoMarcador, bibliotecaNotas, salvarBibliotecaNotas,
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.1.2";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.1.2";
-import { lerFicha } from "./parser.js?v=1.1.2";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.1.2";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.1.2";
+} from "./comum.js?v=1.2.0";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.2.0";
+import { lerFicha } from "./parser.js?v=1.2.0";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.2.0";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.2.0";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -33,6 +33,7 @@ let resultado = null;           // último resultado de ataque / efeito
 let log = [];
 let marcadores = [];
 let cubos = {};
+let marcadorAberto = null;     // id do marcador com as notas abertas na aba Mapa
 const NOMES_ATR = { FOR: "Força", DES: "Destreza", CON: "Constituição", INT: "Inteligência", SAB: "Sabedoria", CAR: "Carisma" };
 
 // ---------- DOM ----------
@@ -732,14 +733,21 @@ function vistaMapa() {
       btn("📍 Clicar no mapa", () => marcadorNoClique(tipo, nota.value.trim(), soMestre.checked), "btn primario"),
       btn("Centro da tela", () => criarMarcador(tipo, nota.value.trim(), false, soMestre.checked), "btn"),
       btn("Pôr no token selecionado", () => criarMarcador(tipo, nota.value.trim(), true, soMestre.checked), "btn")),
-    marcadores.length ? el("div", { class: "lista-marcadores" }, marcadores.map((m) => el("div", { class: "marcador" },
-      el("span", { text: m.metadata[K_MARCADOR]?.texto || m.text?.plainText || m.name }),
+    el("div", { class: "linha" },
+      btn("📥 Importar notas de puzzles", abrirImportarNotas, "btn fantasma"),
+      Object.keys(bibliotecaNotas()).length ? el("span", { class: "nota pequena", text: `${Object.keys(bibliotecaNotas()).length} notas guardadas esperando marcador` }) : null),
+    marcadores.length ? el("div", { class: "lista-marcadores" }, marcadores.map((m) => el("div", { class: `marcador ${m.id === marcadorAberto ? "ativo" : ""}` },
+      el("button", { class: "nome-marcador", title: "Ver as notas do mestre", onclick: () => { marcadorAberto = marcadorAberto === m.id ? null : m.id; render(); } },
+        `${m.metadata[K_MARCADOR]?.explica ? "📜 " : ""}${m.metadata[K_MARCADOR]?.texto || m.text?.plainText || m.name}`),
       btn("◎", () => focar(m), "icone", { title: "Ir até" }),
       btn(m.visible ? "👁" : "🙈", async () => {
         const ids = await idsDoMarcador(m.id);
         await OBR.scene.items.updateItems(ids, (xs) => xs.forEach((x) => { x.visible = !m.visible; }));
       }, "icone", { title: m.visible ? "Visível (clique para esconder)" : "Escondido (clique para revelar)" }),
       btn("✕", async () => OBR.scene.items.deleteItems(await idsDoMarcador(m.id)), "icone", { title: "Apagar" })))) : el("p", { class: "nota", text: "Nenhum marcador nesta cena." })));
+
+  const mk = marcadores.find((m) => m.id === marcadorAberto);
+  if (mk) out.unshift(cartaoNotas(mk));
 
   out.push(el("div", { class: "card" }, el("h3", { text: "Cubos dos nove deuses trapaceiros (Omu)" }),
     el("div", { class: "cubos" }, DEUSES.map(([k, nome]) => {
@@ -765,6 +773,166 @@ function vistaMapa() {
     el("p", { class: "nota pequena", id: "statusDice" })));
   temDicePlus().then((ok) => { const s = $("statusDice"); if (s) s.textContent = ok ? "Dice+ conectado: as rolagens saem em 3D." : "Dice+ não respondeu: as rolagens usam o sorteio interno."; });
   return out;
+}
+
+// ---------- Notas do mestre nos marcadores (puzzles e armadilhas) ----------
+
+const CAMPOS_NOTA = [
+  ["resumo", "Resumo", "O que é, em uma ou duas frases."],
+  ["funcionamento", "Como funciona", "O que os jogadores veem, o que acontece quando mexem."],
+  ["pistas", "Pistas", "Uma por linha."],
+  ["solucao", "Solução", "Como resolver."],
+  ["testes", "Testes e CDs", "Um por linha. Ex.: Sabedoria (Percepção) CD 15: nota as placas soltas"],
+  ["consequencias", "Consequências / falha", "Ex.: 4d10 de dano de concussão, metade com Destreza CD 15"],
+  ["recompensa", "Recompensa", ""],
+  ["obs", "Notas extras", ""],
+];
+const LISTAS_NOTA = new Set(["pistas", "testes"]);
+
+/** Converte o formato do JSON importado (aceita listas ou texto) para o formato guardado. */
+function normalizarNota(n) {
+  const out = {};
+  if (n.titulo) out.titulo = String(n.titulo);
+  for (const [k] of CAMPOS_NOTA) {
+    let v = n[k];
+    if (v == null || v === "") continue;
+    if (LISTAS_NOTA.has(k)) {
+      if (!Array.isArray(v)) v = String(v).split("\n");
+      v = v.map((x) => (typeof x === "object" ? [x.teste, x.cd ? `CD ${x.cd}` : "", x.efeito ? `: ${x.efeito}` : ""].filter(Boolean).join(" ").replace(" :", ":") : String(x)).trim()).filter(Boolean);
+      if (v.length) out[k] = v;
+    } else out[k] = String(v).trim();
+  }
+  if (n.imagem) out.imagem = typeof n.imagem === "string" ? { url: n.imagem } : n.imagem;
+  return out;
+}
+
+/** Texto com botões para rolar os dados que aparecem nele (ex.: 4d10, 2d6+3). */
+function textoComDados(txt, rotulo) {
+  const partes = [];
+  let ultimo = 0;
+  for (const m of txt.matchAll(/\b(\d*d\d+(?:\s*[+-]\s*\d+)?)\b/gi)) {
+    partes.push(txt.slice(ultimo, m.index));
+    const not = m[1].replace(/\s+/g, "");
+    partes.push(el("button", { class: "dado-inline", title: `Rolar ${not}`, onclick: () => rolar(not, { rotulo: `${rotulo}: ${not}`, quem: "Mestre", secreto: prefs.secreto }) }, `🎲 ${m[1]}`));
+    ultimo = m.index + m[0].length;
+  }
+  partes.push(txt.slice(ultimo));
+  return partes;
+}
+
+async function salvarNota(m, explica) {
+  await OBR.scene.items.updateItems([m.id], (xs) => { xs[0].metadata[K_MARCADOR] = { ...xs[0].metadata[K_MARCADOR], explica }; });
+}
+
+function cartaoNotas(m) {
+  const meta = m.metadata[K_MARCADOR] || {};
+  const n = meta.explica || {};
+  const titulo = n.titulo || meta.nota || meta.texto || m.name;
+  const secoes = CAMPOS_NOTA.filter(([k]) => n[k]?.length).map(([k, rot]) => {
+    const corpo = LISTAS_NOTA.has(k)
+      ? el("ul", {}, n[k].map((l) => el("li", {}, textoComDados(l, titulo))))
+      : el("p", {}, textoComDados(n[k], titulo));
+    if (k === "solucao") return el("details", { class: "secao-nota" }, el("summary", { text: "Solução (clique para ver)" }), corpo);
+    return el("div", { class: "secao-nota" }, el("b", { text: rot }), corpo);
+  });
+  const img = n.imagem?.url ? el("div", { class: "img-nota" },
+    el("img", { src: n.imagem.url, alt: titulo, onclick: () => window.open(n.imagem.url, "_blank") }),
+    el("div", { class: "linha" },
+      btn("Pôr imagem no mapa (escondida)", () => imagemNoMapa(m, n.imagem, titulo), "btn"),
+      btn("Trocar", () => escolherImagem(m, n), "btn fantasma"))) : null;
+  return el("div", { class: "card notas-marcador" },
+    el("div", { class: "linha-topo" }, el("h3", { text: `${meta.texto?.split(" ")[0] || "📍"} ${titulo}` }), btn("✕", () => { marcadorAberto = null; render(); }, "icone", { title: "Fechar" })),
+    el("p", { class: "nota pequena", text: `${m.visible ? "Visível para os jogadores" : "Escondido dos jogadores"} · as notas só aparecem neste painel do mestre.` }),
+    secoes.length ? secoes : el("p", { class: "nota", text: "Sem notas ainda. Escreva como o puzzle funciona, as pistas, a solução e as CDs para ter tudo à mão na hora." }),
+    img,
+    el("div", { class: "linha" },
+      btn(secoes.length ? "Editar notas" : "Escrever notas", () => abrirEditorNotas(m), "btn primario"),
+      n.imagem?.url ? null : btn("🖼 Anexar imagem", () => escolherImagem(m, n), "btn"),
+      btn("◎ Ir até", () => focar(m), "btn fantasma")));
+}
+
+function abrirEditorNotas(m) {
+  const meta = m.metadata[K_MARCADOR] || {};
+  const n = meta.explica || {};
+  abrirModal(`Notas: ${meta.nota || meta.texto || m.name}`, (fechar) => {
+    const campos = {};
+    const tit = el("input", { type: "text", value: n.titulo || meta.nota || "", placeholder: "Título" });
+    const img = el("input", { type: "text", value: n.imagem?.url || "", placeholder: "Link da imagem (opcional)" });
+    const linhas = CAMPOS_NOTA.map(([k, rot, dica]) => {
+      const ta = el("textarea", { rows: k === "funcionamento" || k === "solucao" ? "4" : "2", placeholder: dica });
+      ta.value = LISTAS_NOTA.has(k) ? (n[k] || []).join("\n") : n[k] || "";
+      campos[k] = ta;
+      return el("label", { class: "campo" }, el("b", { text: rot }), ta);
+    });
+    return el("div", {},
+      el("label", { class: "campo" }, el("b", { text: "Título" }), tit),
+      linhas,
+      el("label", { class: "campo" }, el("b", { text: "Imagem" }), img),
+      el("p", { class: "nota pequena", text: "Fica salvo no marcador desta cena. Dados como 4d10 viram botões de rolar." }),
+      btn("Salvar", async () => {
+        const bruto = { titulo: tit.value.trim() };
+        for (const [k] of CAMPOS_NOTA) bruto[k] = campos[k].value;
+        const nova = normalizarNota(bruto);
+        if (img.value.trim()) nova.imagem = img.value.trim() === n.imagem?.url ? n.imagem : { url: img.value.trim() };
+        await salvarNota(m, nova);
+        fechar(); marcadorAberto = m.id; render();
+      }, "btn primario"));
+  });
+}
+
+async function escolherImagem(m, n) {
+  const baixadas = await OBR.assets.downloadImages(false, n.titulo || m.metadata[K_MARCADOR]?.nota || "", "PROP").catch(() => []);
+  const im = baixadas?.[0]?.image;
+  if (!im) return;
+  await salvarNota(m, { ...n, imagem: { url: im.url, width: im.width, height: im.height, mime: im.mime } });
+  aviso("Imagem anexada ao marcador.");
+}
+
+function medidas(url) {
+  return new Promise((ok) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok([1000, 1000]); i.src = url; });
+}
+
+async function imagemNoMapa(m, imagem, titulo) {
+  const [w, h] = imagem.width ? [imagem.width, imagem.height] : await medidas(imagem.url);
+  const mime = imagem.mime || (/\.png(\?|$)/i.test(imagem.url) ? "image/png" : /\.webp(\?|$)/i.test(imagem.url) ? "image/webp" : /\.gif(\?|$)/i.test(imagem.url) ? "image/gif" : "image/jpeg");
+  const dpi = await OBR.scene.grid.getDpi();
+  const it = buildImage({ url: imagem.url, width: w, height: h, mime }, { dpi: w / 4, offset: { x: 0, y: 0 } })
+    .position({ x: m.position.x, y: m.position.y + (m.height || dpi) + dpi * 0.3 })
+    .layer("PROP").visible(false).locked(false).name(`Imagem: ${titulo}`).build();
+  await OBR.scene.items.addItems([it]);
+  aviso("Imagem posta no mapa, escondida. Selecione e revele quando quiser mostrar aos jogadores.");
+}
+
+/** Importa notas em lote: liga às marcadores da cena pelo nome; as que não acharem marcador ficam guardadas. */
+function abrirImportarNotas() {
+  abrirModal("Importar notas de puzzles", (fechar) => {
+    const ta = el("textarea", { rows: "14", class: "mono", placeholder: '[\n {\n  "nome": "Cubo de Moa",\n  "titulo": "Altar de Moa",\n  "resumo": "...",\n  "funcionamento": "...",\n  "pistas": ["...", "..."],\n  "solucao": "...",\n  "testes": [{ "teste": "Inteligência (Religião)", "cd": 15, "efeito": "..." }],\n  "consequencias": "4d10 de dano...",\n  "recompensa": "...",\n  "imagem": "https://..."\n }\n]' });
+    const res = el("p", { class: "nota" });
+    return el("div", {},
+      el("p", { class: "nota", text: "Cole uma lista em JSON. O campo nome deve ser igual ao texto do marcador. As notas sem marcador nesta cena ficam guardadas e entram sozinhas quando você criar um marcador com esse nome." }),
+      ta, res,
+      btn("Importar", async () => {
+        try {
+          let lista = JSON.parse(ta.value);
+          if (!Array.isArray(lista)) lista = [lista];
+          const bib = bibliotecaNotas();
+          const porNome = new Map(marcadores.map((mk) => [norm(mk.metadata[K_MARCADOR]?.nota || mk.name), mk]));
+          let ligadas = 0, guardadas = 0;
+          for (const bruto of lista) {
+            const nome = bruto.nome || bruto.titulo;
+            if (!nome) continue;
+            const nota = normalizarNota(bruto);
+            bib[norm(nome)] = nota; guardadas++;
+            const mk = porNome.get(norm(nome));
+            if (mk) { await salvarNota(mk, nota); ligadas++; }
+          }
+          salvarBibliotecaNotas(bib);
+          res.textContent = `${guardadas} notas lidas, ${ligadas} ligadas a marcadores desta cena.`;
+          aviso(res.textContent);
+          if (ligadas || guardadas) setTimeout(() => { fechar(); render(); }, 900);
+        } catch (err) { res.textContent = `Não importei: ${err.message}`; }
+      }, "btn primario"));
+  });
 }
 
 async function salvarCubo(k, v) {
@@ -828,6 +996,7 @@ async function abrirFoco() {
   if (!foco || Date.now() - foco.at > 15000) return;
   localStorage.removeItem(K_FOCO);
   const [item] = await OBR.scene.items.getItems(foco.ids.slice(0, 1));
+  if (item?.metadata?.[K_MARCADOR]) { marcadorAberto = item.id; aba = "mapa"; render(); return; }
   const f = fichaDe(item);
   if (f?.m) {
     const m = await monstroPorId(f.m);
@@ -872,7 +1041,12 @@ async function iniciar() {
       const mudouPapel = p.role !== papel;
       papel = p.role;
       document.body.classList.toggle("jogador", papel !== "GM");
-      if (mudouPapel || nova.join() !== selecao.join()) { selecao = nova; if (!document.activeElement?.matches("input, textarea, select")) render(); }
+      if (mudouPapel || nova.join() !== selecao.join()) {
+        selecao = nova;
+        const mk = papel === "GM" && nova.length === 1 && marcadores.find((m) => m.id === nova[0]);
+        if (mk) { marcadorAberto = mk.id; aba = "mapa"; }
+        if (!document.activeElement?.matches("input, textarea, select")) render();
+      }
     });
     if (papel === "GM") monstros = await todosMonstros();
 

@@ -8,6 +8,7 @@ export const K_MARCADOR = `${ID}/marcador`;  // metadado de marcadores no mapa: 
 export const K_CUBOS = `${ID}/cubos`;        // metadado da sala: cubos dos deuses trapaceiros
 export const K_MEUS = `${ID}/meus-monstros`; // localStorage do mestre
 export const K_FOCO = `${ID}/foco`;
+export const K_NOTAS = `${ID}/notas-puzzles`; // localStorage: notas importadas esperando um marcador com o mesmo nome
 export const K_PENDENTE = `${ID}/marcador-pendente`; // localStorage: marcador esperando o clique no mapa
 export const K_TOKENS = `${ID}/tokens`;      // localStorage: imagem escolhida para cada monstro
 export const FERRAMENTA = `${ID}/ferramenta-marcador`;
@@ -32,7 +33,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=1.1.2", import.meta.url)).then((r) => r.json());
+  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=1.2.0", import.meta.url)).then((r) => r.json());
   return srd;
 }
 export function meusMonstros() {
@@ -158,6 +159,7 @@ export async function criarMarcadorEm(pos, { tipo = "puzzle", nota = "", soMestr
   const [, emoji, rot] = TIPOS_MARCADOR.find((t) => t[0] === tipo) || TIPOS_MARCADOR[0];
   const dpi = await OBR.scene.grid.getDpi();
   const texto = `${emoji} ${nota || rot}`;
+  const explica = notaDaBiblioteca(nota);
   const fs = Math.round(dpi * 0.42);
   const pad = Math.round(fs * 0.45);
   const larguraMax = dpi * 5;
@@ -170,7 +172,7 @@ export async function criarMarcadorEm(pos, { tipo = "puzzle", nota = "", soMestr
     .width(larguraTexto + pad * 2).height(alturaTexto + pad * 2).position({ x, y })
     .fillColor("#15121f").fillOpacity(0.92).strokeColor(borda).strokeWidth(Math.max(3, Math.round(dpi * 0.03))).strokeOpacity(1)
     .layer("TEXT").visible(!soMestre).locked(false).name(`${rot}${nota ? ": " + nota : ""}`)
-    .metadata({ [K_MARCADOR]: { tipo, nota, texto } })
+    .metadata({ [K_MARCADOR]: { tipo, nota, texto, ...(explica ? { explica } : {}) } })
     .build();
   const letras = buildText()
     .textType("PLAIN").plainText(texto).richText([{ type: "paragraph", children: [{ text: texto }] }])
@@ -183,6 +185,11 @@ export async function criarMarcadorEm(pos, { tipo = "puzzle", nota = "", soMestr
   await OBR.scene.items.addItems([caixa, letras]);
   return caixa;
 }
+
+/** Biblioteca local de notas de puzzle (importadas antes de existir o marcador), por nome normalizado. */
+export function bibliotecaNotas() { try { return JSON.parse(localStorage.getItem(K_NOTAS)) || {}; } catch { return {}; } }
+export function salvarBibliotecaNotas(b) { localStorage.setItem(K_NOTAS, JSON.stringify(b)); }
+export function notaDaBiblioteca(nome) { return nome ? bibliotecaNotas()[norm(nome)] || null : null; }
 
 /** Mostra/esconde ou apaga um marcador junto com o texto preso nele. */
 export async function idsDoMarcador(id) {

@@ -45,9 +45,17 @@ Ative na sala para todos (os jogadores só veem a ordem de iniciativa; o resto �
   parênteses) ou cuja imagem já foi escolhida antes liga a ficha sozinho.
 
 ## Mapa
-- **Marcadores**: quebra-cabeça, armadilha, porta secreta, tesouro, perigo, nota. São textos comuns da cena:
-  dá para arrastar e editar. **📍 Clicar no mapa** ativa a ferramenta Marcador do Mestre e o marcador nasce onde você
+- **Marcadores**: quebra-cabeça, armadilha, porta secreta, tesouro, perigo, nota. Cada um é uma caixa escura com o texto,
+  do tamanho da grade. **📍 Clicar no mapa** ativa a ferramenta Marcador do Mestre e o marcador nasce onde você
   clicar. Começam escondidos dos jogadores; revele, esconda, vá até ou apague pela lista.
+- **Notas do mestre no marcador**: selecione o marcador no mapa (ou clique no nome dele na lista, ou use o menu
+  "Notas do puzzle") e o painel mostra resumo, como funciona, pistas, solução (escondida até clicar), testes e CDs,
+  consequências e recompensa. Dados no texto (ex.: 4d10) viram botões de rolar. Dá para anexar uma imagem da sua
+  biblioteca do Owlbear e pô-la no mapa escondida, para revelar aos jogadores. As notas ficam no marcador, na cena.
+- **Importar notas de puzzles** (JSON): `[{ "nome": "Cubo de Moa", "titulo", "resumo", "funcionamento",
+  "pistas": [..], "solucao", "testes": [{ "teste", "cd", "efeito" }], "consequencias", "recompensa", "obs", "imagem": "url" }]`.
+  O `nome` casa com o texto do marcador (sem diferença de acento/maiúscula). Notas sem marcador na cena ficam guardadas
+  neste navegador e entram sozinhas quando você criar um marcador com esse nome.
 - **Cubos dos nove deuses trapaceiros** de Omu: quem pegou cada cubo, salvo na sala.
 - Rolagem livre, esconder/revelar tokens selecionados.
 
