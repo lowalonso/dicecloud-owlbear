@@ -7,11 +7,11 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.2.2";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.2.2";
-import { lerFicha } from "./parser.js?v=1.2.2";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.2.2";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.2.2";
+} from "./comum.js?v=1.2.3";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.2.3";
+import { lerFicha } from "./parser.js?v=1.2.3";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.2.3";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.2.3";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -503,7 +503,8 @@ function vistaBestiario() {
     el("div", { class: "linha" },
       btn("📋 Colar ficha", () => abrirImportar(""), "btn"),
       btn("Exportar meus", exportarMeus, "btn fantasma"),
-      btn("Importar arquivo", importarArquivo, "btn fantasma")),
+      btn("Importar arquivo", importarArquivo, "btn fantasma"),
+      btn("Colar lista (JSON)", abrirColarLista, "btn fantasma")),
     lista, blocoExclusivos());
   return out;
 }
@@ -676,20 +677,32 @@ function exportarMeus() {
   const a = el("a", { href: URL.createObjectURL(blob), download: "meus-monstros.json" });
   document.body.append(a); a.click(); a.remove();
 }
+function importarListaMonstros(lista) {
+  if (!Array.isArray(lista)) throw new Error("O arquivo deve ser uma lista de monstros.");
+  const validos = lista.filter((m) => m && m.n && m.ca && m.pv);
+  const ids = new Set(validos.map((m) => m.id));
+  salvarMeus([...meusMonstros().filter((m) => !ids.has(m.id)), ...validos]);
+  recarregarMonstros();
+  return `${validos.length} monstros importados.`;
+}
 function importarArquivo() {
   const inp = el("input", { type: "file", accept: ".json,application/json" });
   inp.addEventListener("change", async () => {
-    try {
-      const lista = JSON.parse(await inp.files[0].text());
-      if (!Array.isArray(lista)) throw new Error("O arquivo deve ser uma lista de monstros.");
-      const atuais = meusMonstros();
-      const ids = new Set(lista.map((m) => m.id));
-      salvarMeus([...atuais.filter((m) => !ids.has(m.id)), ...lista.filter((m) => m && m.n && m.ca && m.pv)]);
-      recarregarMonstros();
-      aviso(`${lista.length} monstros importados.`);
-    } catch (err) { aviso(`Não importei: ${err.message}`, true); }
+    try { aviso(importarListaMonstros(JSON.parse(await inp.files[0].text()))); } catch (err) { aviso(`Não importei: ${err.message}`, true); }
   });
   inp.click();
+}
+function abrirColarLista() {
+  abrirModal("Colar lista de monstros (JSON)", (fechar) => {
+    const ta = el("textarea", { rows: "12", class: "mono", id: "colarLista", placeholder: '[{ "n": "Nome", "ca": 13, "pv": 22, ... }]' });
+    const res = el("p", { class: "nota", id: "colarListaResultado" });
+    return el("div", {},
+      el("p", { class: "nota", text: "Cole aqui o conteúdo de um arquivo exportado (lista de fichas). Fichas com o mesmo id são substituídas." }),
+      ta, res,
+      btn("Importar", () => {
+        try { res.textContent = importarListaMonstros(JSON.parse(ta.value)); aviso(res.textContent); setTimeout(fechar, 900); } catch (err) { res.textContent = `Não importei: ${err.message}`; }
+      }, "btn primario", { id: "colarListaImportar" }));
+  });
 }
 
 async function recarregarMonstros() {
@@ -923,7 +936,7 @@ async function importarListaNotas(lista) {
 
 function abrirImportarNotas() {
   abrirModal("Importar notas de puzzles", (fechar) => {
-    const ta = el("textarea", { rows: "10", class: "mono", placeholder: '[\n {\n  "nome": "Cubo de Moa",\n  "titulo": "Altar de Moa",\n  "resumo": "...",\n  "funcionamento": "...",\n  "pistas": ["...", "..."],\n  "solucao": "...",\n  "testes": [{ "teste": "Inteligência (Religião)", "cd": 15, "efeito": "..." }],\n  "consequencias": "4d10 de dano...",\n  "recompensa": "...",\n  "imagem": "https://..."\n }\n]' });
+    const ta = el("textarea", { rows: "10", class: "mono", id: "colarNotas", placeholder: '[\n {\n  "nome": "Cubo de Moa",\n  "titulo": "Altar de Moa",\n  "resumo": "...",\n  "funcionamento": "...",\n  "pistas": ["...", "..."],\n  "solucao": "...",\n  "testes": [{ "teste": "Inteligência (Religião)", "cd": 15, "efeito": "..." }],\n  "consequencias": "4d10 de dano...",\n  "recompensa": "...",\n  "imagem": "https://..."\n }\n]' });
     const url = el("input", { type: "text", placeholder: "https://… (link de um arquivo .json)" });
     const res = el("p", { class: "nota" });
     const fazer = async (obter) => {
@@ -948,7 +961,7 @@ function abrirImportarNotas() {
         return r.json();
       }), "btn")),
       el("details", {}, el("summary", { text: "Ou colar o JSON" }), ta,
-        btn("Importar o texto colado", () => fazer(async () => JSON.parse(ta.value)), "btn importar-colado")),
+        btn("Importar o texto colado", () => fazer(async () => JSON.parse(ta.value)), "btn importar-colado", { id: "colarNotasImportar" })),
       res);
   });
 }
