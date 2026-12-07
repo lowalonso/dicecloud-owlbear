@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.2.7";
-import { createSync } from "./ddp.js?v=1.2.7";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.7";
+} from "./dicecloud.js?v=1.2.8";
+import { createSync } from "./ddp.js?v=1.2.8";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.8";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -462,7 +462,7 @@ async function efeitoDe(a, isSpell) {
     });
     const receita = receitaPara(info);
     const instr = instrucoes(receita, caster, alvos);
-    ultimoEfeito = { em: new Date().toLocaleTimeString("pt-BR"), acao: a.name, efeito: receita?.id || "nenhum", conjurador: caster?.name || "não achado", alvos: alvos.map((x) => x.name), instrucoes: instr.length };
+    ultimoEfeito = { em: new Date().toLocaleTimeString("pt-BR"), acao: a.name, efeito: receita?.id || "nenhum", conjurador: caster?.name || "não achado", alvos: alvos.map((x) => x.name), instrucoes: instr.map((i) => ({ id: i.id, ...i.effectProperties, variante: i.forceVariant })) };
     await enviar(instr, a.name);
     return { caster, alvo: alvos[0] };
   } catch (err) {

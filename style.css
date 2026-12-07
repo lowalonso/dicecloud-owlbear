@@ -341,3 +341,5 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 
 .check-row { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; cursor: pointer; }
 .check-row input { width: auto; margin: 0; }
+
+#embersDiag { word-break: break-all; white-space: pre-wrap; user-select: text; }
