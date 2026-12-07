@@ -1,5 +1,5 @@
 // Lê uma ficha de monstro colada como texto (do livro em PDF, D&D Beyond, 5etools...), em português ou inglês.
-import { ATRS, norm, novaChave } from "./comum.js?v=1.2.1";
+import { ATRS, norm, novaChave } from "./comum.js?v=1.2.2";
 
 const ATR_PALAVRA = {
   str: "FOR", strength: "FOR", for: "FOR", forca: "FOR",
@@ -33,6 +33,8 @@ function tipoDano(txt) {
   const t = norm(txt);
   for (const [en, pt] of Object.entries(DANO_EN)) if (t.startsWith(en)) return pt;
   for (const pt of DANO_PT) if (t.startsWith(norm(pt))) return pt;
+  const ALIAS = { gelido: "frio", igneo: "fogo", venenoso: "veneno", eletrico: "elétrico", forca: "energia", acido: "ácido", necrotico: "necrótico", psiquico: "psíquico" };
+  for (const [a, pt] of Object.entries(ALIAS)) if (t.startsWith(a)) return pt;
   return "";
 }
 
@@ -56,7 +58,7 @@ export function lerAcao(nome, desc) {
   let cd = desc.match(/DC\s*(\d+)\s+([A-Za-z]+)\s+saving/i);
   if (cd) o.cd = { v: Number(cd[1]), atr: ATR_PALAVRA[norm(cd[2])] || "DES" };
   if (!cd) {
-    cd = desc.match(/resist[eê]ncia (?:de|à|a) ([A-Za-zÀ-ú]+)\s*(?:com\s*)?CD\s*(\d+)/i) || desc.match(/CD\s*(\d+)\s*(?:de\s*)?([A-Za-zÀ-ú]+)/i);
+    cd = desc.match(/(?:resist[eê]ncia|salvaguarda)s? (?:de|à|a) ([A-Za-zÀ-ú]+)\s*(?:com\s*)?(?:CD|DC)\s*(\d+)/i) || desc.match(/CD\s*(\d+)\s*(?:de\s*)?([A-Za-zÀ-ú]+)/i);
     if (cd) {
       const [v, a] = /^\d+$/.test(cd[1]) ? [cd[1], cd[2]] : [cd[2], cd[1]];
       o.cd = { v: Number(v), atr: ATR_PALAVRA[norm(a)] || ATR_PALAVRA[norm(a).slice(0, 3)] || "DES" };
@@ -78,8 +80,9 @@ export function lerAcao(nome, desc) {
 function entradas(linhas) {
   const out = [];
   for (const l of linhas) {
-    const m = l.match(/^([A-ZÀ-Ý][^.:!?]{1,70}?(?:\([^)]{1,40}\))?)\s*[.:]\s+(.+)$/);
-    if (m && !/^(Hit|Acerto)$/i.test(m[1])) out.push({ n: m[1].trim(), d: m[2].trim() });
+    const m = l.match(/^([A-ZÀ-Ý][^.:!?]{1,70}?(?:\([^)]{1,70}\))?)\s*[.:]\*?\s+(.+)$/);
+    const nomeOk = m && !/^(Hit|Acerto|Dano|Corpo|Dist[aâ]ncia|Corpo a Corpo|Alvo)$/i.test(m[1].trim()) && !/[\d,]/.test(m[1].replace(/\([^)]*\)/g, "")) && m[1].trim().split(/\s+/).length <= 7;
+    if (nomeOk) out.push({ n: m[1].trim(), d: m[2].trim() });
     else if (out.length) out[out.length - 1].d += " " + l.trim();
   }
   return out;
