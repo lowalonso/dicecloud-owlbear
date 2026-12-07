@@ -232,7 +232,9 @@ export function instrucoes(r, caster, alvos = []) {
     if (!caster) return out;
     const alvo = alvosValidos[0];
     const rot = alvo ? angulo(caster.position, alvo.position) : 0;
-    out.push({ type: "effect", id: r.id, forceVariant: Math.floor(Math.random() * 6), effectProperties: { source: caster.position, rotation: rot, size: tamanhoToken(caster) * 2 } });
+    out.push({ type: "effect", id: r.id, forceVariant: Math.floor(Math.random() * 6), effectProperties: { source: caster.position, rotation: rot, size: tamanhoToken(caster) * 2.5 } });
+    // O corte é branco e some em mapas claros: um impacto colorido no alvo deixa o golpe visível.
+    if (alvo) out.push({ type: "effect", id: `generic.impact.orange.${1 + Math.floor(Math.random() * 5)}`, delay: 350, effectProperties: { source: alvo.position, size: Math.max(1, tamanhoToken(alvo)) * 1.6 } });
   }
   return out;
 }
