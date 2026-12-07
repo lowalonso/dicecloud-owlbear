@@ -49,6 +49,7 @@ function el(tag, props = {}, ...filhos) {
   for (const f of filhos.flat(Infinity)) if (f != null && f !== false) n.append(f instanceof Node ? f : document.createTextNode(String(f)));
   return n;
 }
+const trocar = (no, ...filhos) => no.replaceChildren(...filhos.flat(Infinity).filter((f) => f != null && f !== false));
 const btn = (texto, onclick, cls = "btn", extra = {}) => el("button", { class: cls, onclick, ...extra }, texto);
 let avisoTimer;
 function aviso(texto, erro = false) {
@@ -279,7 +280,7 @@ function render() {
   document.querySelectorAll("[data-aba]").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === aba));
   const main = $("main");
   const scroll = main.scrollTop;
-  main.replaceChildren(...(papel !== "GM" ? vistaJogador() : aba === "combate" ? vistaCombate() : aba === "bestiario" ? vistaBestiario() : aba === "mapa" ? vistaMapa() : vistaLog()));
+  trocar(main, ...(papel !== "GM" ? vistaJogador() : aba === "combate" ? vistaCombate() : aba === "bestiario" ? vistaBestiario() : aba === "mapa" ? vistaMapa() : vistaLog()));
   main.scrollTop = scroll;
   $("modo").querySelectorAll("button").forEach((b) => b.classList.toggle("ativo", b.dataset.modo === prefs.modo));
   $("secreto").classList.toggle("ativo", prefs.secreto);
@@ -435,8 +436,8 @@ function detalheCombatente(e, item, f) {
   const acoesBox = el("div", { class: "acoes-monstro" }, el("p", { class: "nota", text: "Carregando ficha…" }));
   box.append(seletorAlvo(item.id), acoesBox);
   mPromise.then((m) => {
-    if (!m) { acoesBox.replaceChildren(el("p", { class: "nota", text: "Ficha não encontrada no bestiário." })); return; }
-    acoesBox.replaceChildren(...blocoAcoes(m, item.id), el("div", { class: "salvs" },
+    if (!m) { trocar(acoesBox, el("p", { class: "nota", text: "Ficha não encontrada no bestiário." })); return; }
+    trocar(acoesBox, ...blocoAcoes(m, item.id), el("div", { class: "salvs" },
       ATRS.map((a) => btn(`${a} ${fmtMod(bonusSalv(m, a))}`, () => rolarD20(bonusSalv(m, a), prefs.modo, { rotulo: `${e.nome}: resistência de ${NOMES_ATR[a]}`, quem: e.nome, secreto: prefs.secreto }), "chip", { title: `Teste de resistência de ${NOMES_ATR[a]}` }))),
     btn("Abrir ficha completa", () => { aberto = { monstro: m, itemId: item.id }; aba = "bestiario"; render(); }, "btn fantasma"));
   });
@@ -489,7 +490,7 @@ function vistaBestiario() {
     let ms = monstros.filter((m) => filtro.grupo === "todos" || (filtro.grupo === "meus" ? m.meu : m.toa || m.meu));
     if (q) ms = ms.filter((m) => norm(m.n).includes(q) || norm(m.en).includes(q) || norm(m.tipo).includes(q));
     ms.sort((a, b) => a.n.localeCompare(b.n, "pt"));
-    lista.replaceChildren(...ms.slice(0, 120).map((m) => el("button", { class: "monstro", onclick: () => { aberto = { monstro: m, itemId: null }; render(); } },
+    trocar(lista, ...ms.slice(0, 120).map((m) => el("button", { class: "monstro", onclick: () => { aberto = { monstro: m, itemId: null }; render(); } },
       el("div", {}, el("b", { text: m.n }), m.en && m.en !== m.n ? el("small", { text: ` ${m.en}` }) : null, m.meu ? el("span", { class: "tag", text: "meu" }) : null),
       el("span", { class: "nd", text: `ND ${ndTexto(m.nd)}` }))),
     ms.length > 120 ? el("p", { class: "nota", text: `Mais ${ms.length - 120}… refine a busca.` }) : null,
@@ -584,7 +585,7 @@ function abrirImportar(nome) {
     const ler = () => {
       try {
         lido = lerFicha(ta.value);
-        previa.replaceChildren(el("b", { text: `${lido.n}: CA ${lido.ca}, PV ${lido.pv}, ND ${ndTexto(lido.nd)}` }),
+        trocar(previa, el("b", { text: `${lido.n}: CA ${lido.ca}, PV ${lido.pv}, ND ${ndTexto(lido.nd)}` }),
           el("ul", {}, lido.acoes.map((a) => el("li", { text: `${a.n} — ${resumoAcao(a) || "sem rolagem"}` }))));
       } catch (err) { lido = null; previa.textContent = err.message; }
     };
