@@ -7,7 +7,8 @@
 import OBR, { buildShape, buildText } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
-  ordenar, mudarCombate, novaChave, norm, adicionarAoCombate,
+  ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
+  K_FICHA, todosMonstros, tokensSalvos, salvarToken,
 } from "./comum.js";
 import { tamanhoToken } from "../embers.js";
 
@@ -127,12 +128,69 @@ function criarMenus() {
   });
 }
 
+// ---------- Ferramenta "clicar no mapa" para marcadores ----------
+
+async function criarFerramenta() {
+  await OBR.tool.create({
+    id: FERRAMENTA,
+    icons: [{ icon: AQUI("./icones/marcador.svg"), label: "Marcador do Mestre", filter: { roles: ["GM"] } }],
+    defaultMode: MODO_FERRAMENTA,
+  });
+  await OBR.tool.createMode({
+    id: MODO_FERRAMENTA,
+    icons: [{ icon: AQUI("./icones/marcador.svg"), label: "Pôr marcador", filter: { activeTools: [FERRAMENTA] } }],
+    cursors: [{ cursor: "crosshair" }],
+    async onToolClick(_ctx, ev) {
+      let p = null;
+      try { p = JSON.parse(localStorage.getItem(K_PENDENTE)); } catch { /* nada */ }
+      await criarMarcadorEm(ev.pointerPosition, p || { tipo: "nota", nota: "", soMestre: true });
+      localStorage.removeItem(K_PENDENTE);
+      await OBR.tool.activateTool("rodeo.owlbear.tool/move");
+      return false;
+    },
+  });
+}
+
+// ---------- Token arrastado da biblioteca: liga a ficha sozinho ----------
+
+let monstrosCache = null;
+const vistos = new Set();
+async function vincularAutomatico(itens) {
+  if (papel !== "GM") return;
+  const novos = itens.filter((i) => i.type === "IMAGE" && i.layer === "CHARACTER" && !i.metadata?.[K_FICHA] && i.createdUserId === eu && !vistos.has(i.id));
+  if (!novos.length) return;
+  novos.forEach((i) => vistos.add(i.id));
+  monstrosCache = await todosMonstros(); // o SRD fica em cache; "Meus" pode ter mudado
+  const salvos = tokensSalvos();
+  const porUrl = new Map(Object.entries(salvos).map(([id, img]) => [img?.image?.url, id]));
+  const porNome = new Map();
+  for (const m of monstrosCache) { porNome.set(norm(m.n), m); if (m.en) porNome.set(norm(m.en), m); }
+  const limpa = (n) => norm(n).replace(/\.(png|jpe?g|webp|gif)$/, "").replace(/[-_]+/g, " ").replace(/\b(token|top|topdown|round|redondo)\b/g, "").replace(/\s*\d+$/, "").replace(/\s+/g, " ").trim();
+  const ligar = [];
+  for (const it of novos) {
+    const id = porUrl.get(it.image?.url);
+    // "Passaro Gigante De Fogo (Giant Strider)": tenta o nome todo, o de fora e o de dentro dos parênteses
+    const nome = String(it.name || "");
+    const chaves = [nome, nome.replace(/\(.*\)/, ""), (nome.match(/\(([^)]+)\)/) || [])[1]].filter(Boolean).map(limpa);
+    const m = id ? monstrosCache.find((x) => x.id === id) : chaves.map((k) => porNome.get(k)).find(Boolean);
+    if (m) ligar.push([it.id, m]);
+  }
+  if (!ligar.length) return;
+  await OBR.scene.items.updateItems(ligar.map(([id]) => id), (its) => {
+    for (const it of its) {
+      const m = ligar.find(([id]) => id === it.id)[1];
+      it.metadata[K_FICHA] = { m: m.id, n: m.n, pv: m.pv, max: m.pv, tmp: 0, ca: m.ca, cond: [] };
+    }
+  });
+  OBR.notification.show(`Ficha ligada: ${[...new Set(ligar.map(([, m]) => m.n))].join(", ")}`, "DEFAULT");
+}
+
 OBR.onReady(async () => {
   [papel, eu] = await Promise.all([OBR.player.getRole(), OBR.player.getId()]);
   OBR.player.onChange(async (p) => {
     if (p.role !== papel) { papel = p.role; redesenhar(); }
   });
-  if (papel === "GM") criarMenus();
+  if (papel === "GM") { criarMenus(); criarFerramenta(); }
 
   const iniciar = async () => {
     ultimoAtual = null;
@@ -141,7 +199,7 @@ OBR.onReady(async () => {
   };
   if (await OBR.scene.isReady()) iniciar();
   OBR.scene.onReadyChange((pronta) => { if (pronta) iniciar(); });
-  OBR.scene.items.onChange(redesenhar);
+  OBR.scene.items.onChange((its) => { redesenhar(); vincularAutomatico(its); });
   OBR.scene.onMetadataChange((meta) => { aoMudarCombate(meta); redesenhar(); });
   OBR.scene.grid.onChange(redesenhar);
 

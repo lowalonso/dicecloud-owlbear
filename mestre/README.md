@@ -37,9 +37,17 @@ Ative na sala para todos (os jogadores só veem a ordem de iniciativa; o resto �
 - **Vincular aos selecionados** liga a ficha aos tokens (PV pela média ou rolados). Fichas próprias podem ser
   editadas, exportadas e importadas em JSON (ficam no navegador do mestre).
 
+## Tokens dos monstros
+- Na ficha do monstro, **Pôr no mapa**: na primeira vez abre a biblioteca de imagens do Owlbear já buscando pelo nome;
+  a imagem escolhida fica guardada e das próximas vezes os tokens (quantos quiser) vão direto para o centro da tela,
+  com a ficha ligada e, se marcado, já no combate.
+- Arrastar da biblioteca um token cujo nome é o de um monstro do bestiário (em português ou inglês, ou o nome entre
+  parênteses) ou cuja imagem já foi escolhida antes liga a ficha sozinho.
+
 ## Mapa
-- **Marcadores**: quebra-cabeça, armadilha, porta secreta, tesouro, perigo, nota. Começam escondidos dos
-  jogadores; revele, esconda, vá até ou apague pela lista.
+- **Marcadores**: quebra-cabeça, armadilha, porta secreta, tesouro, perigo, nota. São textos comuns da cena:
+  dá para arrastar e editar. **📍 Clicar no mapa** ativa a ferramenta Marcador do Mestre e o marcador nasce onde você
+  clicar. Começam escondidos dos jogadores; revele, esconda, vá até ou apague pela lista.
 - **Cubos dos nove deuses trapaceiros** de Omu: quem pegou cada cubo, salvo na sala.
 - Rolagem livre, esconder/revelar tokens selecionados.
 

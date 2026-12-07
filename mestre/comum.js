@@ -1,5 +1,5 @@
 // Peças compartilhadas da Mesa do Mestre: chaves, bestiário, fichas nos tokens e estado do combate.
-import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR, { buildText, buildImage } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 
 export const ID = "mesa-do-mestre";
 export const K_FICHA = `${ID}/ficha`;        // metadado do token: { m, n, pv, max, tmp, ca, cond[] }
@@ -7,7 +7,11 @@ export const K_COMBATE = `${ID}/combate`;    // metadado da cena: { ativo, rodad
 export const K_MARCADOR = `${ID}/marcador`;  // metadado de marcadores no mapa: { tipo, nota }
 export const K_CUBOS = `${ID}/cubos`;        // metadado da sala: cubos dos deuses trapaceiros
 export const K_MEUS = `${ID}/meus-monstros`; // localStorage do mestre
-export const K_FOCO = `${ID}/foco`;          // localStorage: tokens que o menu de contexto pediu para abrir
+export const K_FOCO = `${ID}/foco`;
+export const K_PENDENTE = `${ID}/marcador-pendente`; // localStorage: marcador esperando o clique no mapa
+export const K_TOKENS = `${ID}/tokens`;      // localStorage: imagem escolhida para cada monstro
+export const FERRAMENTA = `${ID}/ferramenta-marcador`;
+export const MODO_FERRAMENTA = `${ID}/modo-marcador`;          // localStorage: tokens que o menu de contexto pediu para abrir
 export const CANAL_ROLAGENS = "dicecloud-roller/roll"; // mesmo cartão de rolagem da ficha do DiceCloud
 export const CANAL_AVISO = `${ID}/aviso`;
 
@@ -141,3 +145,60 @@ export async function adicionarAoCombate(itens, rolarIni = true) {
   });
 }
 
+
+// ---------- Marcadores no mapa ----------
+
+export const TIPOS_MARCADOR = [["puzzle", "🧩", "Quebra-cabeça"], ["armadilha", "⚠️", "Armadilha"], ["segredo", "🚪", "Porta secreta"], ["tesouro", "💰", "Tesouro"], ["perigo", "💀", "Perigo"], ["nota", "📜", "Nota"]];
+
+/** Cria o marcador como um texto comum da cena (dá para arrastar e editar como qualquer texto do Owlbear). */
+export async function criarMarcadorEm(pos, { tipo = "puzzle", nota = "", soMestre = true } = {}) {
+  const [, emoji, rot] = TIPOS_MARCADOR.find((t) => t[0] === tipo) || TIPOS_MARCADOR[0];
+  const dpi = await OBR.scene.grid.getDpi();
+  const texto = `${emoji} ${nota || rot}`;
+  const cor = tipo === "perigo" || tipo === "armadilha" ? "#ff8a7a" : tipo === "tesouro" ? "#ffd36a" : "#f4e7ff";
+  const item = buildText()
+    .textType("PLAIN").plainText(texto).richText([{ type: "paragraph", children: [{ text: texto }] }])
+    .fontSize(Math.round(Math.max(18, dpi * 0.3))).fontWeight(700).fillColor(cor)
+    .strokeColor("#000000").strokeWidth(3).strokeOpacity(0.85)
+    .width("AUTO").height("AUTO")
+    .position({ x: Math.round(pos.x), y: Math.round(pos.y) })
+    .layer("TEXT").visible(!soMestre).locked(false)
+    .name(`${rot}${nota ? ": " + nota : ""}`)
+    .metadata({ [K_MARCADOR]: { tipo, nota } })
+    .build();
+  await OBR.scene.items.addItems([item]);
+  return item;
+}
+
+// ---------- Tokens dos monstros ----------
+
+export function tokensSalvos() {
+  try { return JSON.parse(localStorage.getItem(K_TOKENS)) || {}; } catch { return {}; }
+}
+export function salvarToken(monstroId, imagem) {
+  const t = tokensSalvos();
+  t[monstroId] = imagem;
+  localStorage.setItem(K_TOKENS, JSON.stringify(t));
+}
+
+/** Põe N tokens do monstro na cena, perto de "centro", já com a ficha vinculada. */
+export async function porTokens(m, imagem, qtd, centro, { escondido = false, rolarPV = false, rolarDV = null } = {}) {
+  const dpi = await OBR.scene.grid.getDpi();
+  const lado = Math.ceil(Math.sqrt(qtd));
+  const tam = Math.max(1, (imagem.scale?.x || 1) * (imagem.image.width / (imagem.grid.dpi || imagem.image.width))) * dpi;
+  const itens = [];
+  for (let i = 0; i < qtd; i++) {
+    const pv = rolarPV && rolarDV ? Math.max(1, rolarDV(m.dv)) : m.pv;
+    const x = centro.x + ((i % lado) - (lado - 1) / 2) * tam;
+    const y = centro.y + (Math.floor(i / lado) - (lado - 1) / 2) * tam;
+    itens.push(buildImage(imagem.image, imagem.grid)
+      .scale(imagem.scale || { x: 1, y: 1 }).rotation(imagem.rotation || 0)
+      .text(imagem.text).textItemType(imagem.textItemType || "LABEL")
+      .name(m.n).layer("CHARACTER").visible(!escondido).locked(false)
+      .position({ x: Math.round(x), y: Math.round(y) })
+      .metadata({ [K_FICHA]: { m: m.id, n: m.n, pv, max: pv, tmp: 0, ca: m.ca, cond: [] } })
+      .build());
+  }
+  await OBR.scene.items.addItems(itens);
+  return itens;
+}

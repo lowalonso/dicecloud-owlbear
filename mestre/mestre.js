@@ -1,9 +1,10 @@
 // Mesa do Mestre (D&D 5e) — painel do Owlbear Rodeo.
 // Mestre: combate e iniciativa, bestiário, ataques e danos (Dice+), efeitos do Embers, marcadores no mapa.
 // Jogadores: veem a ordem de iniciativa e de quem é a vez.
-import OBR, { buildLabel } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
-  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
+  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm,
+  tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
 } from "./comum.js";
@@ -551,6 +552,7 @@ function fichaCompleta(m, itemIdFixo) {
         aba = "combate"; render();
       }, "btn")),
     el("label", { class: "check" }, el("input", { type: "checkbox", ...(prefs.pvRolado ? { checked: true } : {}), onchange: (ev) => { prefs.pvRolado = ev.target.checked; salvarPrefs(); } }), `PV rolados (${m.dv || "—"}) em vez da média (${m.pv})`)));
+  out.push(cartaoPorNoMapa(m));
   out.push(seletorAlvo(atacanteId));
   out.push(el("div", { class: "acoes-monstro" }, blocoAcoes(m, atacanteId)));
   out.push(el("div", { class: "linha" },
@@ -562,6 +564,42 @@ function fichaCompleta(m, itemIdFixo) {
     }, "btn fantasma perigo") : null));
   if (!m.meu) out.push(el("p", { class: "nota pequena", text: "Ficha do SRD 5.1 (licença CC-BY 4.0, Wizards of the Coast). Textos especiais podem estar em inglês." }));
   return out;
+}
+
+/** Pôr tokens do monstro no mapa: usa a imagem já escolhida antes, ou abre a biblioteca já buscando pelo nome. */
+function cartaoPorNoMapa(m) {
+  const salvo = tokensSalvos()[m.id];
+  const qtd = el("input", { type: "number", class: "ini", value: "1", min: "1", max: "20" });
+  const esconder = el("input", { type: "checkbox" });
+  const combateCk = el("input", { type: "checkbox", checked: true });
+  const por = async (trocar) => {
+    let imagem = trocar ? null : salvo;
+    if (!imagem) {
+      const busca = norm(m.n).replace(/\s*\(.*\)/, "");
+      const [escolhida] = await OBR.assets.downloadImages(false, busca, "CHARACTER");
+      if (!escolhida) return;
+      imagem = escolhida;
+      salvarToken(m.id, imagem);
+    }
+    const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+    const centro = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
+    const n = Math.min(20, Math.max(1, Number(qtd.value) || 1));
+    const itensNovos = await porTokens(m, imagem, n, centro, { escondido: esconder.checked, rolarPV: prefs.pvRolado, rolarDV: (dv) => rolarLocal(dv).total });
+    if (combateCk.checked) await adicionarAoCombate(itensNovos);
+    aviso(`${n} × ${m.n} no centro da tela${combateCk.checked ? ", já no combate" : ""}.`);
+    render();
+  };
+  return el("div", { class: "card" },
+    el("h3", { text: "Pôr no mapa" }),
+    el("div", { class: "linha" },
+      el("span", { text: "Quantos:" }), qtd,
+      btn(salvo ? `Pôr ${m.n}` : "Escolher token e pôr", () => por(false), "btn primario"),
+      salvo ? btn("Trocar imagem", () => por(true), "btn fantasma") : null),
+    el("label", { class: "check" }, combateCk, "Já pôr no combate (iniciativa rolada)"),
+    el("label", { class: "check" }, esconder, "Escondidos dos jogadores (revele depois)"),
+    el("p", { class: "nota pequena", text: salvo
+      ? "Usa a imagem escolhida da última vez. Arrastar esse token da biblioteca também liga a ficha sozinho."
+      : "Na primeira vez abre a sua biblioteca já buscando pelo nome; a escolha fica guardada para as próximas." }));
 }
 
 const stat = (rot, v, sub) => el("div", { class: "stat" }, el("small", { text: rot }), el("b", { text: v }), sub ? el("span", { text: sub }) : null);
@@ -660,11 +698,9 @@ async function recarregarMonstros() {
 
 // ---------- Mapa: marcadores, cubos, ferramentas ----------
 
-const TIPOS_MARCADOR = [["puzzle", "🧩", "Quebra-cabeça"], ["armadilha", "⚠️", "Armadilha"], ["segredo", "🚪", "Porta secreta"], ["tesouro", "💰", "Tesouro"], ["perigo", "💀", "Perigo"], ["nota", "📜", "Nota"]];
 const DEUSES = [["moa", "Moa"], ["kubazan", "Kubazan"], ["nangnang", "Nangnang"], ["shagambi", "Shagambi"], ["unkh", "Unkh"], ["wongo", "Wongo"], ["obolaka", "Obo'laka"], ["ijin", "I'jin"], ["papazotl", "Papazotl"]];
 
 async function criarMarcador(tipo, nota, noToken, soMestre) {
-  const [, emoji, rot] = TIPOS_MARCADOR.find((t) => t[0] === tipo);
   let pos;
   const sel = selecao.length ? await OBR.scene.items.getItems(selecao) : [];
   if (noToken && sel[0]) pos = sel[0].position;
@@ -672,13 +708,14 @@ async function criarMarcador(tipo, nota, noToken, soMestre) {
     const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
     pos = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
   }
-  const dpi = await OBR.scene.grid.getDpi();
-  const item = buildLabel().plainText(`${emoji} ${nota || rot}`).position(pos).fontSize(Math.max(18, dpi * 0.25))
-    .backgroundColor(tipo === "perigo" || tipo === "armadilha" ? "#5a1d1d" : "#2a2440").backgroundOpacity(0.85)
-    .layer("TEXT").visible(!soMestre).name(`${rot}: ${nota || ""}`.trim())
-    .metadata({ [K_MARCADOR]: { tipo, nota } }).build();
-  await OBR.scene.items.addItems([item]);
-  aviso(soMestre ? "Marcador criado (só você vê até revelar)." : "Marcador criado.");
+  await criarMarcadorEm(pos, { tipo, nota, soMestre });
+  aviso(soMestre ? "Marcador criado e escondido dos jogadores. Arraste no mapa para posicionar." : "Marcador criado. Arraste no mapa para posicionar.");
+}
+
+async function marcadorNoClique(tipo, nota, soMestre) {
+  localStorage.setItem(K_PENDENTE, JSON.stringify({ tipo, nota, soMestre, at: Date.now() }));
+  await OBR.tool.activateTool(FERRAMENTA);
+  aviso("Clique no mapa onde o marcador deve ficar.");
 }
 
 function vistaMapa() {
@@ -692,7 +729,8 @@ function vistaMapa() {
   out.push(el("div", { class: "card" }, el("h3", { text: "Marcadores no mapa" }), tipos, nota,
     el("label", { class: "check" }, soMestre, "Só o mestre vê (revele quando os jogadores descobrirem)"),
     el("div", { class: "linha" },
-      btn("Pôr no centro da tela", () => criarMarcador(tipo, nota.value.trim(), false, soMestre.checked), "btn primario"),
+      btn("📍 Clicar no mapa", () => marcadorNoClique(tipo, nota.value.trim(), soMestre.checked), "btn primario"),
+      btn("Centro da tela", () => criarMarcador(tipo, nota.value.trim(), false, soMestre.checked), "btn"),
       btn("Pôr no token selecionado", () => criarMarcador(tipo, nota.value.trim(), true, soMestre.checked), "btn")),
     marcadores.length ? el("div", { class: "lista-marcadores" }, marcadores.map((m) => el("div", { class: "marcador" },
       el("span", { text: m.text?.plainText || m.name }),
