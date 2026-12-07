@@ -9,8 +9,8 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken,
-} from "./comum.js?v=1.1.1";
-import { tamanhoToken } from "../embers.js?v=1.1.1";
+} from "./comum.js?v=1.1.2";
+import { tamanhoToken } from "../embers.js?v=1.1.2";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -110,7 +110,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=1.1.1"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=1.1.2"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -164,8 +164,9 @@ async function vincularAutomatico(itens) {
   const salvos = tokensSalvos();
   const porUrl = new Map(Object.entries(salvos).map(([id, img]) => [img?.image?.url, id]));
   const porNome = new Map();
-  for (const m of monstrosCache) { porNome.set(norm(m.n), m); if (m.en) porNome.set(norm(m.en), m); }
   const limpa = (n) => norm(n).replace(/\.(png|jpe?g|webp|gif)$/, "").replace(/[-_]+/g, " ").replace(/\b(token|top|topdown|round|redondo)\b/g, "").replace(/\s*\d+$/, "").replace(/\s+/g, " ").trim();
+  const chavesDe = (n) => [n, n.replace(/\(.*\)/, ""), (n.match(/\(([^)]+)\)/) || [])[1]].filter(Boolean).map(limpa);
+  for (const m of monstrosCache) for (const k of [...chavesDe(m.n), ...chavesDe(m.en || "")]) if (k && !porNome.has(k)) porNome.set(k, m);
   const ligar = [];
   for (const it of novos) {
     const id = porUrl.get(it.image?.url);

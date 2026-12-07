@@ -3,15 +3,15 @@
 // Jogadores: veem a ordem de iniciativa e de quem é a vez.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
-  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm,
+  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm, idsDoMarcador,
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.1.1";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.1.1";
-import { lerFicha } from "./parser.js?v=1.1.1";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.1.1";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.1.1";
+} from "./comum.js?v=1.1.2";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.1.2";
+import { lerFicha } from "./parser.js?v=1.1.2";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.1.2";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.1.2";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -733,10 +733,13 @@ function vistaMapa() {
       btn("Centro da tela", () => criarMarcador(tipo, nota.value.trim(), false, soMestre.checked), "btn"),
       btn("Pôr no token selecionado", () => criarMarcador(tipo, nota.value.trim(), true, soMestre.checked), "btn")),
     marcadores.length ? el("div", { class: "lista-marcadores" }, marcadores.map((m) => el("div", { class: "marcador" },
-      el("span", { text: m.text?.plainText || m.name }),
+      el("span", { text: m.metadata[K_MARCADOR]?.texto || m.text?.plainText || m.name }),
       btn("◎", () => focar(m), "icone", { title: "Ir até" }),
-      btn(m.visible ? "👁" : "🙈", () => OBR.scene.items.updateItems([m.id], (xs) => { xs[0].visible = !xs[0].visible; }), "icone", { title: m.visible ? "Visível (clique para esconder)" : "Escondido (clique para revelar)" }),
-      btn("✕", () => OBR.scene.items.deleteItems([m.id]), "icone", { title: "Apagar" })))) : el("p", { class: "nota", text: "Nenhum marcador nesta cena." })));
+      btn(m.visible ? "👁" : "🙈", async () => {
+        const ids = await idsDoMarcador(m.id);
+        await OBR.scene.items.updateItems(ids, (xs) => xs.forEach((x) => { x.visible = !m.visible; }));
+      }, "icone", { title: m.visible ? "Visível (clique para esconder)" : "Escondido (clique para revelar)" }),
+      btn("✕", async () => OBR.scene.items.deleteItems(await idsDoMarcador(m.id)), "icone", { title: "Apagar" })))) : el("p", { class: "nota", text: "Nenhum marcador nesta cena." })));
 
   out.push(el("div", { class: "card" }, el("h3", { text: "Cubos dos nove deuses trapaceiros (Omu)" }),
     el("div", { class: "cubos" }, DEUSES.map(([k, nome]) => {

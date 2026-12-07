@@ -1,5 +1,5 @@
 // Peças compartilhadas da Mesa do Mestre: chaves, bestiário, fichas nos tokens e estado do combate.
-import OBR, { buildText, buildImage } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR, { buildText, buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 
 export const ID = "mesa-do-mestre";
 export const K_FICHA = `${ID}/ficha`;        // metadado do token: { m, n, pv, max, tmp, ca, cond[] }
@@ -32,7 +32,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=1.1.1", import.meta.url)).then((r) => r.json());
+  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=1.1.2", import.meta.url)).then((r) => r.json());
   return srd;
 }
 export function meusMonstros() {
@@ -150,24 +150,44 @@ export async function adicionarAoCombate(itens, rolarIni = true) {
 
 export const TIPOS_MARCADOR = [["puzzle", "🧩", "Quebra-cabeça"], ["armadilha", "⚠️", "Armadilha"], ["segredo", "🚪", "Porta secreta"], ["tesouro", "💰", "Tesouro"], ["perigo", "💀", "Perigo"], ["nota", "📜", "Nota"]];
 
-/** Cria o marcador como um texto comum da cena (dá para arrastar e editar como qualquer texto do Owlbear). */
+/**
+ * Cria o marcador: uma caixa escura (o item que se arrasta, com o metadado) e o texto preso nela.
+ * O tamanho sai da grade da cena, para ficar legível em mapas de qualquer resolução.
+ */
 export async function criarMarcadorEm(pos, { tipo = "puzzle", nota = "", soMestre = true } = {}) {
   const [, emoji, rot] = TIPOS_MARCADOR.find((t) => t[0] === tipo) || TIPOS_MARCADOR[0];
   const dpi = await OBR.scene.grid.getDpi();
   const texto = `${emoji} ${nota || rot}`;
-  const cor = tipo === "perigo" || tipo === "armadilha" ? "#ff8a7a" : tipo === "tesouro" ? "#ffd36a" : "#f4e7ff";
-  const item = buildText()
-    .textType("PLAIN").plainText(texto).richText([{ type: "paragraph", children: [{ text: texto }] }])
-    .fontSize(Math.round(Math.max(18, dpi * 0.3))).fontWeight(700).fillColor(cor)
-    .strokeColor("#000000").strokeWidth(3).strokeOpacity(0.85)
-    .width("AUTO").height("AUTO")
-    .position({ x: Math.round(pos.x), y: Math.round(pos.y) })
-    .layer("TEXT").visible(!soMestre).locked(false)
-    .name(`${rot}${nota ? ": " + nota : ""}`)
-    .metadata({ [K_MARCADOR]: { tipo, nota } })
+  const fs = Math.round(dpi * 0.42);
+  const pad = Math.round(fs * 0.45);
+  const larguraMax = dpi * 5;
+  const larguraTexto = Math.min(larguraMax, Math.ceil([...texto].length * fs * 0.56));
+  const linhas = Math.max(1, Math.ceil(([...texto].length * fs * 0.56) / larguraMax));
+  const alturaTexto = Math.ceil(linhas * fs * 1.3);
+  const borda = tipo === "perigo" || tipo === "armadilha" ? "#ff6b5a" : tipo === "tesouro" ? "#ffcc4d" : "#c9a7ff";
+  const x = Math.round(pos.x - larguraTexto / 2 - pad), y = Math.round(pos.y - alturaTexto / 2 - pad);
+  const caixa = buildShape().shapeType("RECTANGLE")
+    .width(larguraTexto + pad * 2).height(alturaTexto + pad * 2).position({ x, y })
+    .fillColor("#15121f").fillOpacity(0.92).strokeColor(borda).strokeWidth(Math.max(3, Math.round(dpi * 0.03))).strokeOpacity(1)
+    .layer("TEXT").visible(!soMestre).locked(false).name(`${rot}${nota ? ": " + nota : ""}`)
+    .metadata({ [K_MARCADOR]: { tipo, nota, texto } })
     .build();
-  await OBR.scene.items.addItems([item]);
-  return item;
+  const letras = buildText()
+    .textType("PLAIN").plainText(texto).richText([{ type: "paragraph", children: [{ text: texto }] }])
+    .fontSize(fs).fontWeight(700).fillColor("#ffffff").fillOpacity(1).strokeWidth(0).lineHeight(1.25)
+    .width(larguraTexto + pad).height(alturaTexto).textAlign("CENTER").textAlignVertical("MIDDLE")
+    .position({ x: x + Math.round(pad / 2), y: y + pad })
+    .attachedTo(caixa.id).disableHit(true).locked(true)
+    .layer("TEXT").visible(!soMestre).name(texto)
+    .build();
+  await OBR.scene.items.addItems([caixa, letras]);
+  return caixa;
+}
+
+/** Mostra/esconde ou apaga um marcador junto com o texto preso nele. */
+export async function idsDoMarcador(id) {
+  const anexos = await OBR.scene.items.getItemAttachments([id]).catch(() => []);
+  return [...new Set([id, ...anexos.map((a) => a.id)])];
 }
 
 // ---------- Tokens dos monstros ----------
