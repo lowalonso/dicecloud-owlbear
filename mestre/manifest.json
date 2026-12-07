@@ -1,0 +1,16 @@
+{
+  "name": "Mesa do Mestre (D&D 5e)",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "author": "lowalonso",
+  "description": "Painel do mestre para D&D 5e: iniciativa, bestiário, combate dos monstros com rolagens no Dice+, efeitos do Embers e marcadores no mapa.",
+  "icon": "/dicecloud-owlbear/mestre/icon.svg",
+  "action": {
+    "title": "Mesa do Mestre",
+    "icon": "/dicecloud-owlbear/mestre/icon.svg",
+    "popover": "/dicecloud-owlbear/mestre/index.html",
+    "height": 820,
+    "width": 480
+  },
+  "background_url": "/dicecloud-owlbear/mestre/background.html"
+}

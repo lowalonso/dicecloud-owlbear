@@ -4,6 +4,7 @@ import {
   rollD20, d20Result, rollNotation, fmtMod, clip,
 } from "./dicecloud.js";
 import { createSync } from "./ddp.js";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -19,7 +20,7 @@ const store = {
   },
 };
 
-let config = store.get(CFG_KEY, { link: "", token: "", proxy: "" });
+let config = store.get(CFG_KEY, { link: "", token: "", proxy: "", tokenId: "" });
 let sheet = null;
 let lastText = "";
 let mode = "normal";
@@ -428,14 +429,57 @@ function tabAcoes(s) {
 const dmgLabel = (a, d) => `${a.name} (${d.damageType === "healing" ? "cura" : `dano${d.damageType ? " " + damagePt(d.damageType) : ""}`})`;
 let busy = false;
 
+// ---------- Efeitos visuais (Embers) ----------
+
+/** Token do personagem: o vinculado nas Opções, senão o token com o nome da ficha, senão um seu que esteja selecionado. */
+async function meuToken(selecao) {
+  if (!OBR.isAvailable) return null;
+  if (config.tokenId) {
+    const [item] = await OBR.scene.items.getItems([config.tokenId]).catch(() => []);
+    if (item) return item;
+  }
+  const nome = (sheet?.name || "").trim().toLowerCase();
+  if (nome) {
+    const achados = await OBR.scene.items.getItems((i) => i.layer === "CHARACTER" && (i.name || "").trim().toLowerCase() === nome).catch(() => []);
+    if (achados.length) return achados[0];
+  }
+  const eu = await OBR.player.getId();
+  return selecao.find((i) => i.createdUserId === eu) || null;
+}
+
+/** Dispara o efeito da ação/magia: do seu token até os tokens selecionados. Devolve o contexto para o marcador de resultado. */
+async function efeitoDe(a, isSpell) {
+  if (!OBR.isAvailable || !embersAtivo()) return null;
+  try {
+    const selecao = await itensSelecionados();
+    const caster = await meuToken(selecao);
+    const alvos = selecao.filter((i) => i.layer === "CHARACTER" && (!caster || i.id !== caster.id));
+    const info = infoDe({
+      nome: a.name, danos: a.damages, ataque: a.attackBonus != null, magia: isSpell,
+      alcance: a.range || "", texto: `${a.summary || ""} ${a.description || ""}`,
+    });
+    await enviar(instrucoes(receitaPara(info), caster, alvos), a.name);
+    return { caster, alvo: alvos[0] };
+  } catch {
+    return null; // efeito é enfeite: nunca atrapalha a rolagem
+  }
+}
+
+function efeitoResultado(fx, outcome) {
+  if (!fx || !outcome) return;
+  const tipo = outcome.nat === 20 ? "critico" : outcome.nat === 1 ? "falha" : null;
+  if (tipo) enviar(instrucoesResultado(tipo, fx.caster, fx.alvo), tipo).catch(() => {});
+}
+
 /** Usar/Conjurar: gasta o que precisa, avisa a mesa e já rola o ataque e os danos. */
-async function useAndRoll(a, label, sub, text) {
+async function useAndRoll(a, label, sub, text, isSpell = false) {
   if (busy) return;
   busy = true;
   const warning = spendFor(a);
   try {
     await announce(label, [...sub, a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
-    if (a.attackBonus != null) await rollCheck(`${a.name} (ataque)`, a.attackBonus, 0);
+    const fx = await efeitoDe(a, isSpell);
+    if (a.attackBonus != null) efeitoResultado(fx, await rollCheck(`${a.name} (ataque)`, a.attackBonus, 0));
     for (const d of a.damages) if (d.notation) await rollDice(dmgLabel(a, d), d.notation);
   } finally {
     busy = false;
@@ -447,7 +491,7 @@ const useAction = (a) => useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionTy
 const castSpell = (sp) => useAndRoll(
   sp, `conjura ${sp.name}`,
   [sp.level === 0 ? "Truque" : `${sp.level}º círculo`, sp.range, sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
-  sp.summary || sp.description);
+  sp.summary || sp.description, true);
 const shareBtn = (verb, name, text) =>
   el("button", { class: "chip-btn", text: "Mostrar a todos", onclick: () => announce(`${verb} ${name}`, [], text) });
 
@@ -685,7 +729,7 @@ async function onDicePlusResult(data) {
     outcome = { detail: cut > 0 ? summary.slice(0, cut) : summary || p.notation, total: result.totalValue, nat: null };
   }
   await publish({ label: p.label, ...outcome });
-  p.resolve();
+  p.resolve(outcome);
 }
 
 async function publish(partial) {
@@ -721,7 +765,9 @@ async function rollCheck(label, mod, sheetAdvantage = 0) {
     const dice = effective === "adv" ? "2d20kh1" : effective === "dis" ? "2d20kl1" : "1d20";
     return sendToDicePlus(`${dice}${mod >= 0 ? "+" : "-"}${Math.abs(mod)}`, { label: fullLabel, mod, kind: "d20" });
   }
-  await publish({ label: fullLabel, ...rollD20(mod, effective) });
+  const outcome = rollD20(mod, effective);
+  await publish({ label: fullLabel, ...outcome });
+  return outcome;
 }
 
 /** Dados livres (dano), ex.: "2d6+3". */
@@ -810,6 +856,29 @@ function setupUi() {
     saveLink($("link").value);
   });
   $("reload").addEventListener("click", () => { lastText = ""; loadSheet(); });
+
+  $("embersOn").checked = embersAtivo();
+  $("embersOn").addEventListener("change", (e) => setEmbersAtivo(e.target.checked));
+  const showToken = async () => {
+    let nome = "";
+    if (config.tokenId && OBR.isAvailable) {
+      const [item] = await OBR.scene.items.getItems([config.tokenId]).catch(() => []);
+      nome = item ? item.name || "token sem nome" : "";
+    }
+    $("tokenState").textContent = nome ? `Vinculado: ${nome}` : "Nenhum token vinculado: uso o token com o nome do personagem.";
+    $("unlinkToken").hidden = !config.tokenId;
+  };
+  $("linkToken").addEventListener("click", async () => {
+    if (!OBR.isAvailable) return;
+    const sel = await itensSelecionados();
+    const item = sel.find((i) => i.layer === "CHARACTER") || sel[0];
+    if (!item) return setStatus("Selecione o seu token no mapa e clique de novo.", true);
+    config.tokenId = item.id;
+    store.set(CFG_KEY, config);
+    showToken();
+  });
+  $("unlinkToken").addEventListener("click", () => { config.tokenId = ""; store.set(CFG_KEY, config); showToken(); });
+  if (OBR.isAvailable) OBR.onReady(showToken);
 
   $("doLogin").addEventListener("click", async () => {
     $("loginState").textContent = "Entrando…";

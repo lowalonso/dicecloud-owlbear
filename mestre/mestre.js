@@ -1,0 +1,859 @@
+// Mesa do Mestre (D&D 5e) — painel do Owlbear Rodeo.
+// Mestre: combate e iniciativa, bestiário, ataques e danos (Dice+), efeitos do Embers, marcadores no mapa.
+// Jogadores: veem a ordem de iniciativa e de quem é a vez.
+import OBR, { buildLabel } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import {
+  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_CUBOS, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
+  norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
+  fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
+} from "./comum.js";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js";
+import { lerFicha } from "./parser.js";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js";
+
+const $ = (id) => document.getElementById(id);
+const PREF = `${ID}/prefs`;
+const prefs = { modo: "normal", secreto: false, pvRolado: false, focarTurno: true, autoAplicar: false, ...lerJSON(PREF, {}) };
+const salvarPrefs = () => localStorage.setItem(PREF, JSON.stringify(prefs));
+function lerJSON(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+
+let papel = "GM";
+let aba = "combate";
+let combate = combateVazio();
+let itens = new Map();          // id -> item (camada de personagens)
+let selecao = [];
+let monstros = [];
+let filtro = { busca: "", grupo: "tumba" };
+let aberto = null;              // { monstro, itemId } ficha aberta no bestiário
+let expandidos = new Set();
+let alvoEscolhido = "sel";      // "sel" = seleção no mapa, ou chave de um combatente
+let resultado = null;           // último resultado de ataque / efeito
+let log = [];
+let marcadores = [];
+let cubos = {};
+const NOMES_ATR = { FOR: "Força", DES: "Destreza", CON: "Constituição", INT: "Inteligência", SAB: "Sabedoria", CAR: "Carisma" };
+
+// ---------- DOM ----------
+
+function el(tag, props = {}, ...filhos) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "value") n.value = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const f of filhos.flat(Infinity)) if (f != null && f !== false) n.append(f instanceof Node ? f : document.createTextNode(String(f)));
+  return n;
+}
+const btn = (texto, onclick, cls = "btn", extra = {}) => el("button", { class: cls, onclick, ...extra }, texto);
+let avisoTimer;
+function aviso(texto, erro = false) {
+  const s = $("status");
+  s.textContent = texto;
+  s.className = `snackbar${erro ? " erro" : ""}`;
+  s.hidden = false;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { s.hidden = true; }, 4500);
+}
+
+// ---------- Utilidades de combate ----------
+
+const combatenteDoItem = (itemId) => combate.ordem.find((e) => e.itemId === itemId);
+const itemDe = (e) => (e?.itemId ? itens.get(e.itemId) : null);
+const nomeAlvo = (item) => combatenteDoItem(item.id)?.nome || fichaDe(item)?.n || nomeDoItem(item);
+function caDe(item) {
+  const f = fichaDe(item);
+  return f?.ca ?? combatenteDoItem(item.id)?.ca ?? null;
+}
+function alvosAtuais(atacanteId) {
+  if (alvoEscolhido !== "sel") {
+    const e = combate.ordem.find((x) => x.k === alvoEscolhido);
+    const it = itemDe(e);
+    return it ? [it] : [];
+  }
+  return selecao.map((id) => itens.get(id)).filter((i) => i && i.id !== atacanteId);
+}
+
+async function aplicarNoToken(itemId, valor) {
+  await setFicha([itemId], (f) => aplicarPV(f, valor));
+}
+
+// ---------- Ataques e efeitos ----------
+
+function infoDaAcao(acao, magia = false) {
+  return {
+    nome: acao.en || acao.n, tipoDano: acao.dano?.[0]?.tipo || acao.tipo || "", ataque: acao.atk != null,
+    distancia: !!acao.dist, magia, area: acao.area || null,
+  };
+}
+
+async function animar(acao, atacante, alvos, magia = false) {
+  if (!embersAtivo()) return;
+  let r = receitaPara({ ...infoDaAcao(acao, magia), nome: acao.en || acao.n });
+  if (!r) r = receitaPara({ ...infoDaAcao(acao, magia), nome: acao.n });
+  try { await enviar(instrucoes(r, atacante, alvos), acao.n); } catch { /* o efeito é enfeite */ }
+}
+
+/** Rola os danos de uma ação; no crítico dobra os dados. Devolve [{ total, tipo }]. */
+async function rolarDanos(acao, quem, avatar, critico, so = null) {
+  const lista = so ? [so] : danosAutomaticos(acao);
+  const out = [];
+  for (const d of lista) {
+    const not = critico ? dobrarDados(d.dado) : limpar(d.dado);
+    const r = await rolar(not, { rotulo: `${acao.n}: dano${d.tipo ? " " + d.tipo : ""}${critico ? " (crítico)" : ""}`, quem, avatar, secreto: prefs.secreto });
+    out.push({ total: r.total, tipo: d.tipo });
+  }
+  return out;
+}
+// Ação com ataque e CD (ex.: veneno do grung): o dano extra depende do teste e vira botão à parte.
+const danosAutomaticos = (a) => (a.atk != null && a.cd && a.dano?.length > 1 ? [a.dano[0]] : a.dano || []);
+const danosCondicionais = (a) => (a.atk != null && a.cd && a.dano?.length > 1 ? a.dano.slice(1) : []);
+
+async function atacar(m, acao, atacanteId, { semAnimar = false } = {}) {
+  const atacante = atacanteId ? itens.get(atacanteId) : null;
+  const quem = atacante ? (combatenteDoItem(atacanteId)?.nome || m.n) : m.n;
+  const avatar = atacante?.image?.url || "";
+  const alvos = alvosAtuais(atacanteId);
+  const linhas = [];
+  if (!semAnimar) animar(acao, atacante, alvos);
+
+  if (acao.atk != null) {
+    const lista = alvos.length ? alvos : [null];
+    for (const alvo of lista) {
+      const nomeA = alvo ? nomeAlvo(alvo) : "";
+      const r = await rolarD20(acao.atk, prefs.modo, { rotulo: `${acao.n}${nomeA ? " → " + nomeA : ""} (ataque)`, quem, avatar, secreto: prefs.secreto });
+      const ca = alvo ? caDe(alvo) : null;
+      const crit = r.nat === 20, falha = r.nat === 1;
+      const acertou = crit || (!falha && (ca == null || r.total >= ca));
+      const veredito = crit ? "CRÍTICO!" : falha ? "falha crítica" : ca == null ? "" : acertou ? "acertou" : "errou";
+      linhas.push({ texto: `${nomeA || "Ataque"}: ${r.total}${ca != null ? ` vs CA ${ca}` : ""} ${veredito}`.trim(), cls: crit ? "crit" : acertou && ca != null ? "bom" : !acertou ? "ruim" : "" });
+      if (embersAtivo() && alvo) enviar(instrucoesResultado(crit ? "critico" : falha ? "falha" : !acertou ? "erro" : null, atacante, alvo)).catch(() => {});
+      if (acertou && acao.dano?.length) {
+        const danos = await rolarDanos(acao, quem, avatar, crit);
+        const total = danos.reduce((s, d) => s + d.total, 0);
+        linhas.push({ texto: `  dano: ${danos.map((d) => `${d.total}${d.tipo ? " " + d.tipo : ""}`).join(" + ")}${danos.length > 1 ? ` = ${total}` : ""}`, aplicar: alvo && fichaDe(alvo) ? { itemId: alvo.id, valor: total, nome: nomeA } : null });
+        for (const d of danosCondicionais(acao)) {
+          linhas.push({ texto: `  se falhar no teste de ${NOMES_ATR[acao.cd.atr] || acao.cd.atr} CD ${acao.cd.v}: +${d.dado} ${d.tipo}`, extra: { acao, d, crit, quem, avatar, alvo } });
+        }
+      }
+    }
+  } else if (acao.cd) {
+    await efeitoComTeste(m, acao, atacante, alvos, quem, avatar, linhas);
+  } else if (acao.dano?.length) {
+    const danos = await rolarDanos(acao, quem, avatar, false);
+    const total = danos.reduce((s, d) => s + d.total, 0);
+    linhas.push({ texto: `Dano: ${total}`, aplicar: alvos[0] && fichaDe(alvos[0]) ? { itemId: alvos[0].id, valor: total, nome: nomeAlvo(alvos[0]) } : null });
+  } else {
+    await OBR.broadcast.sendMessage(CANAL_ROLAGENS, { player: "Mestre", character: quem, avatar, at: Date.now(), kind: "use", label: `usa ${acao.n}`, sub: "", text: (acao.d || "").slice(0, 280) }, { destination: "ALL" });
+    linhas.push({ texto: `${quem} usa ${acao.n}.` });
+  }
+  mostrarResultado(`${quem}: ${acao.n}`, linhas);
+}
+
+/** Ação com teste de resistência: rola o dano uma vez; monstros alvo rolam o teste sozinhos; jogadores são avisados. */
+async function efeitoComTeste(m, acao, atacante, alvos, quem, avatar, linhas) {
+  const { v, atr, meia } = acao.cd;
+  const danos = acao.dano?.length ? await rolarDanos(acao, quem, avatar, false) : [];
+  const total = danos.reduce((s, d) => s + d.total, 0);
+  linhas.push({ texto: `CD ${v} ${NOMES_ATR[atr] || atr}${total ? ` · dano ${total}${meia ? " (metade se passar)" : ""}` : ""}` });
+  for (const alvo of alvos) {
+    const f = fichaDe(alvo);
+    const nomeA = nomeAlvo(alvo);
+    if (f?.m) {
+      const mm = await monstroPorId(f.m);
+      const bonus = mm ? bonusSalv(mm, atr) : 0;
+      const r = await rolarD20(bonus, "normal", { rotulo: `${nomeA}: resistência de ${NOMES_ATR[atr]}`, quem: nomeA, secreto: true });
+      const passou = r.total >= v;
+      const dano = passou ? (meia ? Math.floor(total / 2) : 0) : total;
+      linhas.push({ texto: `${nomeA}: ${r.total} ${passou ? "passou" : "falhou"}${total ? ` → ${dano}` : ""}`, cls: passou ? "ruim" : "bom", aplicar: dano ? { itemId: alvo.id, valor: dano, nome: nomeA } : null });
+    } else {
+      linhas.push({ texto: `${nomeA}: rola resistência de ${NOMES_ATR[atr]} CD ${v}${total ? ` (falhou ${total}, passou ${meia ? Math.floor(total / 2) : 0})` : ""}` });
+      OBR.broadcast.sendMessage(CANAL_AVISO, { texto: `${nomeA}: teste de resistência de ${NOMES_ATR[atr]} CD ${v}!`, para: alvo.createdUserId, tipo: "WARNING" }, { destination: "ALL" });
+    }
+  }
+  if (!alvos.length) linhas.push({ texto: "Sem alvos selecionados: aplique o dano pela vida de cada token." });
+}
+
+async function rolarRecarga(acao, quem) {
+  const r = await rolar("1d6", { rotulo: `${acao.n}: recarga`, quem, secreto: true });
+  aviso(r.total >= (acao.recarga || 6) ? `${acao.n} recarregou (${r.total})!` : `${acao.n} não recarregou (${r.total}).`);
+}
+
+async function conjurar(m, sp, atacanteId) {
+  const nv = sp.nv;
+  const chaves = Object.keys(sp.dano || sp.cura || {});
+  const dado = sp.dano ? sp.dano[String(nv)] || sp.dano[chaves[0]] : null;
+  const acao = {
+    n: sp.n, en: sp.n, d: "", tipo: sp.tipo,
+    atk: sp.atk ? sp.mod : undefined, dist: sp.atk === "ranged",
+    cd: sp.cd ? { v: sp.cdc, atr: sp.cd, meia: sp.meia } : undefined,
+    area: sp.area ? { tipo: sp.area.type, pes: sp.area.size } : undefined,
+    dano: dado ? [{ dado: dado.replace(/\s/g, ""), tipo: sp.tipo || "" }] : undefined,
+  };
+  if (sp.cura && !dado) {
+    const c = sp.cura[String(nv)] || sp.cura[chaves[0]];
+    const r = await rolar(String(c).replace("MOD", String(m.prof)).replace(/\s/g, ""), { rotulo: `${sp.n}: cura`, quem: m.n, secreto: prefs.secreto });
+    const alvo = alvosAtuais(atacanteId)[0];
+    animar({ n: sp.n, en: sp.n, tipo: "healing" }, atacanteId ? itens.get(atacanteId) : null, alvo ? [alvo] : [], true);
+    return mostrarResultado(`${m.n}: ${sp.n}`, [{ texto: `Cura: ${r.total}`, aplicar: alvo && fichaDe(alvo) ? { itemId: alvo.id, valor: -r.total, nome: nomeAlvo(alvo) } : null }]);
+  }
+  const atacante = atacanteId ? itens.get(atacanteId) : null;
+  animar(acao, atacante, alvosAtuais(atacanteId), true);
+  await atacar(m, acao, atacanteId, { semAnimar: true });
+}
+
+function mostrarResultado(titulo, linhas) {
+  resultado = { titulo, linhas, at: Date.now() };
+  render();
+}
+
+// ---------- Fichas: vincular ----------
+
+async function vincular(m, ids, rolarPV = prefs.pvRolado) {
+  if (!ids.length) return aviso("Selecione os tokens no mapa primeiro.", true);
+  await setFicha(ids, () => {
+    const pv = rolarPV && m.dv ? Math.max(1, rolarLocal(m.dv).total) : m.pv;
+    return { m: m.id, n: m.n, pv, max: pv, tmp: 0, ca: m.ca, cond: [] };
+  });
+  aviso(`${m.n} vinculado a ${ids.length} token${ids.length > 1 ? "s" : ""}.`);
+}
+
+// ---------- Iniciativa ----------
+
+async function rolarIniciativaMonstros() {
+  const lista = combate.ordem.filter((e) => !e.jog && e.itemId);
+  for (const e of lista) {
+    const f = fichaDe(itemDe(e));
+    const m = f?.m ? await monstroPorId(f.m) : null;
+    const des = m ? modDe(m.atr[1]) : e.des || 0;
+    const r = await rolarD20(des, "normal", { rotulo: `${e.nome}: iniciativa`, quem: e.nome, secreto: true });
+    e.ini = r.total; e.des = des;
+  }
+  await mudarCombate((c) => {
+    for (const e of lista) { const x = c.ordem.find((y) => y.k === e.k); if (x) { x.ini = e.ini; x.des = e.des; } }
+    c.ordem = ordenar(c.ordem);
+    return c;
+  });
+}
+
+async function passarTurno(dir = 1) {
+  const c = await mudarCombate((c) => {
+    const vivos = ordenar(c.ordem).filter((e) => !estaMorto(e));
+    if (!vivos.length) return c;
+    let i = vivos.findIndex((e) => e.k === c.atual);
+    if (i < 0) { c.atual = vivos[0].k; c.ativo = true; return c; }
+    i += dir;
+    if (i >= vivos.length) { i = 0; c.rodada += 1; }
+    if (i < 0) { i = vivos.length - 1; c.rodada = Math.max(1, c.rodada - 1); }
+    c.atual = vivos[i].k;
+    return c;
+  });
+  const e = c.ordem.find((x) => x.k === c.atual);
+  const it = itemDe(e);
+  if (it && prefs.focarTurno) focar(it);
+  if (it && fichaDe(it)?.m && !expandidos.has(e.k)) { expandidos = new Set([e.k]); render(); }
+}
+
+function estaMorto(e) {
+  if (e.morto) return true;
+  const f = fichaDe(itemDe(e));
+  return !e.jog && f && f.max && f.pv <= 0;
+}
+
+async function focar(item) {
+  const dpi = await OBR.scene.grid.getDpi();
+  const t = tamanhoToken(item) * dpi * 4;
+  OBR.viewport.animateToBounds({
+    min: { x: item.position.x - t, y: item.position.y - t }, max: { x: item.position.x + t, y: item.position.y + t },
+    width: t * 2, height: t * 2, center: item.position,
+  });
+}
+
+// ---------- Render ----------
+
+function render() {
+  document.querySelectorAll("[data-aba]").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === aba));
+  const main = $("main");
+  const scroll = main.scrollTop;
+  main.replaceChildren(...(papel !== "GM" ? vistaJogador() : aba === "combate" ? vistaCombate() : aba === "bestiario" ? vistaBestiario() : aba === "mapa" ? vistaMapa() : vistaLog()));
+  main.scrollTop = scroll;
+  $("modo").querySelectorAll("button").forEach((b) => b.classList.toggle("ativo", b.dataset.modo === prefs.modo));
+  $("secreto").classList.toggle("ativo", prefs.secreto);
+  $("secreto").title = prefs.secreto ? "Rolagens secretas (só o mestre vê)" : "Rolagens abertas (todos veem)";
+  $("embers").classList.toggle("ativo", embersAtivo());
+}
+
+function cartaoResultado() {
+  if (!resultado) return null;
+  return el("div", { class: "resultado" },
+    el("div", { class: "linha-topo" }, el("b", { text: resultado.titulo }), btn("✕", () => { resultado = null; render(); }, "icone")),
+    resultado.linhas.map((l) => el("div", { class: `res ${l.cls || ""}` },
+      el("span", { text: l.texto }),
+      l.aplicar && btn(l.aplicar.valor < 0 ? `Curar ${-l.aplicar.valor}` : `Aplicar ${l.aplicar.valor}`, async (ev) => {
+        ev.target.disabled = true;
+        await aplicarNoToken(l.aplicar.itemId, l.aplicar.valor);
+        ev.target.textContent = "✓";
+      }, "mini"),
+      l.extra && btn("Rolar", async (ev) => {
+        ev.target.disabled = true;
+        const [d] = await rolarDanos(l.extra.acao, l.extra.quem, l.extra.avatar, l.extra.crit, l.extra.d);
+        ev.target.replaceWith(el("b", { text: ` ${d.total}` }),
+          l.extra.alvo && fichaDe(l.extra.alvo) ? btn(`Aplicar ${d.total}`, async (e2) => { e2.target.disabled = true; await aplicarNoToken(l.extra.alvo.id, d.total); e2.target.textContent = "✓"; }, "mini") : "");
+      }, "mini"))));
+}
+
+function seletorAlvo(atacanteId) {
+  const opcoes = [el("option", { value: "sel", text: `Alvo: seleção no mapa${selecao.length ? ` (${selecao.filter((i) => i !== atacanteId).length})` : ""}` })];
+  for (const e of ordenar(combate.ordem)) if (e.itemId && e.itemId !== atacanteId) opcoes.push(el("option", { value: e.k, text: `Alvo: ${e.nome}` }));
+  const s = el("select", { class: "alvo", onchange: (ev) => { alvoEscolhido = ev.target.value; } }, opcoes);
+  s.value = combate.ordem.some((e) => e.k === alvoEscolhido) ? alvoEscolhido : "sel";
+  return s;
+}
+
+function barraPV(f, itemId, compacto = false) {
+  const frac = f.max ? Math.max(0, Math.min(1, f.pv / f.max)) : 0;
+  const cor = frac > 0.5 ? "var(--good)" : frac > 0.25 ? "var(--warn)" : "var(--bad)";
+  const input = el("input", { class: "pv-input", type: "number", placeholder: "±", title: "Número e Enter = dano. Use - para curar." });
+  const aplicar = async (sinal) => {
+    const v = Number(input.value);
+    if (!v) return;
+    await aplicarNoToken(itemId, sinal * v);
+    input.value = "";
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") aplicar(1); });
+  return el("div", { class: `pv ${compacto ? "compacto" : ""}` },
+    el("div", { class: "barra", title: `${f.pv}/${f.max}${f.tmp ? ` (+${f.tmp} temp.)` : ""}` },
+      el("div", { class: "fill", style: `width:${frac * 100}%;background:${cor}` }),
+      el("span", { text: `${f.pv}/${f.max}${f.tmp ? ` +${f.tmp}` : ""}` })),
+    input,
+    btn("−", () => aplicar(1), "mini perigo", { title: "Dano" }),
+    btn("+", () => aplicar(-1), "mini bom", { title: "Cura" }));
+}
+
+function chipsCondicoes(item) {
+  const f = fichaDe(item) || {};
+  const tem = new Set(f.cond || []);
+  return el("div", { class: "conds" }, CONDICOES.map(([c, emoji]) =>
+    el("button", {
+      class: `cond ${tem.has(c) ? "ativo" : ""}`, title: c,
+      onclick: () => setFicha([item.id], (x) => {
+        const s = new Set(x.cond || []);
+        s.has(c) ? s.delete(c) : s.add(c);
+        return { ...x, cond: [...s] };
+      }),
+    }, emoji)));
+}
+
+function vistaCombate() {
+  const out = [];
+  const lista = ordenar(combate.ordem);
+  out.push(el("div", { class: "barra-combate" },
+    el("div", { class: "rodada" }, el("small", { text: "Rodada" }), el("b", { text: combate.ativo ? String(combate.rodada) : "—" })),
+    btn("◀", () => passarTurno(-1), "btn icone-btn", { title: "Turno anterior" }),
+    btn(combate.atual ? "Próximo ▶" : "Começar ▶", () => passarTurno(1), "btn primario"),
+    btn("🎲 Iniciativa", rolarIniciativaMonstros, "btn", { title: "Rola a iniciativa dos monstros (secreta)" }),
+    btn("＋ Selecionados", async () => {
+      const its = selecao.map((id) => itens.get(id)).filter(Boolean);
+      if (!its.length) return aviso("Selecione tokens no mapa.", true);
+      await adicionarAoCombate(its);
+    }, "btn"),
+  ));
+  if (!lista.length) {
+    out.push(el("div", { class: "vazio" },
+      el("b", { text: "Nenhum combate" }),
+      "Selecione os tokens no mapa e clique em ＋ Selecionados (ou clique com o botão direito no token → Adicionar ao combate). ",
+      "Monstros entram com a iniciativa rolada; a iniciativa rolada na ficha do DiceCloud entra sozinha."));
+    out.push(btn("＋ Todos os tokens visíveis do mapa", async () => {
+      await adicionarAoCombate([...itens.values()].filter((i) => i.visible && i.layer === "CHARACTER"));
+    }, "btn largo"));
+    return out;
+  }
+  out.push(cartaoResultado());
+  out.push(el("div", { class: "lista-combate" }, lista.map(linhaCombatente)));
+  out.push(el("div", { class: "rodape-combate" },
+    btn("Adicionar linha sem token", async () => {
+      const nome = prompt("Nome (ex.: Ação de covil, PJ sem token):");
+      if (nome) await mudarCombate((c) => { c.ordem = ordenar([...c.ordem, { k: novaChave(), nome, ini: 20, des: -99, jog: true }]); return c; });
+    }, "btn fantasma"),
+    btn("Encerrar combate", async () => {
+      if (!confirm("Encerrar o combate e limpar a ordem de iniciativa?")) return;
+      resultado = null;
+      await mudarCombate(() => combateVazio());
+    }, "btn fantasma perigo")));
+  return out;
+}
+
+function linhaCombatente(e) {
+  const item = itemDe(e);
+  const f = fichaDe(item);
+  const atual = combate.atual === e.k;
+  const morto = estaMorto(e);
+  const aberto = expandidos.has(e.k);
+  const ini = el("input", { class: "ini", type: "number", value: e.ini ?? "", placeholder: "—", title: "Iniciativa" });
+  ini.addEventListener("change", () => mudarCombate((c) => {
+    const x = c.ordem.find((y) => y.k === e.k);
+    if (x) x.ini = ini.value === "" ? null : Number(ini.value);
+    c.ordem = ordenar(c.ordem);
+    return c;
+  }));
+  const ca = f?.ca ?? e.ca;
+  const linha = el("div", { class: `combatente ${atual ? "atual" : ""} ${morto ? "morto" : ""} ${e.oculto ? "oculto" : ""}` },
+    el("div", { class: "topo" },
+      ini,
+      el("button", { class: "nome", onclick: () => { aberto ? expandidos.delete(e.k) : expandidos.add(e.k); render(); } },
+        el("b", { text: `${morto ? "💀 " : ""}${e.nome}` }),
+        el("small", { text: [e.jog ? "jogador" : f?.n && f.n !== e.nome ? f.n : "", ca != null ? `CA ${ca}` : "", (f?.cond || []).map((c) => EMOJI_COND[c]).join("")].filter(Boolean).join(" · ") })),
+      f?.max ? barraPV(f, item.id, true) : null,
+      el("div", { class: "acoes-linha" },
+        item && btn("◎", () => focar(item), "icone", { title: "Mostrar no mapa" }),
+        btn(e.oculto ? "🙈" : "👁", () => mudarCombate((c) => { const x = c.ordem.find((y) => y.k === e.k); if (x) x.oculto = !x.oculto; return c; }), "icone", { title: e.oculto ? "Escondido dos jogadores" : "Visível para os jogadores" }),
+        btn("✕", () => mudarCombate((c) => { c.ordem = c.ordem.filter((y) => y.k !== e.k); if (c.atual === e.k) c.atual = null; return c; }), "icone", { title: "Tirar do combate" }))));
+  if (aberto) linha.append(detalheCombatente(e, item, f));
+  return linha;
+}
+
+function detalheCombatente(e, item, f) {
+  const box = el("div", { class: "detalhe" });
+  if (!item) {
+    box.append(el("p", { class: "nota", text: "Linha sem token." }));
+    return box;
+  }
+  if (!f) {
+    const caIn = el("input", { type: "number", class: "ini", value: e.ca ?? "", placeholder: "CA" });
+    caIn.addEventListener("change", () => mudarCombate((c) => { const x = c.ordem.find((y) => y.k === e.k); if (x) x.ca = caIn.value === "" ? null : Number(caIn.value); return c; }));
+    box.append(el("div", { class: "linha" }, el("span", { text: "CA (para os ataques dos monstros):" }), caIn));
+    box.append(el("p", { class: "nota", text: "Sem ficha de monstro. Vincule uma pelo Bestiário, se for um monstro." }));
+    box.append(chipsCondicoes(item));
+    return box;
+  }
+  box.append(chipsCondicoes(item));
+  const mPromise = monstroPorId(f.m);
+  const acoesBox = el("div", { class: "acoes-monstro" }, el("p", { class: "nota", text: "Carregando ficha…" }));
+  box.append(seletorAlvo(item.id), acoesBox);
+  mPromise.then((m) => {
+    if (!m) { acoesBox.replaceChildren(el("p", { class: "nota", text: "Ficha não encontrada no bestiário." })); return; }
+    acoesBox.replaceChildren(...blocoAcoes(m, item.id), el("div", { class: "salvs" },
+      ATRS.map((a) => btn(`${a} ${fmtMod(bonusSalv(m, a))}`, () => rolarD20(bonusSalv(m, a), prefs.modo, { rotulo: `${e.nome}: resistência de ${NOMES_ATR[a]}`, quem: e.nome, secreto: prefs.secreto }), "chip", { title: `Teste de resistência de ${NOMES_ATR[a]}` }))),
+    btn("Abrir ficha completa", () => { aberto = { monstro: m, itemId: item.id }; aba = "bestiario"; render(); }, "btn fantasma"));
+  });
+  return box;
+}
+
+function blocoAcoes(m, atacanteId) {
+  const out = [];
+  const linhaAcao = (a, tipo = "") => el("div", { class: "acao" },
+    el("div", { class: "acao-topo" },
+      el("b", { text: `${a.n}${a.recarga ? ` (Recarga ${a.recarga}${a.recarga < 6 ? "–6" : ""})` : ""}${a.dia ? ` (${a.dia}/dia)` : ""}` }),
+      el("span", { class: "resumo", text: resumoAcao(a) }),
+      a.atk != null || a.dano?.length || a.cd ? btn(a.atk != null ? "⚔ Atacar" : a.cd ? "✦ Usar" : "🎲 Rolar", () => atacar(m, a, atacanteId), "mini primario") : btn("Mostrar", () => atacar(m, a, atacanteId), "mini"),
+      a.recarga ? btn("d6", () => rolarRecarga(a, m.n), "mini", { title: "Rolar recarga" }) : null),
+    el("details", {}, el("summary", { text: "texto" }), el("p", { class: "desc", text: a.d || "" })));
+  if (m.acoes?.length) out.push(el("h4", { text: "Ações" }), ...m.acoes.map((a) => linhaAcao(a)));
+  if (m.magias?.length) {
+    out.push(el("h4", { text: "Magias com dano ou cura" }), ...m.magias.map((sp) => el("div", { class: "acao" },
+      el("div", { class: "acao-topo" },
+        el("b", { text: `${sp.n} ${sp.nv ? `(${sp.nv}º)` : "(truque)"}` }),
+        el("span", { class: "resumo", text: [sp.atk ? `${fmtMod(sp.mod)} ataque` : "", sp.cd ? `CD ${sp.cdc} ${sp.cd}` : "", sp.dano ? (sp.dano[String(sp.nv)] || Object.values(sp.dano)[0]) + " " + (sp.tipo || "") : "cura"].filter(Boolean).join(" · ") }),
+        btn("✦ Conjurar", () => conjurar(m, sp, atacanteId), "mini primario")))));
+  }
+  if (m.reacoes?.length) out.push(el("h4", { text: "Reações" }), ...m.reacoes.map((a) => linhaAcao(a)));
+  if (m.lend?.length) out.push(el("h4", { text: "Ações lendárias" }), ...m.lend.map((a) => linhaAcao(a)));
+  return out;
+}
+
+function resumoAcao(a) {
+  return [
+    a.atk != null ? `${fmtMod(a.atk)}` : "",
+    a.cd ? `CD ${a.cd.v} ${a.cd.atr}` : "",
+    (a.dano || []).map((d) => `${d.dado} ${d.tipo}`.trim()).join(" + "),
+    a.area ? `${a.area.tipo} ${Math.round(a.area.pes * 0.3 * 10) / 10} m` : "",
+  ].filter(Boolean).join(" · ");
+}
+
+// ---------- Bestiário ----------
+
+function vistaBestiario() {
+  if (aberto) return fichaCompleta(aberto.monstro, aberto.itemId);
+  const out = [];
+  const busca = el("input", { class: "busca", type: "search", placeholder: "Buscar monstro (português ou inglês)…", value: filtro.busca });
+  busca.addEventListener("input", () => { filtro.busca = busca.value; desenharLista(); });
+  const grupos = el("div", { class: "filtro" }, [["tumba", "Tumba"], ["todos", "Todos"], ["meus", "Meus"]].map(([g, t]) =>
+    el("button", { class: filtro.grupo === g ? "ativo" : "", onclick: () => { filtro.grupo = g; render(); } }, t)));
+  const lista = el("div", { class: "lista-monstros" });
+  const desenharLista = () => {
+    const q = norm(filtro.busca);
+    let ms = monstros.filter((m) => filtro.grupo === "todos" || (filtro.grupo === "meus" ? m.meu : m.toa || m.meu));
+    if (q) ms = ms.filter((m) => norm(m.n).includes(q) || norm(m.en).includes(q) || norm(m.tipo).includes(q));
+    ms.sort((a, b) => a.n.localeCompare(b.n, "pt"));
+    lista.replaceChildren(...ms.slice(0, 120).map((m) => el("button", { class: "monstro", onclick: () => { aberto = { monstro: m, itemId: null }; render(); } },
+      el("div", {}, el("b", { text: m.n }), m.en && m.en !== m.n ? el("small", { text: ` ${m.en}` }) : null, m.meu ? el("span", { class: "tag", text: "meu" }) : null),
+      el("span", { class: "nd", text: `ND ${ndTexto(m.nd)}` }))),
+    ms.length > 120 ? el("p", { class: "nota", text: `Mais ${ms.length - 120}… refine a busca.` }) : null,
+    !ms.length ? el("p", { class: "nota", text: "Nada encontrado." }) : null);
+  };
+  desenharLista();
+  out.push(el("div", { class: "linha" }, busca), grupos,
+    el("div", { class: "linha" },
+      btn("📋 Colar ficha", () => abrirImportar(""), "btn"),
+      btn("Exportar meus", exportarMeus, "btn fantasma"),
+      btn("Importar arquivo", importarArquivo, "btn fantasma")),
+    lista, blocoExclusivos());
+  return out;
+}
+
+function blocoExclusivos() {
+  const existentes = new Set(monstros.map((m) => norm(m.en || m.n)).concat(monstros.map((m) => norm(m.n))));
+  const faltam = EXCLUSIVOS_TUMBA.filter((x) => !existentes.has(norm(x.en)) && !existentes.has(norm(x.pt)));
+  if (!faltam.length) return null;
+  return el("details", { class: "card" },
+    el("summary", { text: `Criaturas da Tumba que não são do SRD (${faltam.length})` }),
+    el("p", { class: "nota", text: "Essas fichas são dos livros (Tumba da Aniquilação, Guia de Volo) e não vêm na extensão. Abra a ficha no seu livro, copie o texto e cole aqui: os ataques e danos viram botões." }),
+    el("div", { class: "chips" }, faltam.map((x) => btn(x.pt, () => abrirImportar(x.pt), "chip", { title: x.en }))));
+}
+
+function fichaCompleta(m, itemIdFixo) {
+  const out = [];
+  const selComFicha = selecao.map((id) => itens.get(id)).filter((i) => i && fichaDe(i)?.m === m.id);
+  const atacanteId = itemIdFixo || selComFicha[0]?.id || null;
+  const atacante = atacanteId ? itens.get(atacanteId) : null;
+  out.push(el("div", { class: "linha" }, btn("← Bestiário", () => { aberto = null; render(); }, "btn fantasma"),
+    atacante ? el("span", { class: "nota", text: `Agindo como: ${combatenteDoItem(atacante.id)?.nome || nomeDoItem(atacante)}` }) : null));
+  out.push(cartaoResultado());
+  out.push(el("div", { class: "ficha" },
+    el("h2", { text: m.n }), m.en && m.en !== m.n ? el("div", { class: "en", text: m.en }) : null,
+    el("div", { class: "sub", text: [m.tam, m.tipo, m.ali].filter(Boolean).join(" · ") }),
+    el("div", { class: "stats" },
+      stat("CA", `${m.ca}`, m.caT), stat("PV", `${m.pv}`, m.dv),
+      stat("ND", ndTexto(m.nd), m.xp ? `${m.xp} XP` : ""), stat("Prof.", fmtMod(m.prof || 2))),
+    el("div", { class: "linha-info", text: `Deslocamento: ${m.desl || "—"}` }),
+    el("div", { class: "atrs" }, ATRS.map((a, i) => el("button", {
+      class: "atr", title: `Teste de ${NOMES_ATR[a]} (clique) · resistência: botão abaixo`,
+      onclick: () => rolarD20(modDe(m.atr[i]), prefs.modo, { rotulo: `${m.n}: ${NOMES_ATR[a]}`, quem: m.n, secreto: prefs.secreto }),
+    }, el("small", { text: a }), el("b", { text: String(m.atr[i]) }), el("span", { text: fmtMod(modDe(m.atr[i])) })))),
+    el("div", { class: "salvs" }, ATRS.map((a) => btn(`Res. ${a} ${fmtMod(bonusSalv(m, a))}`, () => rolarD20(bonusSalv(m, a), prefs.modo, { rotulo: `${m.n}: resistência de ${NOMES_ATR[a]}`, quem: m.n, secreto: prefs.secreto }), `chip ${m.salv?.[a] != null ? "forte" : ""}`))),
+    m.peric ? el("div", { class: "salvs" }, Object.entries(m.peric).map(([p, v]) => btn(`${p} ${fmtMod(v)}`, () => rolarD20(v, prefs.modo, { rotulo: `${m.n}: ${p}`, quem: m.n, secreto: prefs.secreto }), "chip"))) : null,
+    info("Vulnerável", m.vuln), info("Resistente", m.resist), info("Imune", m.imun), info("Imune a condições", m.imunC),
+    info("Sentidos", m.sentidos), info("Idiomas", m.idiomas),
+    m.tracos?.length ? el("div", { class: "tracos" }, m.tracos.map((t) => el("p", {}, el("b", { text: `${t.n}. ` }), t.d))) : null,
+  ));
+  out.push(el("div", { class: "card" },
+    el("div", { class: "linha" },
+      btn("Vincular aos selecionados", () => vincular(m, selecao.filter((id) => itens.has(id))), "btn primario"),
+      btn("Vincular e pôr no combate", async () => {
+        const ids = selecao.filter((id) => itens.has(id));
+        await vincular(m, ids);
+        await adicionarAoCombate((await OBR.scene.items.getItems(ids)));
+        aba = "combate"; render();
+      }, "btn")),
+    el("label", { class: "check" }, el("input", { type: "checkbox", ...(prefs.pvRolado ? { checked: true } : {}), onchange: (ev) => { prefs.pvRolado = ev.target.checked; salvarPrefs(); } }), `PV rolados (${m.dv || "—"}) em vez da média (${m.pv})`)));
+  out.push(seletorAlvo(atacanteId));
+  out.push(el("div", { class: "acoes-monstro" }, blocoAcoes(m, atacanteId)));
+  out.push(el("div", { class: "linha" },
+    m.meu ? btn("Editar", () => abrirEditor(m), "btn fantasma") : btn("Copiar para Meus e editar", () => abrirEditor({ ...m, id: `meu-${novaChave()}`, toa: undefined }), "btn fantasma"),
+    m.meu ? btn("Apagar", () => {
+      if (!confirm(`Apagar ${m.n} dos seus monstros?`)) return;
+      salvarMeus(meusMonstros().filter((x) => x.id !== m.id));
+      recarregarMonstros(); aberto = null;
+    }, "btn fantasma perigo") : null));
+  if (!m.meu) out.push(el("p", { class: "nota pequena", text: "Ficha do SRD 5.1 (licença CC-BY 4.0, Wizards of the Coast). Textos especiais podem estar em inglês." }));
+  return out;
+}
+
+const stat = (rot, v, sub) => el("div", { class: "stat" }, el("small", { text: rot }), el("b", { text: v }), sub ? el("span", { text: sub }) : null);
+const info = (rot, v) => (v && (!Array.isArray(v) || v.length) ? el("div", { class: "linha-info" }, el("b", { text: `${rot}: ` }), Array.isArray(v) ? v.join(", ") : v) : null);
+
+// ---------- Importar / editar monstros ----------
+
+function abrirModal(titulo, corpo) {
+  const fundo = el("div", { class: "modal-fundo" });
+  const fechar = () => fundo.remove();
+  fundo.append(el("div", { class: "modal" }, el("div", { class: "linha-topo" }, el("b", { text: titulo }), btn("✕", fechar, "icone")), corpo(fechar)));
+  document.body.append(fundo);
+}
+
+function abrirImportar(nome) {
+  abrirModal("Colar ficha de monstro", (fechar) => {
+    const ta = el("textarea", { rows: "14", placeholder: `${nome || "Nome do monstro"}\nHumanoide Pequeno, leal e mau\nClasse de Armadura 12\nPontos de Vida 11 (2d6 + 4)\nDeslocamento 7,5 m\nFOR DES CON INT SAB CAR\n7 (-2) 14 (+2) 15 (+2) 10 (+0) 11 (+0) 10 (+0)\n…\nAções\nAdaga. Ataque Corpo a Corpo com Arma: +4 para atingir…` });
+    if (nome) ta.value = `${nome}\n`;
+    const previa = el("div", { class: "previa" });
+    let lido = null;
+    const ler = () => {
+      try {
+        lido = lerFicha(ta.value);
+        previa.replaceChildren(el("b", { text: `${lido.n}: CA ${lido.ca}, PV ${lido.pv}, ND ${ndTexto(lido.nd)}` }),
+          el("ul", {}, lido.acoes.map((a) => el("li", { text: `${a.n} — ${resumoAcao(a) || "sem rolagem"}` }))));
+      } catch (err) { lido = null; previa.textContent = err.message; }
+    };
+    ta.addEventListener("input", ler);
+    return el("div", {},
+      el("p", { class: "nota", text: "Copie a ficha do livro (PDF), D&D Beyond ou 5etools e cole abaixo. Funciona em português e em inglês." }),
+      ta, previa,
+      el("div", { class: "linha" },
+        btn("Salvar em Meus", () => {
+          ler();
+          if (!lido) return;
+          lido.toa = 1; // aparece no filtro "Tumba"
+          salvarMeus([...meusMonstros(), lido]);
+          recarregarMonstros();
+          fechar();
+          aberto = { monstro: { ...lido, meu: 1 }, itemId: null };
+          aba = "bestiario"; render();
+        }, "btn primario"),
+        btn("Editar como JSON", () => { ler(); if (lido) { fechar(); abrirEditor(lido); } }, "btn fantasma")));
+  });
+}
+
+function abrirEditor(m) {
+  abrirModal(`Editar ${m.n}`, (fechar) => {
+    const limpo = { ...m }; delete limpo.meu;
+    const ta = el("textarea", { rows: "20", class: "mono" });
+    ta.value = JSON.stringify(limpo, null, 1);
+    const erro = el("p", { class: "nota" });
+    return el("div", {},
+      el("p", { class: "nota", text: "Campos: n (nome), ca, pv, dv (dado de vida), atr [FOR..CAR], salv, acoes [{ n, atk, dano: [{ dado, tipo }], cd: { v, atr, meia } }]…" }),
+      ta, erro,
+      btn("Salvar", () => {
+        try {
+          const novo = JSON.parse(ta.value);
+          if (!novo.n || !novo.ca || !novo.pv) throw new Error("Precisa de n, ca e pv.");
+          novo.id = String(novo.id || `meu-${novaChave()}`).startsWith("meu-") ? novo.id : `meu-${novaChave()}`;
+          novo.atr = novo.atr?.length === 6 ? novo.atr : [10, 10, 10, 10, 10, 10];
+          novo.acoes = novo.acoes || [];
+          salvarMeus([...meusMonstros().filter((x) => x.id !== novo.id), novo]);
+          recarregarMonstros(); fechar();
+          aberto = { monstro: { ...novo, meu: 1 }, itemId: null }; render();
+        } catch (err) { erro.textContent = `Não salvei: ${err.message}`; }
+      }, "btn primario"));
+  });
+}
+
+function exportarMeus() {
+  const blob = new Blob([JSON.stringify(meusMonstros(), null, 1)], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: "meus-monstros.json" });
+  document.body.append(a); a.click(); a.remove();
+}
+function importarArquivo() {
+  const inp = el("input", { type: "file", accept: ".json,application/json" });
+  inp.addEventListener("change", async () => {
+    try {
+      const lista = JSON.parse(await inp.files[0].text());
+      if (!Array.isArray(lista)) throw new Error("O arquivo deve ser uma lista de monstros.");
+      const atuais = meusMonstros();
+      const ids = new Set(lista.map((m) => m.id));
+      salvarMeus([...atuais.filter((m) => !ids.has(m.id)), ...lista.filter((m) => m && m.n && m.ca && m.pv)]);
+      recarregarMonstros();
+      aviso(`${lista.length} monstros importados.`);
+    } catch (err) { aviso(`Não importei: ${err.message}`, true); }
+  });
+  inp.click();
+}
+
+async function recarregarMonstros() {
+  monstros = await todosMonstros();
+  render();
+}
+
+// ---------- Mapa: marcadores, cubos, ferramentas ----------
+
+const TIPOS_MARCADOR = [["puzzle", "🧩", "Quebra-cabeça"], ["armadilha", "⚠️", "Armadilha"], ["segredo", "🚪", "Porta secreta"], ["tesouro", "💰", "Tesouro"], ["perigo", "💀", "Perigo"], ["nota", "📜", "Nota"]];
+const DEUSES = [["moa", "Moa"], ["kubazan", "Kubazan"], ["nangnang", "Nangnang"], ["shagambi", "Shagambi"], ["unkh", "Unkh"], ["wongo", "Wongo"], ["obolaka", "Obo'laka"], ["ijin", "I'jin"], ["papazotl", "Papazotl"]];
+
+async function criarMarcador(tipo, nota, noToken, soMestre) {
+  const [, emoji, rot] = TIPOS_MARCADOR.find((t) => t[0] === tipo);
+  let pos;
+  const sel = selecao.length ? await OBR.scene.items.getItems(selecao) : [];
+  if (noToken && sel[0]) pos = sel[0].position;
+  else {
+    const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+    pos = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
+  }
+  const dpi = await OBR.scene.grid.getDpi();
+  const item = buildLabel().plainText(`${emoji} ${nota || rot}`).position(pos).fontSize(Math.max(18, dpi * 0.25))
+    .backgroundColor(tipo === "perigo" || tipo === "armadilha" ? "#5a1d1d" : "#2a2440").backgroundOpacity(0.85)
+    .layer("TEXT").visible(!soMestre).name(`${rot}: ${nota || ""}`.trim())
+    .metadata({ [K_MARCADOR]: { tipo, nota } }).build();
+  await OBR.scene.items.addItems([item]);
+  aviso(soMestre ? "Marcador criado (só você vê até revelar)." : "Marcador criado.");
+}
+
+function vistaMapa() {
+  const out = [];
+  let tipo = "puzzle";
+  const nota = el("input", { type: "text", placeholder: "Texto do marcador (ex.: Cubo de Moa, Fosso com espinhos)" });
+  const soMestre = el("input", { type: "checkbox", checked: true });
+  const tipos = el("div", { class: "chips" }, TIPOS_MARCADOR.map(([t, emoji, rot]) => el("button", {
+    class: `chip ${t === tipo ? "ativo" : ""}`, onclick: (ev) => { tipo = t; tipos.querySelectorAll("button").forEach((b) => b.classList.remove("ativo")); ev.currentTarget.classList.add("ativo"); },
+  }, `${emoji} ${rot}`)));
+  out.push(el("div", { class: "card" }, el("h3", { text: "Marcadores no mapa" }), tipos, nota,
+    el("label", { class: "check" }, soMestre, "Só o mestre vê (revele quando os jogadores descobrirem)"),
+    el("div", { class: "linha" },
+      btn("Pôr no centro da tela", () => criarMarcador(tipo, nota.value.trim(), false, soMestre.checked), "btn primario"),
+      btn("Pôr no token selecionado", () => criarMarcador(tipo, nota.value.trim(), true, soMestre.checked), "btn")),
+    marcadores.length ? el("div", { class: "lista-marcadores" }, marcadores.map((m) => el("div", { class: "marcador" },
+      el("span", { text: m.text?.plainText || m.name }),
+      btn("◎", () => focar(m), "icone", { title: "Ir até" }),
+      btn(m.visible ? "👁" : "🙈", () => OBR.scene.items.updateItems([m.id], (xs) => { xs[0].visible = !xs[0].visible; }), "icone", { title: m.visible ? "Visível (clique para esconder)" : "Escondido (clique para revelar)" }),
+      btn("✕", () => OBR.scene.items.deleteItems([m.id]), "icone", { title: "Apagar" })))) : el("p", { class: "nota", text: "Nenhum marcador nesta cena." })));
+
+  out.push(el("div", { class: "card" }, el("h3", { text: "Cubos dos nove deuses trapaceiros (Omu)" }),
+    el("div", { class: "cubos" }, DEUSES.map(([k, nome]) => {
+      const c = cubos[k] || {};
+      const onde = el("input", { type: "text", placeholder: "Com quem / onde", value: c.onde || "" });
+      onde.addEventListener("change", () => salvarCubo(k, { ...c, onde: onde.value }));
+      return el("div", { class: "cubo" },
+        el("label", { class: "check" }, el("input", { type: "checkbox", ...(c.ok ? { checked: true } : {}), onchange: (ev) => salvarCubo(k, { ...c, ok: ev.target.checked }) }), nome),
+        onde);
+    })),
+    el("p", { class: "nota pequena", text: `${Object.values(cubos).filter((c) => c.ok).length} de 9 encontrados. Fica salvo na sala.` })));
+
+  const livre = el("input", { type: "text", placeholder: "Ex.: 3d6+2, 1d100, 2d20kh1+5" });
+  livre.addEventListener("keydown", (e) => { if (e.key === "Enter") rolarLivre(); });
+  const rolarLivre = () => livre.value.trim() && rolar(livre.value, { rotulo: livre.value.trim(), quem: "Mestre", secreto: prefs.secreto });
+  out.push(el("div", { class: "card" }, el("h3", { text: "Ferramentas" }),
+    el("div", { class: "linha" }, livre, btn("🎲", rolarLivre, "btn primario")),
+    el("div", { class: "linha" },
+      btn("Esconder selecionados", () => selecao.length && OBR.scene.items.updateItems(selecao, (xs) => xs.forEach((x) => { x.visible = false; })), "btn"),
+      btn("Revelar selecionados", () => selecao.length && OBR.scene.items.updateItems(selecao, (xs) => xs.forEach((x) => { x.visible = true; })), "btn")),
+    el("label", { class: "check" }, el("input", { type: "checkbox", ...(prefs.focarTurno ? { checked: true } : {}), onchange: (ev) => { prefs.focarTurno = ev.target.checked; salvarPrefs(); } }), "Levar a câmera ao token da vez quando passar o turno"),
+    el("label", { class: "check" }, el("input", { type: "checkbox", ...(embersAtivo() ? { checked: true } : {}), onchange: (ev) => { setEmbersAtivo(ev.target.checked); render(); } }), "Animar ataques e magias com o Embers"),
+    el("p", { class: "nota pequena", id: "statusDice" })));
+  temDicePlus().then((ok) => { const s = $("statusDice"); if (s) s.textContent = ok ? "Dice+ conectado: as rolagens saem em 3D." : "Dice+ não respondeu: as rolagens usam o sorteio interno."; });
+  return out;
+}
+
+async function salvarCubo(k, v) {
+  cubos = { ...cubos, [k]: v };
+  await OBR.room.setMetadata({ [K_CUBOS]: cubos });
+}
+
+function vistaLog() {
+  if (!log.length) return [el("div", { class: "vazio" }, el("b", { text: "Sem rolagens ainda" }), "As rolagens do mestre (inclusive as secretas) aparecem aqui.")];
+  return [el("div", { class: "log" }, [...log].reverse().map((e) => el("div", { class: `log-linha ${e.nat === 20 ? "crit" : e.nat === 1 ? "ruim" : ""}` },
+    el("small", { text: `${new Date(e.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${e.secreto ? " · 🔒" : ""}` }),
+    el("span", { text: `${e.quem ? e.quem + " — " : ""}${e.label}` }),
+    el("b", { text: String(e.total) }),
+    el("small", { class: "detalhe-rolagem", text: e.detail }))))];
+}
+
+// ---------- Jogadores ----------
+
+function estadoPV(f) {
+  if (!f?.max) return "";
+  const r = f.pv / f.max;
+  return f.pv <= 0 ? "caído" : r >= 1 ? "ileso" : r > 0.5 ? "ferido" : r > 0.25 ? "muito ferido" : "à beira da morte";
+}
+
+function vistaJogador() {
+  const lista = ordenar(combate.ordem).filter((e) => !e.oculto);
+  const out = [];
+  if (!combate.ativo || !lista.length) {
+    out.push(el("div", { class: "vazio" }, el("b", { text: "Nenhum combate agora" }), "Quando o mestre começar um combate, a ordem de iniciativa aparece aqui."));
+  } else {
+    out.push(el("div", { class: "barra-combate" }, el("div", { class: "rodada" }, el("small", { text: "Rodada" }), el("b", { text: String(combate.rodada) }))));
+    out.push(el("div", { class: "lista-combate" }, lista.map((e) => {
+      const f = fichaDe(itemDe(e));
+      return el("div", { class: `combatente ${combate.atual === e.k ? "atual" : ""} ${estaMorto(e) ? "morto" : ""}` },
+        el("div", { class: "topo" }, el("span", { class: "ini-fixa", text: e.ini ?? "—" }),
+          el("div", { class: "nome" }, el("b", { text: e.nome }), el("small", { text: [e.jog ? "" : estadoPV(f), (f?.cond || []).map((c) => EMOJI_COND[c]).join("")].filter(Boolean).join(" · ") }))));
+    })));
+  }
+  const mod = el("input", { type: "number", class: "ini", value: lerJSON(`${ID}/mod-ini`, 0) });
+  out.push(el("div", { class: "card" }, el("h3", { text: "Rolar minha iniciativa" }),
+    el("p", { class: "nota", text: "Quem usa a ficha do DiceCloud não precisa disto: a iniciativa rolada lá entra sozinha." }),
+    el("div", { class: "linha" }, el("span", { text: "Bônus:" }), mod, btn("🎲 Rolar", async () => {
+      localStorage.setItem(`${ID}/mod-ini`, JSON.stringify(Number(mod.value) || 0));
+      const nome = await nomeDoJogador();
+      const r = await rolarD20(Number(mod.value) || 0, "normal", { rotulo: "Iniciativa", quem: nome });
+      aviso(`Iniciativa: ${r.total}`);
+    }, "btn primario"))));
+  return out;
+}
+
+async function nomeDoJogador() {
+  const euId = await OBR.player.getId();
+  const meus = [...itens.values()].filter((i) => i.createdUserId === euId && i.layer === "CHARACTER");
+  return meus[0] ? nomeDoItem(meus[0]) : await OBR.player.getName();
+}
+
+// ---------- Inicialização ----------
+
+async function abrirFoco() {
+  const foco = lerJSON(K_FOCO, null);
+  if (!foco || Date.now() - foco.at > 15000) return;
+  localStorage.removeItem(K_FOCO);
+  const [item] = await OBR.scene.items.getItems(foco.ids.slice(0, 1));
+  const f = fichaDe(item);
+  if (f?.m) {
+    const m = await monstroPorId(f.m);
+    if (m) { aberto = { monstro: m, itemId: item.id }; aba = "bestiario"; render(); return; }
+  }
+  aba = "bestiario"; aberto = null; render();
+  aviso("Escolha a ficha no bestiário e clique em Vincular aos selecionados.");
+}
+
+function ligarCabecalho() {
+  document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => {
+    if (aba === "bestiario" && b.dataset.aba === "bestiario") aberto = null; // clicar de novo volta para a lista
+    aba = b.dataset.aba;
+    render();
+  }));
+  $("modo").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { prefs.modo = b.dataset.modo; salvarPrefs(); render(); }));
+  $("secreto").addEventListener("click", () => { prefs.secreto = !prefs.secreto; salvarPrefs(); render(); });
+  $("embers").addEventListener("click", () => { setEmbersAtivo(!embersAtivo()); render(); aviso(embersAtivo() ? "Efeitos do Embers ligados." : "Efeitos do Embers desligados."); });
+}
+
+async function iniciar() {
+  ligarCabecalho();
+  if (!OBR.isAvailable) {
+    papel = "GM";
+    monstros = await todosMonstros();
+    aba = "bestiario";
+    render();
+    aviso("Fora do Owlbear: só o bestiário e as rolagens locais funcionam.");
+    return;
+  }
+  OBR.onReady(async () => {
+    const tema = (t) => (document.documentElement.dataset.theme = t.mode === "LIGHT" ? "light" : "dark");
+    tema(await OBR.theme.getTheme());
+    OBR.theme.onChange(tema);
+    iniciarDados();
+    aoRolar((e) => { log.push(e); log = log.slice(-80); if (aba === "log") render(); });
+    papel = await OBR.player.getRole();
+    document.body.classList.toggle("jogador", papel !== "GM");
+    selecao = (await OBR.player.getSelection()) || [];
+    OBR.player.onChange((p) => {
+      const nova = p.selection || [];
+      const mudouPapel = p.role !== papel;
+      papel = p.role;
+      document.body.classList.toggle("jogador", papel !== "GM");
+      if (mudouPapel || nova.join() !== selecao.join()) { selecao = nova; if (!document.activeElement?.matches("input, textarea, select")) render(); }
+    });
+    if (papel === "GM") monstros = await todosMonstros();
+
+    const carregarCena = async () => {
+      const [its, meta, sala] = await Promise.all([OBR.scene.items.getItems(), OBR.scene.getMetadata(), OBR.room.getMetadata()]);
+      aplicarItens(its);
+      combate = { ...combateVazio(), ...(meta[K_COMBATE] || {}) };
+      cubos = sala[K_CUBOS] || {};
+      render();
+    };
+    const aplicarItens = (its) => {
+      itens = new Map(its.filter((i) => i.layer === "CHARACTER" || i.layer === "MOUNT").map((i) => [i.id, i]));
+      marcadores = its.filter((i) => i.metadata?.[K_MARCADOR]);
+    };
+    if (await OBR.scene.isReady()) await carregarCena();
+    else render();
+    OBR.scene.onReadyChange((ok) => { if (ok) carregarCena(); });
+    OBR.scene.items.onChange((its) => { aplicarItens(its); if (!document.activeElement?.matches("input, textarea, select")) render(); });
+    OBR.scene.onMetadataChange((meta) => { combate = { ...combateVazio(), ...(meta[K_COMBATE] || {}) }; if (!document.activeElement?.matches("input.ini, textarea")) render(); });
+    OBR.room.onMetadataChange((sala) => { cubos = sala[K_CUBOS] || {}; if (aba === "mapa" && !document.activeElement?.matches("input[type=text]")) render(); });
+    OBR.broadcast.onMessage(`${ID}/foco`, abrirFoco);
+    abrirFoco();
+  });
+}
+
+iniciar();

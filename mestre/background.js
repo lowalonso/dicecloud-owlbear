@@ -1,0 +1,154 @@
+// Roda para todos na sala, mesmo com o painel fechado:
+// - anel no token da vez e aviso de "é a sua vez";
+// - condições (emojis) sobre os tokens, para todos;
+// - barras de vida dos monstros, só para o mestre;
+// - menu de contexto do mestre (combate, vida rápida, abrir no painel);
+// - iniciativa rolada na ficha do DiceCloud entra sozinha no combate.
+import OBR, { buildShape, buildText } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import {
+  ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
+  ordenar, mudarCombate, novaChave, norm, adicionarAoCombate,
+} from "./comum.js";
+import { tamanhoToken } from "../embers.js";
+
+const LOCAL = `${ID}/local`;
+const AQUI = (arq) => new URL(arq, location.href).href;
+let papel = "PLAYER";
+let eu = "";
+let ultimoAtual = null;
+let timer = null;
+
+async function redesenhar() {
+  clearTimeout(timer);
+  timer = setTimeout(desenhar, 120);
+}
+
+async function desenhar() {
+  const [itens, meta, dpi, locais] = await Promise.all([
+    OBR.scene.items.getItems((i) => i.layer === "CHARACTER" || i.layer === "MOUNT"),
+    OBR.scene.getMetadata(),
+    OBR.scene.grid.getDpi(),
+    OBR.scene.local.getItems((i) => i.metadata?.[LOCAL]),
+  ]);
+  const combate = { ...combateVazio(), ...(meta[K_COMBATE] || {}) };
+  const novos = [];
+  const atual = combate.ativo ? combate.ordem.find((e) => e.k === combate.atual) : null;
+
+  for (const item of itens) {
+    if (!item.visible && papel !== "GM") continue;
+    const tam = tamanhoToken(item) * dpi;
+    const f = fichaDe(item);
+
+    if (atual && atual.itemId === item.id && (papel === "GM" || !atual.oculto)) {
+      novos.push(buildShape().shapeType("CIRCLE").width(tam * 1.2).height(tam * 1.2)
+        .position(item.position).attachedTo(item.id).layer("ATTACHMENT").disableHit(true).locked(true)
+        .fillOpacity(0).strokeColor("#ffcf4a").strokeWidth(Math.max(4, dpi * 0.07)).strokeOpacity(0.95)
+        .metadata({ [LOCAL]: "anel" }).build());
+    }
+    if (f?.cond?.length) {
+      novos.push(buildText().textType("PLAIN").plainText(f.cond.map((c) => EMOJI_COND[c] || "•").join(""))
+        .fontSize(Math.max(18, dpi * 0.28)).width(tam).height("AUTO").textAlign("CENTER")
+        .position({ x: item.position.x - tam / 2, y: item.position.y - tam / 2 - dpi * 0.42 })
+        .attachedTo(item.id).layer("ATTACHMENT").disableHit(true).locked(true)
+        .metadata({ [LOCAL]: "cond" }).build());
+    }
+    if (papel === "GM" && f && f.max) {
+      const larg = tam * 0.9, alt = Math.max(6, dpi * 0.09);
+      const x = item.position.x - larg / 2, y = item.position.y + tam / 2 + 2;
+      const frac = Math.max(0, Math.min(1, (f.pv ?? 0) / f.max));
+      const cor = frac > 0.5 ? "#3fbf6a" : frac > 0.25 ? "#e3b23c" : "#d9473f";
+      const base = (w, c, o) => buildShape().shapeType("RECTANGLE").width(w).height(alt).position({ x, y })
+        .attachedTo(item.id).layer("ATTACHMENT").disableHit(true).locked(true).strokeWidth(0).fillColor(c).fillOpacity(o)
+        .metadata({ [LOCAL]: "barra" });
+      novos.push(base(larg, "#111", 0.75).build());
+      if (frac > 0) novos.push(base(larg * frac, cor, 1).build());
+      if (f.tmp) novos.push(base(larg * Math.min(1, f.tmp / f.max), "#6aa8ff", 0.9).build());
+    }
+  }
+  if (locais.length) await OBR.scene.local.deleteItems(locais.map((i) => i.id));
+  if (novos.length) await OBR.scene.local.addItems(novos);
+}
+
+async function aoMudarCombate(meta) {
+  const c = { ...combateVazio(), ...(meta[K_COMBATE] || {}) };
+  const atual = c.ativo ? c.ordem.find((e) => e.k === c.atual) : null;
+  const chave = atual ? `${c.rodada}:${atual.k}` : null;
+  if (chave && chave !== ultimoAtual && ultimoAtual !== null) {
+    let meu = false;
+    if (atual.itemId) {
+      const [item] = await OBR.scene.items.getItems([atual.itemId]).catch(() => []);
+      meu = !!item && item.createdUserId === eu && papel !== "GM";
+    }
+    const nome = atual.oculto && papel !== "GM" ? "uma criatura" : atual.nome;
+    if (meu) OBR.notification.show(`É a sua vez, ${atual.nome}! (rodada ${c.rodada})`, "SUCCESS");
+    else OBR.notification.show(`Rodada ${c.rodada}: vez de ${nome}`, "INFO");
+  }
+  ultimoAtual = chave;
+}
+
+// ---------- Iniciativa vinda da ficha do DiceCloud ----------
+
+async function iniciativaDoDiceCloud(entry) {
+  if (papel !== "GM" || !entry || !/^iniciativa/i.test(entry.label || "") || typeof entry.total !== "number") return;
+  const quem = norm(entry.character);
+  if (!quem) return;
+  await mudarCombate((c) => {
+    const e = c.ordem.find((x) => norm(x.nome) === quem || norm(x.nome).startsWith(quem) || quem.startsWith(norm(x.nome)));
+    if (e) e.ini = entry.total;
+    else c.ordem.push({ k: novaChave(), nome: entry.character, ini: entry.total, des: 0, jog: true });
+    c.ordem = ordenar(c.ordem);
+    return c;
+  });
+  OBR.notification.show(`Iniciativa de ${entry.character}: ${entry.total}`, "DEFAULT");
+}
+
+// ---------- Menu de contexto (mestre) ----------
+
+function criarMenus() {
+  const so = { roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] };
+  OBR.contextMenu.create({
+    id: `${ID}/vida`,
+    icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
+    embed: { url: AQUI("./menu.html"), height: 128 },
+  });
+  OBR.contextMenu.create({
+    id: `${ID}/combate`,
+    icons: [{ icon: AQUI("./icones/espadas.svg"), label: "Adicionar ao combate", filter: so }],
+    onClick: (ctx) => adicionarAoCombate(ctx.items),
+  });
+  OBR.contextMenu.create({
+    id: `${ID}/abrir`,
+    icons: [{ icon: AQUI("./icones/livro.svg"), label: "Ficha no Mestre", filter: { ...so, max: 1 } }],
+    onClick: async (ctx) => {
+      localStorage.setItem(K_FOCO, JSON.stringify({ ids: ctx.items.map((i) => i.id), at: Date.now() }));
+      await OBR.action.open();
+      OBR.broadcast.sendMessage(`${ID}/foco`, {}, { destination: "LOCAL" });
+    },
+  });
+}
+
+OBR.onReady(async () => {
+  [papel, eu] = await Promise.all([OBR.player.getRole(), OBR.player.getId()]);
+  OBR.player.onChange(async (p) => {
+    if (p.role !== papel) { papel = p.role; redesenhar(); }
+  });
+  if (papel === "GM") criarMenus();
+
+  const iniciar = async () => {
+    ultimoAtual = null;
+    await aoMudarCombate(await OBR.scene.getMetadata());
+    redesenhar();
+  };
+  if (await OBR.scene.isReady()) iniciar();
+  OBR.scene.onReadyChange((pronta) => { if (pronta) iniciar(); });
+  OBR.scene.items.onChange(redesenhar);
+  OBR.scene.onMetadataChange((meta) => { aoMudarCombate(meta); redesenhar(); });
+  OBR.scene.grid.onChange(redesenhar);
+
+  OBR.broadcast.onMessage(CANAL_ROLAGENS, (e) => iniciativaDoDiceCloud(e.data));
+  OBR.broadcast.onMessage(CANAL_AVISO, (e) => {
+    const { texto, para, tipo } = e.data || {};
+    if (!texto) return;
+    if (!para || para === eu) OBR.notification.show(texto, tipo || "INFO");
+  });
+});

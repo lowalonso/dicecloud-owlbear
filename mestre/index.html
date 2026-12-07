@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mesa do Mestre</title>
+    <link rel="stylesheet" href="./mestre.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="titulo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l3 3 5-6 5 6 3-3-1.5 11h-13z"/><path d="M12 11.2l2.6 1.5v3l-2.6 1.5-2.6-1.5v-3z"/></svg>
+          <b>Mesa do Mestre</b>
+        </div>
+        <div class="so-mestre controles">
+          <div id="modo" class="segmentado" role="radiogroup" aria-label="Vantagem">
+            <button data-modo="dis" title="Desvantagem">Desv</button>
+            <button data-modo="normal" title="Normal">Normal</button>
+            <button data-modo="adv" title="Vantagem">Vant</button>
+          </div>
+          <button id="secreto" class="toggle" title="Rolagens secretas">🔒</button>
+          <button id="embers" class="toggle" title="Efeitos do Embers">✨</button>
+        </div>
+      </header>
+      <nav class="so-mestre abas">
+        <button data-aba="combate" class="ativo">⚔ Combate</button>
+        <button data-aba="bestiario">📖 Bestiário</button>
+        <button data-aba="mapa">🗺 Mapa</button>
+        <button data-aba="log">🎲 Log</button>
+      </nav>
+      <main id="main"></main>
+    </div>
+    <div id="status" class="snackbar" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="./mestre.js"></script>
+  </body>
+</html>

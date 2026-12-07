@@ -72,3 +72,17 @@ A extensão Dice oficial do Owlbear não aceita rolagens vindas de outras extens
 - `toast.html`, `toast.js` — cartão de notificação
 - `dicecloud.js` — API do DiceCloud, leitura da ficha e rolagem
 - `ddp.js` — gravação das alterações na ficha do DiceCloud
+
+## Efeitos do Embers
+
+Com a extensão **Embers** ativa na sala, **Usar** e **Conjurar** animam a magia ou o golpe do seu token até os tokens
+selecionados (selecione os alvos antes de clicar). Há receitas próprias para as magias mais comuns (Raio de Fogo,
+Bola de Fogo, Mãos Flamejantes, Mísseis Mágicos, Curar Ferimentos, Raio Guia...), golpes por tipo de arma, flechas e
+virotes, e, para o resto, um efeito escolhido pelo tipo de dano e pela área. Crítico e falha crítica ganham um marcador.
+Em **Opções → Efeitos visuais** dá para desligar e para vincular o seu token (senão vale o token com o nome do personagem).
+
+## Mesa do Mestre
+
+A pasta [`mestre/`](mestre/README.md) tem a extensão do mestre (iniciativa, bestiário, combate dos monstros com Dice+
+e Embers, marcadores no mapa). Manifest: `https://lowalonso.github.io/dicecloud-owlbear/mestre/manifest.json`.
+
