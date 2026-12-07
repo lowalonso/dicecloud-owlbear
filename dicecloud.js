@@ -66,6 +66,25 @@ const txt = (f) => (f && typeof f === "object" ? f.value ?? f.text ?? "" : typeo
 /** Campo calculado: valor final. */
 const calc = (f) => (f && typeof f === "object" ? f.value : undefined);
 
+/**
+ * Campo calculado com os efeitos por tag (ex.: "Strength Modifiers" em strengthDamage).
+ * Quando o valor já é número o DiceCloud já somou os efeitos; quando sobra texto com dados
+ * ("d8"), os efeitos de soma vêm à parte em f.effects e precisam ser acrescentados.
+ */
+export function calcComEfeitos(f) {
+  const v = calc(f);
+  if (typeof v !== "string") return v;
+  let s = v;
+  for (const e of f.effects || []) {
+    if (e.operation !== "add") continue;
+    const a = e.amount?.value;
+    if (a == null || a === 0 || a === "0") continue;
+    const t = String(a).replace(/\s+/g, "");
+    s += /^[+-]/.test(t) ? ` ${t[0]} ${t.slice(1)}` : ` + ${t}`;
+  }
+  return s;
+}
+
 /** p é descendente de a? (árvore por left/right; fichas antigas usam ancestors) */
 function inside(p, a) {
   if (num(a.left, -1) >= 0 && num(p.left, -1) >= 0) return p.left > a.left && p.right < a.right;
@@ -142,7 +161,7 @@ export function parseCreature(data) {
     all
       .filter((p) => p.type === "damage" && inside(p, owner) && !p.deactivatedByToggle)
       .map((p) => {
-        const amount = calc(p.amount);
+        const amount = calcComEfeitos(p.amount);
         return { amount: amount == null ? "" : String(amount), damageType: p.damageType || "", notation: toNotation(amount) };
       })
       .filter((d) => d.amount);

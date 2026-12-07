@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.2.4";
-import { createSync } from "./ddp.js?v=1.2.4";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.4";
+} from "./dicecloud.js?v=1.2.5";
+import { createSync } from "./ddp.js?v=1.2.5";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.5";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -23,6 +23,7 @@ const store = {
 let config = store.get(CFG_KEY, { link: "", token: "", proxy: "", tokenId: "" });
 let sheet = null;
 let lastText = "";
+let cargaAtual = 0;
 let mode = "normal";
 let tab = "ficha";
 let onlyPrepared = true;
@@ -77,7 +78,7 @@ function setStatus(text, isError = false, html = null) {
   clearTimeout(statusTimer);
   if (!text && !html) { box.hidden = true; return; }
   box.className = `snackbar${isError ? " error" : ""}${html ? " result" : ""}`;
-  box.replaceChildren(...(html || [text]));
+  box.replaceChildren(...(html || [text]).filter((x) => x != null && x !== false && x !== ""));
   box.hidden = false;
   if (!isError) statusTimer = setTimeout(() => { box.hidden = true; }, 3500);
 }
@@ -479,8 +480,18 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
   try {
     await announce(label, [...sub, a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
     const fx = await efeitoDe(a, isSpell);
-    if (a.attackBonus != null) efeitoResultado(fx, await rollCheck(`${a.name} (ataque)`, a.attackBonus, 0));
-    for (const d of a.damages) if (d.notation) await rollDice(dmgLabel(a, d), d.notation);
+    let critico = false;
+    if (a.attackBonus != null) {
+      const r = await rollCheck(`${a.name} (ataque)`, a.attackBonus, 0);
+      efeitoResultado(fx, r);
+      critico = r?.nat === 20;
+    }
+    for (const d of a.damages) {
+      if (!d.notation) continue;
+      const cura = d.damageType === "healing" || d.damageType === "temporary";
+      if (critico && !cura) await rollDice(`${dmgLabel(a, d)} · CRÍTICO`, dobrarDados(d.notation));
+      else await rollDice(dmgLabel(a, d), d.notation);
+    }
   } finally {
     busy = false;
     if (warning) setStatus(warning, true);
@@ -770,6 +781,9 @@ async function rollCheck(label, mod, sheetAdvantage = 0) {
   return outcome;
 }
 
+/** Crítico: dobra a quantidade de dados, não os bônus ("1d8+3" → "2d8+3"). */
+const dobrarDados = (n) => n.replace(/(\d*)d(\d+)/g, (_, q, f) => `${2 * (Number(q) || 1)}d${f}`);
+
 /** Dados livres (dano), ex.: "2d6+3". */
 async function rollDice(label, notation) {
   if (await useDicePlus()) return sendToDicePlus(notation, { label, notation, kind: "dice" });
@@ -805,10 +819,14 @@ async function loadSheet({ silent = false } = {}) {
     return;
   }
   const reload = $("reload");
-  if (!silent) reload.classList.add("spin");
+  const minha = ++cargaAtual; // ignora respostas de cargas antigas que chegarem depois
+  if (!silent) { reload.classList.add("spin"); if (!sheet) setStatus("Carregando a ficha…"); }
   try {
-    const text = await fetchCreatureText(id, config);
-    if (text === lastText) return;
+    let text;
+    try { text = await fetchCreatureText(id, config); }
+    catch (err) { await new Promise((r) => setTimeout(r, 1500)); if (minha !== cargaAtual) return; text = await fetchCreatureText(id, config); }
+    if (minha !== cargaAtual) return;
+    if (text === lastText && sheet) return;
     sheet = parseCreature(JSON.parse(text));
     if (!sheet.healthBars.some((p) => p.ignoreUpper)) {
       // A ficha não tem barra de vida temporária: usa um contador local (não vai para o DiceCloud).
@@ -817,10 +835,11 @@ async function loadSheet({ silent = false } = {}) {
     lastText = text;
     pruneOverrides(sheet);
     render();
+    if (!silent) setStatus("");
   } catch (err) {
-    if (!silent) setStatus(err.message, true);
+    if (!silent && minha === cargaAtual) setStatus(err.message, true);
   } finally {
-    reload.classList.remove("spin");
+    if (minha === cargaAtual) reload.classList.remove("spin");
   }
 }
 
