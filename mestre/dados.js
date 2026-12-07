@@ -1,7 +1,7 @@
 // Rolagens do mestre: pelo Dice+ (dados 3D, igual à ficha do DiceCloud) e, sem ele, sorteio interno.
 // Rolagem aberta vai para o cartão de rolagens da mesa; rolagem secreta só aparece para o mestre.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CANAL_ROLAGENS } from "./comum.js?v=1.2.5";
+import { CANAL_ROLAGENS } from "./comum.js?v=1.2.6";
 
 const SOURCE = "mesa-do-mestre";
 const pendentes = new Map();
@@ -14,6 +14,11 @@ export function iniciarDados() {
   OBR.broadcast.onMessage(`${SOURCE}/roll-error`, (e) => {
     const p = pendentes.get(e.data?.rollId);
     if (!p) return;
+    if (/in progress|andamento/i.test(String(e.data.error || "")) && (p.tentativas || 0) < 15) {
+      p.tentativas = (p.tentativas || 0) + 1;
+      setTimeout(p.enviar, 800); // os dados anteriores ainda estão rolando
+      return;
+    }
     clearTimeout(p.timer);
     pendentes.delete(e.data.rollId);
     p.resolve(rolarLocal(p.notacao, p.d20)); // o Dice+ recusou: rola aqui mesmo
@@ -137,8 +142,7 @@ function viaDicePlus(notacao, opts) {
     const timer = setTimeout(() => {
       if (pendentes.delete(rollId)) resolve(rolarLocal(notacao, opts.d20));
     }, 30000);
-    pendentes.set(rollId, { notacao, d20: !!opts.d20, timer, resolve });
-    Promise.all([OBR.player.getId(), OBR.player.getName()]).then(([playerId, playerName]) =>
+    const enviar = () => Promise.all([OBR.player.getId(), OBR.player.getName()]).then(([playerId, playerName]) =>
       OBR.broadcast.sendMessage("dice-plus/roll-request", {
         rollId, playerId, playerName,
         rollTarget: opts.secreto ? "gm_only" : "everyone",
@@ -147,6 +151,8 @@ function viaDicePlus(notacao, opts) {
         timestamp: Date.now(),
         source: SOURCE,
       }, { destination: "ALL" }));
+    pendentes.set(rollId, { notacao, d20: !!opts.d20, timer, resolve, enviar, tentativas: 0 });
+    enviar();
   });
 }
 

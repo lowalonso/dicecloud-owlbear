@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.2.5";
-import { createSync } from "./ddp.js?v=1.2.5";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.5";
+} from "./dicecloud.js?v=1.2.6";
+import { createSync } from "./ddp.js?v=1.2.6";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.6";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -707,8 +707,7 @@ function sendToDicePlus(diceNotation, info) {
       if (pending.delete(rollId)) setStatus("O Dice+ não respondeu a tempo.", true);
       resolve();
     }, 30000);
-    pending.set(rollId, { ...info, timer, resolve });
-    Promise.all([OBR.player.getId(), OBR.player.getName()]).then(([playerId, playerName]) =>
+    const enviar = () => Promise.all([OBR.player.getId(), OBR.player.getName()]).then(([playerId, playerName]) =>
       OBR.broadcast.sendMessage("dice-plus/roll-request", {
         rollId,
         playerId,
@@ -719,6 +718,8 @@ function sendToDicePlus(diceNotation, info) {
         timestamp: Date.now(),
         source: SOURCE,
       }, { destination: "ALL" }));
+    pending.set(rollId, { ...info, diceNotation, timer, resolve, enviar, tentativas: 0 });
+    enviar();
   });
 }
 
@@ -949,9 +950,19 @@ if (OBR.isAvailable) {
     OBR.broadcast.onMessage(`${SOURCE}/roll-error`, (event) => {
       const p = pending.get(event.data?.rollId);
       if (!p) return;
+      const erro = String(event.data.error || "");
+      // Os dados do ataque ainda estão rolando: espera e pede de novo.
+      if (/in progress|andamento/i.test(erro) && p.tentativas < 15) {
+        p.tentativas++;
+        setTimeout(p.enviar, 800);
+        return;
+      }
       clearTimeout(p.timer);
       pending.delete(event.data.rollId);
-      setStatus(`Dice+ recusou a rolagem: ${event.data.error || "erro desconhecido"}`, true);
+      // Recusou de vez: rola aqui mesmo para não perder a rolagem.
+      const local = p.kind === "d20" ? rollD20(p.mod, "normal") : rollNotation(p.diceNotation);
+      if (local) { publish({ label: p.label, ...local }); p.resolve(local); return; }
+      setStatus(`Dice+ recusou a rolagem: ${erro || "erro desconhecido"}`, true);
       p.resolve();
     });
   });
