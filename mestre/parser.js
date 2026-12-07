@@ -1,5 +1,5 @@
 // Lê uma ficha de monstro colada como texto (do livro em PDF, D&D Beyond, 5etools...), em português ou inglês.
-import { ATRS, norm, novaChave } from "./comum.js?v=1.2.3";
+import { ATRS, norm, novaChave } from "./comum.js?v=1.2.4";
 
 const ATR_PALAVRA = {
   str: "FOR", strength: "FOR", for: "FOR", forca: "FOR",
@@ -33,7 +33,7 @@ function tipoDano(txt) {
   const t = norm(txt);
   for (const [en, pt] of Object.entries(DANO_EN)) if (t.startsWith(en)) return pt;
   for (const pt of DANO_PT) if (t.startsWith(norm(pt))) return pt;
-  const ALIAS = { gelido: "frio", igneo: "fogo", venenoso: "veneno", eletrico: "elétrico", forca: "energia", acido: "ácido", necrotico: "necrótico", psiquico: "psíquico" };
+  const ALIAS = { concussao: "contundente", gelido: "frio", igneo: "fogo", venenoso: "veneno", eletrico: "elétrico", forca: "energia", acido: "ácido", necrotico: "necrótico", psiquico: "psíquico" };
   for (const [a, pt] of Object.entries(ALIAS)) if (t.startsWith(a)) return pt;
   return "";
 }
@@ -81,7 +81,7 @@ function entradas(linhas) {
   const out = [];
   for (const l of linhas) {
     const m = l.match(/^([A-ZÀ-Ý][^.:!?]{1,70}?(?:\([^)]{1,70}\))?)\s*[.:]\*?\s+(.+)$/);
-    const nomeOk = m && !/^(Hit|Acerto|Dano|Corpo|Dist[aâ]ncia|Corpo a Corpo|Alvo)$/i.test(m[1].trim()) && !/[\d,]/.test(m[1].replace(/\([^)]*\)/g, "")) && m[1].trim().split(/\s+/).length <= 7;
+    const nomeOk = m && !/^(Hit|Acerto|Dano|Corpo|Arma|Dist[aâ]ncia|Corpo a Corpo|Alvo)$/i.test(m[1].trim()) && !/[\d,]/.test(m[1].replace(/\([^)]*\)/g, "")) && m[1].trim().split(/\s+/).length <= 7;
     if (nomeOk) out.push({ n: m[1].trim(), d: m[2].trim() });
     else if (out.length) out[out.length - 1].d += " " + l.trim();
   }
