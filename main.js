@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.2.6";
-import { createSync } from "./ddp.js?v=1.2.6";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.6";
+} from "./dicecloud.js?v=1.2.7";
+import { createSync } from "./ddp.js?v=1.2.7";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.7";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -449,6 +449,7 @@ async function meuToken(selecao) {
 }
 
 /** Dispara o efeito da ação/magia: do seu token até os tokens selecionados. Devolve o contexto para o marcador de resultado. */
+let ultimoEfeito = null;
 async function efeitoDe(a, isSpell) {
   if (!OBR.isAvailable || !embersAtivo()) return null;
   try {
@@ -459,9 +460,14 @@ async function efeitoDe(a, isSpell) {
       nome: a.name, danos: a.damages, ataque: a.attackBonus != null, magia: isSpell,
       alcance: a.range || "", texto: `${a.summary || ""} ${a.description || ""}`,
     });
-    await enviar(instrucoes(receitaPara(info), caster, alvos), a.name);
+    const receita = receitaPara(info);
+    const instr = instrucoes(receita, caster, alvos);
+    ultimoEfeito = { em: new Date().toLocaleTimeString("pt-BR"), acao: a.name, efeito: receita?.id || "nenhum", conjurador: caster?.name || "não achado", alvos: alvos.map((x) => x.name), instrucoes: instr.length };
+    await enviar(instr, a.name);
     return { caster, alvo: alvos[0] };
-  } catch {
+  } catch (err) {
+    ultimoEfeito = { erro: String(err?.message || err) };
+    console.warn("[Embers]", err);
     return null; // efeito é enfeite: nunca atrapalha a rolagem
   }
 }
@@ -896,6 +902,23 @@ function setupUi() {
     config.tokenId = item.id;
     store.set(CFG_KEY, config);
     showToken();
+  });
+  $("testEmbers").addEventListener("click", async () => {
+    const diag = $("embersDiag");
+    try {
+      const sel = await itensSelecionados();
+      const caster = await meuToken(sel);
+      if (!caster) { diag.textContent = "Não achei o seu token: vincule um ou dê ao token o nome da ficha."; return; }
+      const alvo = sel.find((i) => i.layer === "CHARACTER" && i.id !== caster.id);
+      const instr = alvo
+        ? instrucoes({ kind: "proj", id: "fire_bolt" }, caster, [alvo])
+        : instrucoes({ kind: "self", id: "generic.healing.green", radius: 10 }, caster, []);
+      const ok = await enviar(instr, "Teste");
+      const ult = ultimoEfeito ? ` Último uso: ${JSON.stringify(ultimoEfeito)}` : "";
+      diag.textContent = ok
+        ? `Enviei ${alvo ? "um raio de fogo até " + alvo.name : "um brilho verde em " + caster.name}. Se nada apareceu, confira se a extensão Embers está instalada nesta sala.${ult}`
+        : `Não enviei: ${!embersAtivo() ? "a opção Animar com o Embers está desligada" : "nenhuma instrução gerada"}.${ult}`;
+    } catch (err) { diag.textContent = `Erro: ${err?.message || err}`; }
   });
   $("unlinkToken").addEventListener("click", () => { config.tokenId = ""; store.set(CFG_KEY, config); showToken(); });
   if (OBR.isAvailable) OBR.onReady(showToken);

@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DiceCloud Roller</title>
-    <link rel="stylesheet" href="./style.css?v=1.2.6" />
-    <script type="module" src="./main.js?v=1.2.6"></script>
+    <link rel="stylesheet" href="./style.css?v=1.2.7" />
+    <script type="module" src="./main.js?v=1.2.7"></script>
   </head>
   <body>
     <div class="app">
@@ -80,9 +80,11 @@
         <p class="note">Com a extensão Embers ativa na sala, Usar e Conjurar animam a magia ou o golpe do seu token até os tokens selecionados (selecione os alvos antes de clicar). Crítico e falha crítica ganham um marcador.</p>
         <label class="check-row"><input id="embersOn" type="checkbox" /> Animar com o Embers</label>
         <p id="tokenState" class="note small"></p>
+        <p id="embersDiag" class="note small"></p>
         <div class="row">
           <button id="linkToken" class="btn">Usar o token selecionado</button>
           <button id="unlinkToken" class="btn ghost" hidden>Desvincular</button>
+          <button id="testEmbers" class="btn ghost">Testar efeito</button>
         </div>
       </div>
 
