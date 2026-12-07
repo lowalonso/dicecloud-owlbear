@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.2.8";
-import { createSync } from "./ddp.js?v=1.2.8";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.8";
+} from "./dicecloud.js?v=1.2.9";
+import { createSync } from "./ddp.js?v=1.2.9";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.2.9";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -706,7 +706,10 @@ function checkDicePlus() {
 }
 
 /** Pede a rolagem ao Dice+; a promessa termina quando o resultado (ou erro) chega. */
-function sendToDicePlus(diceNotation, info) {
+let dadosLivresEm = 0; // o Dice+ ainda anima os dados por um tempo depois de mandar o resultado
+async function sendToDicePlus(diceNotation, info) {
+  const espera = dadosLivresEm - Date.now();
+  if (espera > 0) await new Promise((r) => setTimeout(r, espera));
   return new Promise((resolve) => {
     const rollId = crypto.randomUUID();
     const timer = setTimeout(() => {
@@ -734,6 +737,7 @@ async function onDicePlusResult(data) {
   if (!p) return; // rolagem de outro jogador
   clearTimeout(p.timer);
   pending.delete(data.rollId);
+  dadosLivresEm = Date.now() + 1800;
   const result = data.result || {};
   let outcome;
   if (p.kind === "d20") {
@@ -977,7 +981,7 @@ if (OBR.isAvailable) {
       // Os dados do ataque ainda estão rolando: espera e pede de novo.
       if (/in progress|andamento/i.test(erro) && p.tentativas < 15) {
         p.tentativas++;
-        setTimeout(p.enviar, 800);
+        setTimeout(p.enviar, 1200);
         return;
       }
       clearTimeout(p.timer);

@@ -1,7 +1,7 @@
 // Rolagens do mestre: pelo Dice+ (dados 3D, igual à ficha do DiceCloud) e, sem ele, sorteio interno.
 // Rolagem aberta vai para o cartão de rolagens da mesa; rolagem secreta só aparece para o mestre.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CANAL_ROLAGENS } from "./comum.js?v=1.2.8";
+import { CANAL_ROLAGENS } from "./comum.js?v=1.2.9";
 
 const SOURCE = "mesa-do-mestre";
 const pendentes = new Map();
@@ -16,7 +16,7 @@ export function iniciarDados() {
     if (!p) return;
     if (/in progress|andamento/i.test(String(e.data.error || "")) && (p.tentativas || 0) < 15) {
       p.tentativas = (p.tentativas || 0) + 1;
-      setTimeout(p.enviar, 800); // os dados anteriores ainda estão rolando
+      setTimeout(p.enviar, 1200); // os dados anteriores ainda estão rolando
       return;
     }
     clearTimeout(p.timer);
@@ -136,7 +136,10 @@ export function rolarD20(bonus, modo = "normal", opts = {}) {
   return rolar(`${dado}${bonus >= 0 ? "+" : "-"}${Math.abs(bonus)}`, { ...opts, d20: true, rotulo: (opts.rotulo || "d20") + sufixo });
 }
 
-function viaDicePlus(notacao, opts) {
+let dadosLivresEm = 0; // o Dice+ ainda anima os dados por um tempo depois do resultado
+async function viaDicePlus(notacao, opts) {
+  const espera = dadosLivresEm - Date.now();
+  if (espera > 0) await new Promise((r) => setTimeout(r, espera));
   return new Promise((resolve) => {
     const rollId = crypto.randomUUID();
     const timer = setTimeout(() => {
@@ -159,6 +162,7 @@ function viaDicePlus(notacao, opts) {
 function aoResultado(data) {
   const p = pendentes.get(data?.rollId);
   if (!p) return;
+  dadosLivresEm = Date.now() + 1800;
   clearTimeout(p.timer);
   pendentes.delete(data.rollId);
   const r = data.result || {};
