@@ -86,3 +86,8 @@ Em **Opções → Efeitos visuais** dá para desligar e para vincular o seu toke
 A pasta [`mestre/`](mestre/README.md) tem a extensão do mestre (iniciativa, bestiário, combate dos monstros com Dice+
 e Embers, marcadores no mapa). Manifest: `https://lowalonso.github.io/dicecloud-owlbear/mestre/manifest.json`.
 
+## Publicar uma versão nova
+
+O iframe das extensões no Owlbear guarda os arquivos em cache. A cada publicação rode
+`python3 versionar.py X.Y.Z` (põe `?v=X.Y.Z` em todos os imports e nos manifests) e suba a versão nos `manifest.json`.
+

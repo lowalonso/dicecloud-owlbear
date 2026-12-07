@@ -7,11 +7,11 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js";
-import { lerFicha } from "./parser.js";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js";
+} from "./comum.js?v=1.1.1";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.1.1";
+import { lerFicha } from "./parser.js?v=1.1.1";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.1.1";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.1.1";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
