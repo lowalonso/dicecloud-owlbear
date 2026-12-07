@@ -7,11 +7,11 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.2.0";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.2.0";
-import { lerFicha } from "./parser.js?v=1.2.0";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.2.0";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.2.0";
+} from "./comum.js?v=1.2.1";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.2.1";
+import { lerFicha } from "./parser.js?v=1.2.1";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.2.1";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.2.1";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -903,35 +903,53 @@ async function imagemNoMapa(m, imagem, titulo) {
   aviso("Imagem posta no mapa, escondida. Selecione e revele quando quiser mostrar aos jogadores.");
 }
 
-/** Importa notas em lote: liga às marcadores da cena pelo nome; as que não acharem marcador ficam guardadas. */
+/** Importa notas em lote: liga aos marcadores da cena pelo nome; as que não acharem marcador ficam guardadas. */
+async function importarListaNotas(lista) {
+  if (!Array.isArray(lista)) lista = [lista];
+  const bib = bibliotecaNotas();
+  const porNome = new Map(marcadores.map((mk) => [norm(mk.metadata[K_MARCADOR]?.nota || mk.name), mk]));
+  let ligadas = 0, guardadas = 0;
+  for (const bruto of lista) {
+    const nome = bruto?.nome || bruto?.titulo;
+    if (!nome) continue;
+    const nota = normalizarNota(bruto);
+    bib[norm(nome)] = nota; guardadas++;
+    const mk = porNome.get(norm(nome));
+    if (mk) { await salvarNota(mk, nota); ligadas++; }
+  }
+  salvarBibliotecaNotas(bib);
+  return `${guardadas} notas lidas, ${ligadas} ligadas a marcadores desta cena.`;
+}
+
 function abrirImportarNotas() {
   abrirModal("Importar notas de puzzles", (fechar) => {
-    const ta = el("textarea", { rows: "14", class: "mono", placeholder: '[\n {\n  "nome": "Cubo de Moa",\n  "titulo": "Altar de Moa",\n  "resumo": "...",\n  "funcionamento": "...",\n  "pistas": ["...", "..."],\n  "solucao": "...",\n  "testes": [{ "teste": "Inteligência (Religião)", "cd": 15, "efeito": "..." }],\n  "consequencias": "4d10 de dano...",\n  "recompensa": "...",\n  "imagem": "https://..."\n }\n]' });
+    const ta = el("textarea", { rows: "10", class: "mono", placeholder: '[\n {\n  "nome": "Cubo de Moa",\n  "titulo": "Altar de Moa",\n  "resumo": "...",\n  "funcionamento": "...",\n  "pistas": ["...", "..."],\n  "solucao": "...",\n  "testes": [{ "teste": "Inteligência (Religião)", "cd": 15, "efeito": "..." }],\n  "consequencias": "4d10 de dano...",\n  "recompensa": "...",\n  "imagem": "https://..."\n }\n]' });
+    const url = el("input", { type: "text", placeholder: "https://… (link de um arquivo .json)" });
     const res = el("p", { class: "nota" });
+    const fazer = async (obter) => {
+      try {
+        res.textContent = "Importando…";
+        res.textContent = await importarListaNotas(await obter());
+        aviso(res.textContent);
+        setTimeout(() => { fechar(); render(); }, 900);
+      } catch (err) { res.textContent = `Não importei: ${err.message}`; }
+    };
+    const arquivo = () => {
+      const inp = el("input", { type: "file", accept: ".json,application/json" });
+      inp.addEventListener("change", () => inp.files[0] && fazer(async () => JSON.parse(await inp.files[0].text())));
+      inp.click();
+    };
     return el("div", {},
-      el("p", { class: "nota", text: "Cole uma lista em JSON. O campo nome deve ser igual ao texto do marcador. As notas sem marcador nesta cena ficam guardadas e entram sozinhas quando você criar um marcador com esse nome." }),
-      ta, res,
-      btn("Importar", async () => {
-        try {
-          let lista = JSON.parse(ta.value);
-          if (!Array.isArray(lista)) lista = [lista];
-          const bib = bibliotecaNotas();
-          const porNome = new Map(marcadores.map((mk) => [norm(mk.metadata[K_MARCADOR]?.nota || mk.name), mk]));
-          let ligadas = 0, guardadas = 0;
-          for (const bruto of lista) {
-            const nome = bruto.nome || bruto.titulo;
-            if (!nome) continue;
-            const nota = normalizarNota(bruto);
-            bib[norm(nome)] = nota; guardadas++;
-            const mk = porNome.get(norm(nome));
-            if (mk) { await salvarNota(mk, nota); ligadas++; }
-          }
-          salvarBibliotecaNotas(bib);
-          res.textContent = `${guardadas} notas lidas, ${ligadas} ligadas a marcadores desta cena.`;
-          aviso(res.textContent);
-          if (ligadas || guardadas) setTimeout(() => { fechar(); render(); }, 900);
-        } catch (err) { res.textContent = `Não importei: ${err.message}`; }
-      }, "btn primario"));
+      el("p", { class: "nota", text: "O campo nome deve ser igual ao texto do marcador. As notas sem marcador nesta cena ficam guardadas e entram sozinhas quando você criar um marcador com esse nome." }),
+      btn("📂 Escolher arquivo .json", arquivo, "btn primario"),
+      el("div", { class: "linha" }, url, btn("🔗 Importar da URL", () => url.value.trim() && fazer(async () => {
+        const r = await fetch(url.value.trim(), { cache: "no-store" });
+        if (!r.ok) throw new Error(`o link respondeu ${r.status}`);
+        return r.json();
+      }), "btn")),
+      el("details", {}, el("summary", { text: "Ou colar o JSON" }), ta,
+        btn("Importar o texto colado", () => fazer(async () => JSON.parse(ta.value)), "btn importar-colado")),
+      res);
   });
 }
 

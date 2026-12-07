@@ -52,7 +52,7 @@ Ative na sala para todos (os jogadores só veem a ordem de iniciativa; o resto �
   "Notas do puzzle") e o painel mostra resumo, como funciona, pistas, solução (escondida até clicar), testes e CDs,
   consequências e recompensa. Dados no texto (ex.: 4d10) viram botões de rolar. Dá para anexar uma imagem da sua
   biblioteca do Owlbear e pô-la no mapa escondida, para revelar aos jogadores. As notas ficam no marcador, na cena.
-- **Importar notas de puzzles** (JSON): `[{ "nome": "Cubo de Moa", "titulo", "resumo", "funcionamento",
+- **Importar notas de puzzles** (arquivo .json, link ou texto colado): `[{ "nome": "Cubo de Moa", "titulo", "resumo", "funcionamento",
   "pistas": [..], "solucao", "testes": [{ "teste", "cd", "efeito" }], "consequencias", "recompensa", "obs", "imagem": "url" }]`.
   O `nome` casa com o texto do marcador (sem diferença de acento/maiúscula). Notas sem marcador na cena ficam guardadas
   neste navegador e entram sozinhas quando você criar um marcador com esse nome.
