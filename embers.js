@@ -60,6 +60,9 @@ const RECEITAS = [
   [/hold (person|monster)|imobilizar|paralisar pessoa|paralisar monstro/, { kind: "area", id: "generic.marker.stun.1", size: "alvo" }],
   [/hunter'?s mark|marca do cacador/, { kind: "area", id: "hunters_mark.pulse", size: "alvo" }],
   [/\bhex\b|bruxaria|^maldicao$|rogar praga/, { kind: "area", id: "generic.marker.horror.2", size: "alvo" }],
+  [/divine favou?r|favor divino/, { kind: "area", id: "divine_smite.caster", size: "alvo", soEmMim: true }],
+  [/sacred weapon|arma sagrada|arma consagrada/, { kind: "area", id: "divine_smite.caster", size: "alvo", soEmMim: true }],
+  [/vow of enmity|voto de inimizade|juramento de inimizade/, { kind: "area", id: "generic.marker.simple.red.complete", size: "alvo" }],
   [/bless|abencoar|bencao/, { kind: "area", id: "bless.intro", size: "alvo", selfIfAlone: true }],
   [/bane|perdicao/, { kind: "area", id: "generic.conditions.curses.1", size: "alvo" }],
   [/shield of faith|escudo da fe|escudo arcano da fe/, { kind: "area", id: "generic.marker.shield_rampart.complete", size: "alvo" }],
@@ -208,6 +211,7 @@ export function instrucoes(r, caster, alvos = []) {
     }
   } else if (r.kind === "area") {
     let lista = alvosValidos;
+    if (r.soEmMim) lista = caster ? [caster] : [];
     if (!lista.length && (r.selfIfAlone || r.radius) && caster) lista = [caster];
     if (r.radius && lista.length > 1) lista = [lista[0]]; // área: um único centro
     for (const alvo of lista) {
@@ -294,4 +298,17 @@ export function infoDe({ nome, danos = [], ataque = false, magia = false, alcanc
     : RE_DISTANCIA.test(norm(nome)) || /(\d+)\s*\/\s*(\d+)/.test(alc);
   const tipoDano = (danos.find((d) => d.damageType && d.damageType !== "temporary") || danos[0] || {}).damageType || "";
   return { nome, tipoDano, ataque, distancia, magia, area: areaDoTexto(texto) };
+}
+
+/** Efeitos que acompanham um ataque: no acerto (Favor Divino, Marca do Caçador) ou no próprio atacante (Bênção). */
+const FX_ACERTO = {
+  "Favor Divino": { id: () => `generic.impact.yellow.${1 + Math.floor(Math.random() * 2)}`, em: "alvo", escala: 1.4 },
+  "Marca do Caçador": { id: () => "hunters_mark.pulse", em: "alvo", escala: 1.2 },
+  "Bênção": { id: () => "generic.marker.simple.yellow.complete", em: "eu", escala: 1.2 },
+};
+export function instrucoesBuff(nome, caster, alvo, delay = 500) {
+  const fx = FX_ACERTO[nome];
+  const ponto = fx?.em === "eu" ? caster : alvo;
+  if (!fx || !ponto) return [];
+  return [{ type: "effect", id: fx.id(), delay, effectProperties: { source: ponto.position, size: Math.max(1, tamanhoToken(ponto)) * fx.escala } }];
 }

@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.4";
-import { createSync } from "./ddp.js?v=1.3.4";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.4";
+} from "./dicecloud.js?v=1.3.5";
+import { createSync } from "./ddp.js?v=1.3.5";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.5";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -658,6 +658,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const dados = ativos.filter((x) => x.dado).map((x) => x.dado).join("+");
       const nomes = ativos.filter((x) => x.ataque || x.dado || x.vantagem).map((x) => x.nome);
       const vant = ativos.some((x) => x.vantagem) ? 1 : 0;
+      if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
       const r = await rollCheck(`${a.name} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
@@ -671,6 +672,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     }
     const porAcerto = !isSpell && atk ? buffsValidos().filter((x) => x.dano) : [];
     if (porAcerto.length && (await acertou(atk, critico))) {
+      if (fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
       for (const x of porAcerto) await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
     }
     if (smite && !isSpell && atk) await aplicarSmite(atk, critico);

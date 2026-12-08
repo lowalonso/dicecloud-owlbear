@@ -33,7 +33,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=1.3.4", import.meta.url)).then((r) => r.json());
+  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=1.3.5", import.meta.url)).then((r) => r.json());
   return srd;
 }
 export function meusMonstros() {
