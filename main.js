@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.8";
-import { createSync } from "./ddp.js?v=1.3.8";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.8";
+} from "./dicecloud.js?v=1.3.9";
+import { createSync } from "./ddp.js?v=1.3.9";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.9";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -413,6 +413,8 @@ function tabAcoes(s) {
   const others = s.actions.filter((a) => !isAttack(a));
   const out = [hpCard(), tokenStatusLinha()];
   if (temSmite(s)) out.push(smiteCard());
+  const cdc = cdCard(s);
+  if (cdc) out.push(cdc);
   const loh = lohCard(s);
   if (loh) out.push(loh);
   const bf = buffsCard();
@@ -656,6 +658,45 @@ function tokenStatusLinha() {
   return linha;
 }
 
+// ---------- Canalizar Divindade (contador) e Poder Divino (Harness Divine Power, opcional do Tasha) ----------
+const RE_CD = /channel divinity|canalizar divindade/i;
+const nivelPaladino = (s) => s.classes.find((c) => /paladin/i.test(c.name))?.level || 0;
+const recursoCD = (s) => s?.resources.find((x) => RE_CD.test(x.name));
+/** Paladino 3+ sem o recurso na ficha: cria um contador local (2 usos; 3 no 11º; volta no descanso curto). */
+function garantirCanalizar(s, id) {
+  const nv = nivelPaladino(s);
+  if (nv >= 3 && !recursoCD(s)) s.resources.push({ id: `local-cd-${id}`, key: "channelDivinity", name: "Canalizar Divindade", total: nv >= 11 ? 3 : 2, damage: 0, reset: "shortRest", ignoreUpper: false, ignoreLower: false, local: true });
+  if (nv >= 3 && !s.resources.some((x) => /harness divine|poder divino/i.test(x.name)))
+    s.resources.push({ id: `local-hdp-${id}`, key: "harnessDivinePower", name: "Poder Divino (opcional)", total: nv >= 15 ? 3 : nv >= 7 ? 2 : 1, damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
+}
+/** Ações de Canalizar Divindade: gasta 1 uso se a própria ação da ficha não gasta. Devolve false se acabou. */
+function gastarCD(a) {
+  const cd = recursoCD(sheet);
+  if (!cd) return true;
+  if (a.consumes?.some((c) => c.key === cd.key)) return true; // a ficha já cuida
+  if (poolValue(cd) <= 0) { setStatus("Sem usos de Canalizar Divindade (voltam no descanso).", true); return false; }
+  changePool(cd, -1);
+  return true;
+}
+const ehCD = (a) => RE_CD.test(a.name) || SALVA_DIVINA.some((x) => x.re.test(a.name)) || ACOES_STATUS.some((x) => x.re.test(a.name)) || /sacred weapon|arma sagrada|vow of enmity|voto de inimizade/i.test(a.name);
+function cdCard(s) {
+  const cd = recursoCD(s);
+  if (!cd) return null;
+  const hdp = s.resources.find((x) => /harness divine|poder divino/i.test(x.name));
+  const prof = s.modifiers.find((m) => /proficiency/i.test(m.key || m.name))?.value || 2;
+  const teto = Math.ceil(prof / 2);
+  const gastos = s.spellSlots.filter((x) => x.level <= teto && poolValue(x) < x.total).sort((a, b) => b.level - a.level);
+  return el("div", { class: "card smite" },
+    el("div", { class: "pool" }, el("div", { class: "name" }, "🙏 Canalizar Divindade", el("small", { text: cd.local ? "contador local · volta no descanso" : "da ficha" })), counterFor(cd, "Canalizar Divindade")),
+    hdp && el("div", { class: "linha" },
+      el("button", { class: "chip-btn", text: `Poder Divino: recuperar espaço${gastos.length ? ` de ${gastos[0].level}º círculo` : ""}`, disabled: !gastos.length || poolValue(cd) <= 0 || poolValue(hdp) <= 0,
+        title: "Opcional do Tasha: ação bônus, gasta 1 Canalizar Divindade e recupera um espaço de magia de círculo até metade da proficiência", onclick: async () => {
+          changePool(cd, -1); changePool(hdp, -1); changePool(gastos[0], 1);
+          await announce("usa Poder Divino", ["Canalizar Divindade", `recupera espaço de ${gastos[0].level}º círculo`], "");
+        } }),
+      el("small", { class: "desc", text: `${poolValue(hdp)}/${hdp.total} por descanso longo` })));
+}
+
 /** Acertou? 1 natural erra, 20 natural acerta; com CA do alvo pela Mesa do Mestre compara; sem CA conta como acerto. */
 async function acertou(r, critico) {
   if (!r || r.nat === 1) return false;
@@ -769,10 +810,14 @@ const ACOES_STATUS = [
   { re: /watcher'?s will|vontade do vigilante/i, nome: "Vontade do Vigilante", status: "vigilante", alvos: () => Math.max(1, modCar()) },
 ];
 const useAction = async (a) => {
+  const cd = ehCD(a) ? recursoCD(sheet) : null;
+  if (cd && !a.consumes?.some((c) => c.key === cd.key) && poolValue(cd) <= 0) return setStatus("Sem usos de Canalizar Divindade (voltam no descanso).", true);
+  const gastar = () => (cd ? gastarCD(a) : true);
   const as = ACOES_STATUS.find((x) => x.re.test(a.name));
   if (as) {
     const max = as.alvos();
     if (OBR.isAvailable && !(await escolherAlvos({ titulo: `${as.nome}: quem recebe?`, max, incluirEu: true, dica: `Marque até ${max} criaturas a até 9 m (você pode se incluir).` }))) return;
+    gastar();
     await useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
     return concederBuff(as);
   }
@@ -787,10 +832,12 @@ const useAction = async (a) => {
   if (b?.vantagem) {
     const alvo = (await alvosAtuais())[0];
     if (!alvo) return setStatus(`${b.nome}: selecione no mapa a criatura do voto antes de usar.`, true);
+    gastar();
     await useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType], `contra ${alvo.text?.plainText?.trim() || alvo.name}`], a.summary || a.description);
     return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
   }
   if (sd && !(await alvosAtuais()).length) return setStatus(`${sd.nome}: selecione os alvos no mapa antes de usar.`, true);
+  gastar();
   await useAndRoll(b?.dano ? { ...a, damages: [] } : a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
   if (sd) await pedirResistencia(sd, a);
   if (b) ativarBuff(b);
@@ -1189,6 +1236,7 @@ async function loadSheet({ silent = false } = {}) {
       // A ficha não tem barra de vida temporária: usa um contador local (não vai para o DiceCloud).
       sheet.healthBars.push({ id: `local-temp-${id}`, key: "", name: "Vida temporária", total: 0, damage: 0, reset: "", ignoreUpper: true, ignoreLower: false, local: true });
     }
+    garantirCanalizar(sheet, id);
     lastText = text;
     pruneOverrides(sheet);
     render();
