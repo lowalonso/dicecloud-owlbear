@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.3";
-import { createSync } from "./ddp.js?v=1.3.3";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.3";
+} from "./dicecloud.js?v=1.3.4";
+import { createSync } from "./ddp.js?v=1.3.4";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.4";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -333,7 +333,7 @@ function abilityCards(s) {
         save && el("button", {
           class: `save${save.proficiency > 0 ? " prof" : ""}`,
           title: `Resistência de ${a.name}`,
-          onclick: () => rollCheck(`Resistência de ${a.name}`, save.mod, save.advantage),
+          onclick: () => { const b = buffsValidos().filter((x) => x.dado && x.salva); return rollCheck(`Resistência de ${a.name}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`, save.mod, save.advantage, b.map((x) => x.dado).join("+")); },
           text: `Resist. ${fmtMod(save.mod)}`,
         }));
     })),
@@ -549,17 +549,42 @@ const BUFFS = [
   { re: /divine favou?r|favor divino/i, nome: "Favor Divino", min: 1, conc: false, dano: () => ({ notation: "1d4", damageType: "radiant" }) },
   { re: /hunter'?s mark|marca do ca[cç]ador/i, nome: "Marca do Caçador", min: 60, conc: true, dano: () => ({ notation: "1d6", damageType: "force" }) },
   { re: /sacred weapon|arma sagrada|arma consagrada/i, nome: "Arma Sagrada", min: 10, conc: false, ataque: () => Math.max(1, modCar()) },
-  { re: /^bless$|^b[eê]n[cç][aã]o$/i, nome: "Bênção", min: 1, conc: true, dado: "1d4" },
+  { re: /^bless$|^b[eê]n[cç][aã]o$/i, nome: "Bênção", min: 1, conc: true, dado: "1d4", salva: true, alvos: 3 },
   { re: /vow of enmity|voto de inimizade|juramento de inimizade/i, nome: "Voto de Inimizade", min: 1, conc: false, vantagem: true },
 ];
 let buffsAtivos = []; // { nome, ate, conc, dano?, ataque?, dado? }
 const buffDe = (nome) => BUFFS.find((b) => b.re.test(String(nome || "").trim()));
-function ativarBuff(b) {
-  if (b.conc) buffsAtivos = buffsAtivos.filter((x) => !x.conc); // concentração: só um por vez
+function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
+  // Concentração: só um por vez (a não ser que tenha vindo de outro conjurador, como a Bênção de um aliado).
+  if (b.conc && !de) buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   buffsAtivos = buffsAtivos.filter((x) => x.nome !== b.nome);
-  buffsAtivos.push({ nome: b.nome, ate: Date.now() + b.min * 60000, conc: b.conc, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, vantagem: b.vantagem });
-  setStatus(`${b.nome} ativo: entra nos ataques com arma${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
+  buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem });
+  setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo: entra nos ataques com arma${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
+}
+
+// Bênção e afins em aliados: quem conjura seleciona até 3 tokens; a extensão de cada jogador ativa o efeito no próprio personagem.
+const CANAL_BUFF = "dicecloud-roller/buff";
+async function concederBuff(b) {
+  const selecao = OBR.isAvailable ? await itensSelecionados() : [];
+  const eu = await meuToken(selecao);
+  let alvos = selecao.filter((i) => i.layer === "CHARACTER");
+  if (!alvos.length) { ativarBuff(b); return; } // nada selecionado: só em quem conjurou
+  if (alvos.length > b.alvos) { setStatus(`${b.nome}: só ${b.alvos} alvos. Usei os ${b.alvos} primeiros selecionados.`, true); alvos = alvos.slice(0, b.alvos); }
+  const ate = Date.now() + b.min * 60000;
+  if (eu && alvos.some((i) => i.id === eu.id)) {
+    ativarBuff(b, { ate });
+    if (embersAtivo()) enviar(instrucoes(receitaPara(infoDe({ nome: b.nome, danos: [], ataque: false, magia: true, alcance: "", texto: "" })), null, [eu]), b.nome).catch(() => {});
+  }
+  const outros = alvos.filter((i) => !eu || i.id !== eu.id);
+  if (outros.length) await OBR.broadcast.sendMessage(CANAL_BUFF, { nome: b.nome, ids: outros.map((i) => i.id), ate, de: sheet?.name || "" }, { destination: "REMOTE" });
+  await announce(`abençoa ${alvos.map((i) => i.text?.plainText?.trim() || i.name).join(", ")}`, [b.nome, `+${b.dado} em ataques e resistências`], "");
+}
+async function receberBuff({ nome, ids, ate, de }) {
+  const b = BUFFS.find((x) => x.nome === nome);
+  if (!b || !sheet || ate < Date.now()) return;
+  const eu = await meuToken([]);
+  if (eu && ids.includes(eu.id)) ativarBuff(b, { ate, de });
 }
 const buffsValidos = () => (buffsAtivos = buffsAtivos.filter((x) => x.ate > Date.now()));
 function buffsCard() {
@@ -568,7 +593,7 @@ function buffsCard() {
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos nos ataques" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.conc ? " (C)" : ""}: ${x.vantagem ? "vantagem no ataque (contra o alvo do voto)" : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? "vantagem no ataque (contra o alvo do voto)" : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
       el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { buffsAtivos = buffsAtivos.filter((y) => y !== x); render(); } }))));
 }
 
@@ -599,6 +624,8 @@ async function aplicarSmite(r, critico) {
   if (!slot) { smite = null; render(); return setStatus(`Sem espaço de magia para ${nome}.`, true); }
   changePool(slot, -1);
   smite = null;
+  // Efeito visual da destruição no alvo, depois do golpe da espada.
+  await efeitoDe({ name: nome, damages: danos || [{ damageType: "radiant", notation: "2d8" }], attackBonus: null, range: "", summary: "", description: "" }, true);
   if (danos) {
     await announce(`conjura ${nome}`, [`${slot.level}º círculo`, "no acerto"], texto || "");
     for (const d of danos) {
@@ -664,7 +691,8 @@ const castSpell = async (sp) => {
   if (!b) return useAndRoll0(sp);
   // Favor Divino, Marca do Caçador…: o dano vem nos acertos, não na hora de conjurar.
   await useAndRoll0(b.dano ? { ...sp, damages: [] } : sp);
-  ativarBuff(b);
+  if (b.alvos) await concederBuff(b);
+  else ativarBuff(b);
 };
 function armarPelaMagia(sp) {
   const livres = slotsLivres();
@@ -1152,6 +1180,7 @@ if (OBR.isAvailable) {
     applyTheme(await OBR.theme.getTheme());
     OBR.theme.onChange(applyTheme);
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
+    OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
     OBR.broadcast.onMessage(`${SOURCE}/roll-result`, (event) => onDicePlusResult(event.data));
     OBR.broadcast.onMessage(`${SOURCE}/roll-error`, (event) => {
       const p = pending.get(event.data?.rollId);

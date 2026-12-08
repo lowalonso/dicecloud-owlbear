@@ -60,7 +60,7 @@ const RECEITAS = [
   [/hold (person|monster)|imobilizar|paralisar pessoa|paralisar monstro/, { kind: "area", id: "generic.marker.stun.1", size: "alvo" }],
   [/hunter'?s mark|marca do cacador/, { kind: "area", id: "hunters_mark.pulse", size: "alvo" }],
   [/\bhex\b|bruxaria|^maldicao$|rogar praga/, { kind: "area", id: "generic.marker.horror.2", size: "alvo" }],
-  [/bless|abencoar|bencao/, { kind: "area", id: "bless.intro", size: "alvo" }],
+  [/bless|abencoar|bencao/, { kind: "area", id: "bless.intro", size: "alvo", selfIfAlone: true }],
   [/bane|perdicao/, { kind: "area", id: "generic.conditions.curses.1", size: "alvo" }],
   [/shield of faith|escudo da fe|escudo arcano da fe/, { kind: "area", id: "generic.marker.shield_rampart.complete", size: "alvo" }],
   [/bardic inspiration|inspiracao de bardo|inspiracao bardica/, { kind: "area", id: "bardic_inspiration", size: "alvo" }],
