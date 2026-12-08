@@ -8,9 +8,9 @@
   "action": {
     "title": "Mesa do Mestre",
     "icon": "/dicecloud-owlbear/mestre/icon.svg",
-    "popover": "/dicecloud-owlbear/mestre/index.html?v=2.1.33",
+    "popover": "/dicecloud-owlbear/mestre/index.html?v=2.1.34",
     "height": 820,
     "width": 480
   },
-  "background_url": "/dicecloud-owlbear/mestre/background.html?v=2.1.33"
+  "background_url": "/dicecloud-owlbear/mestre/background.html?v=2.1.34"
 }

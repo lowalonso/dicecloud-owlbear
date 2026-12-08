@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.33";
-import { createSync } from "./ddp.js?v=2.1.33";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.33";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.33";
+} from "./dicecloud.js?v=2.1.34";
+import { createSync } from "./ddp.js?v=2.1.34";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.34";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.34";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -232,15 +232,36 @@ const mainHp = () => sheet.healthBars.find((p) => !isTemp(p));
 const tempHp = () => sheet.healthBars.find(isTemp);
 
 function rest(kind) {
-  const names = kind === "long" ? ["longRest", "shortRest"] : ["shortRest"];
-  const pools = allPools(sheet).filter((p) =>
-    names.includes(p.reset) || (kind === "long" && (sheet.healthBars.includes(p) || sheet.spellSlots.includes(p))));
+  if (!sheet) return setStatus("Carregue a ficha primeiro.", true);
+  const longo = kind === "long";
+  const names = longo ? ["longRest", "shortRest"] : ["shortRest"];
+  const feitos = [];
+  const pools = allPools(sheet).filter((p) => !sheet.hitDice.includes(p) &&
+    (names.includes(p.reset) || (longo && (sheet.healthBars.includes(p) || sheet.spellSlots.includes(p)))));
   // Vida temporária tem "dano" negativo; o descanso longo também a zera.
-  for (const p of pools) if (poolDamage(p) > 0 || (isTemp(p) && poolDamage(p) < 0)) setCounter(p.id, "damage", p.damage, 0);
-  for (const a of allActions(sheet)) {
-    if (a.usesTotal && names.includes(a.reset) && counter(a.id, a.usesUsed) > 0) setCounter(a.id, "usesUsed", a.usesUsed, 0);
+  for (const p of pools) {
+    if (poolDamage(p) > 0 || (isTemp(p) && poolDamage(p) < 0)) {
+      feitos.push(p === mainHp() ? `PV ${poolValue(p)}→${p.total}` : tr(p.name));
+      setCounter(p.id, "damage", p.damage, 0);
+    }
   }
-  announce(kind === "long" ? "faz um descanso longo" : "faz um descanso curto");
+  // Descanso longo: recupera metade dos Dados de Vida (mínimo 1). A ficha não marca reset neles.
+  if (longo) for (const p of sheet.hitDice) {
+    const volta = Math.min(poolDamage(p), Math.max(1, Math.floor(p.total / 2)));
+    if (volta > 0) { feitos.push(`+${volta} ${tr(p.name)}`); setCounter(p.id, "damage", p.damage, poolDamage(p) - volta); }
+  }
+  for (const a of allActions(sheet)) {
+    if (a.usesTotal && names.includes(a.reset) && counter(a.id, a.usesUsed) > 0) { feitos.push(tr(a.name)); setCounter(a.id, "usesUsed", a.usesUsed, 0); }
+  }
+  if (longo) {
+    // Efeitos de magia acabam depois de 8 horas.
+    if (buffsAtivos.length) feitos.push("efeitos encerrados");
+    buffsAtivos = []; laminaArmada = null; laminaPendente = null; furtivoArmado = false; smite = null;
+  }
+  const quais = feitos.length ? feitos.join(", ") : "nada a recuperar, já estava tudo cheio";
+  announce(longo ? "faz um descanso longo" : "faz um descanso curto", [quais]);
+  setStatus(`${longo ? "Descanso longo" : "Descanso curto"}: ${quais}.${longo ? "" : " Use \"Rolar 1\" nos Dados de Vida para curar."}`);
+  render();
 }
 
 /** Dano na vida normal consome primeiro a vida temporária. */
@@ -386,8 +407,9 @@ async function rolarDadoDeVida(p) {
 
 function poolsCard(s) {
   const rows = [
-    ...s.hitDice.map((x) => [x, `${tr(x.name)}`, x.size && `Dados de vida ${x.size}`]),
-    ...s.resources.map((x) => [x, tr(x.name), x.reset === "longRest" ? "volta no descanso longo" : x.reset === "shortRest" ? "volta no descanso curto" : ""]),
+    ...s.hitDice.map((x) => [x, `${tr(x.name)}`, x.size && `Dados de vida ${x.size} · metade volta no descanso longo`]),
+    // Variáveis auxiliares da ficha (ex.: "Amount", "Spell Level" do Poder Divino) não são recursos de verdade.
+    ...s.resources.filter((x) => x.total > 0 && !(/^(amount|spell level)$/i.test(x.name) && !x.reset)).map((x) => [x, tr(x.name), x.reset === "longRest" ? "volta no descanso longo" : x.reset === "shortRest" ? "volta no descanso curto" : ""]),
   ];
   return [
     sectionTitle("Recursos e descanso"),
@@ -550,6 +572,7 @@ const COR_AREA = [
   [/darkness|escurid/i, "#000000", 0.75], [/fog|n[eé]voa|cloud|nuvem/i, "#9ca3af", 0.6], [/web|teia/i, "#e5e7eb", 0.35],
   [/moonbeam|raio lunar|luar/i, "#fde68a", 0.3], [/entangle|constri|enred|spike growth|crescer espinhos/i, "#16a34a", 0.3],
   [/spirit guardians|guardi[oõ]es/i, "#fbbf24", 0.2], [/silence|sil[eê]ncio/i, "#60a5fa", 0.25], [/grease|escorregad/i, "#a16207", 0.3],
+  [/blur|nublar/i, "#93c5fd", 0.3], [/mirror image|imagem espelhada/i, "#c4b5fd", 0.3], [/agathys/i, "#7dd3fc", 0.25],
 ];
 const duraAlgo = (d) => !!d && !/instant/i.test(d);
 async function marcarArea({ nome, duracao, pes, ponto, preso = null }) {
@@ -594,9 +617,11 @@ async function efeitoDe(a, isSpell) {
       }
     }
     // Dura? A área fica desenhada no mapa (círculo no ponto; aura presa ao conjurador).
-    if (isSpell && duraAlgo(a.duration) && receita) {
-      if (forma === "circulo" && alvos[0]?.id === "ponto-da-area") marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius, ponto: alvos[0].position });
-      else if (receita.kind === "self" && receita.radius >= 10 && caster) marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius + tamanhoToken(caster) * 2.5, ponto: caster.position, preso: caster });
+    if (isSpell && duraAlgo(a.duration)) {
+      if (receita && forma === "circulo" && alvos[0]?.id === "ponto-da-area") marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius, ponto: alvos[0].position });
+      else if (receita?.kind === "self" && receita.radius >= 10 && caster) marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius + tamanhoToken(caster) * 2.5, ponto: caster.position, preso: caster });
+      // Magia em si mesmo que dura (Nublar, Armadura de Agathys…): um anel no token enquanto durar.
+      else if (caster && /^(self|pessoal)\b/i.test(String(a.range || "").trim()) && !(receita?.radius >= 10)) marcarArea({ nome: a.name, duracao: a.duration, pes: tamanhoToken(caster) * 2.5 + 2.5, ponto: caster.position, preso: caster });
     }
     const instr = instrucoes(rec, caster, alvos);
     ultimoEfeito = { em: new Date().toLocaleTimeString("pt-BR"), acao: a.name, efeito: receita?.id || "nenhum", conjurador: caster?.name || "não achado", alvos: alvos.map((x) => x.name), instrucoes: instr.map((i) => ({ id: i.id, ...i.effectProperties, variante: i.forceVariant })) };
@@ -753,6 +778,9 @@ const BUFFS = [
   { re: /^hex$|^bruxaria$/i, nome: "Bruxaria", min: 60, conc: true, marca: true, qualquerAtaque: true, dano: () => ({ notation: "1d6", damageType: "necrotic" }) },
   { re: /hexblade'?s curse$|maldi[cç][aã]o do hexblade/i, nome: "Maldição do Hexblade", min: 1, conc: false, marca: true, qualquerAtaque: true, crit19: true,
     fixo: () => sheet?.modifiers.find((m) => /proficiency/i.test(m.key || m.name))?.value || 2 },
+  // Defesas: não mexem nas rolagens daqui, só lembram o efeito enquanto dura.
+  { re: /^blur$|^nublar$/i, nome: "Nublar", min: 1, conc: true, defesa: "ataques contra você têm desvantagem (quem não depende da visão ignora)" },
+  { re: /^mirror image$|^imagem espelhada$/i, nome: "Imagem Espelhada", min: 1, conc: false, defesa: "3 duplicatas desviam ataques (d20: 6+, 8+ ou 11+ com 3, 2 ou 1 restantes; CA 10 + Des)" },
 ];
 /** O efeito vale contra este alvo? (sem alvo marcado no efeito, ou nenhum alvo selecionado: vale) */
 const valeContra = (x, alvo) => !x.alvo || !alvo || x.alvo.id === alvo.id;
@@ -763,7 +791,8 @@ function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
   if (b.conc && !de) buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   buffsAtivos = buffsAtivos.filter((x) => x.nome !== b.nome);
   buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null,
-    fixo: b.fixo?.(), crit19: b.crit19, umaVez: b.umaVez, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null });
+    fixo: b.fixo?.(), crit19: b.crit19, umaVez: b.umaVez, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null, defesa: b.defesa || "" });
+  if (b.defesa) { setStatus(`${b.nome} ativo${b.conc ? " (concentração)" : ""}: ${b.defesa}. Dura ${b.min >= 60 ? "1 hora" : `${b.min} min`}.`); return render(); }
   setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo${b.marcado ? ` contra ${b.marcado.nome}` : ""}: entra nos ataques${b.qualquerAtaque ? "" : " com arma"}${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
 }
@@ -795,9 +824,9 @@ function buffsCard() {
   const lista = buffsValidos();
   if (!lista.length) return null;
   return el("div", { class: "card smite armada" },
-    el("b", { text: "✨ Efeitos ativos nos ataques" }),
+    el("b", { text: "✨ Efeitos ativos" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
       x.marca && OBR.isAvailable && el("button", { class: "chip-btn", text: "Mudar alvo", title: "Bruxaria: quando o alvo cai, passe para outro com uma ação bônus", onclick: async () => {
         const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
         if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }
@@ -1289,6 +1318,8 @@ function spellCard(sp) {
 
 function tabMagias(s) {
   const out = [];
+  const bf = buffsCard(); // concentração e efeitos ativos também aparecem aqui
+  if (bf) out.push(bf);
   const lists = s.spellLists.filter((l) => l.dc != null || typeof l.attackBonus === "number");
   // Listas com a mesma CD e ataque (ex.: Paladino + magias do Juramento) viram uma linha só.
   const mesma = lists.length > 1 && lists.every((l) => l.dc === lists[0].dc && l.attackBonus === lists[0].attackBonus);
