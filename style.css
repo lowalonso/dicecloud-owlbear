@@ -356,3 +356,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .token-status { margin: 6px 2px 0; } .token-status.aviso { color: var(--warn, #e0a030); }
 .desc.traduzindo { opacity: 0.75; }
 .desc.traduzido, dd.traduzido { cursor: help; }
+.log-item.resultado.acerto .log-total, .log-item.resultado.dano .log-total { background: #ffd27a; color: #10131a; font-weight: 800; }
+.log-item.resultado.critico .log-total { background: #6fdc96; color: #10131a; font-weight: 800; }
+.log-item.resultado.erro .log-total { background: #ff8a8a; color: #10131a; font-weight: 800; }
+.card.pendente { margin-bottom: 8px; }

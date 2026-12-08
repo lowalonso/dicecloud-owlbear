@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.13";
-import { createSync } from "./ddp.js?v=1.3.13";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.13";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.13";
+} from "./dicecloud.js?v=1.3.14";
+import { createSync } from "./ddp.js?v=1.3.14";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.14";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.14";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -741,11 +741,72 @@ async function pedirResistencia(cfg, a) {
   setStatus(`${cfg.nome}: CD ${cd}. O mestre rola a resistência de ${alvos.length} alvo${alvos.length > 1 ? "s" : ""}.`);
 }
 
-async function aplicarSmite(r, critico) {
-  if (!(await acertou(r, critico))) return setStatus(`Errou: ${smite.nome} continua armada.`);
+/** "acerto", "erro" ou "?" (sem alvo com CA conhecida). 1 natural erra, 20 natural acerta. */
+async function resultadoAtaque(r, critico) {
+  if (!r || r.nat === 1) return "erro";
+  if (critico) return "acerto";
+  const alvo = (await alvosAtuais())[0];
+  if (!alvo) return "semAlvo"; // sem alvo marcado: rola o dano normalmente
+  const ca = alvo.metadata?.["mesa-do-mestre/ficha"]?.ca;
+  if (typeof ca !== "number" || typeof r.total !== "number") return "?";
+  return r.total >= ca ? "acerto" : "erro";
+}
+
+let ataquePendente = null;
+function pendenteCard() {
+  const p = ataquePendente;
+  if (!p || Date.now() - p.em > 10 * 60000) return null;
+  const fim = async (acertouMesmo) => {
+    ataquePendente = null;
+    render();
+    if (acertouMesmo) await rolarDanos(p.a, p);
+    else await publish({ kind: "resultado", res: "erro", label: tr(p.a.name), sub: `ataque ${p.atk.total}`, total: p.atk.total });
+  };
+  return el("div", { class: "card smite armada pendente" },
+    el("b", { text: `🎯 ${tr(p.a.name)}: ataque ${p.atk.total}${p.critico ? " (crítico)" : ""}` }),
+    el("p", { class: "desc", text: "O alvo não tem ficha com CA na Mesa do Mestre. O mestre diz se acertou:" }),
+    el("div", { class: "linha" },
+      el("button", { class: "use-btn", text: "Acertou: rolar dano", onclick: () => fim(true) }),
+      el("button", { class: "chip-btn", text: "Errou", onclick: () => fim(false) })));
+}
+
+/** Rola todos os danos do acerto (arma, Favor Divino, Marca, destruição) e publica a soma para a mesa. */
+async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk = null, semAlvo = false } = {}) {
+  const partes = [];
+  const anota = (o, rotulo) => { if (o && typeof o.total === "number") partes.push({ total: o.total, rotulo }); };
+  let cura = false;
+  for (const d of a.damages) {
+    if (!d.notation) continue;
+    const ehCura = d.damageType === "healing" || d.damageType === "temporary";
+    cura ||= ehCura;
+    const o = critico && !ehCura ? await rollDice(`${dmgLabel(a, d)} · CRÍTICO`, dobrarDados(d.notation)) : await rollDice(dmgLabel(a, d), d.notation);
+    anota(o, d.damageType === "healing" ? "cura" : damagePt(d.damageType) || "dano");
+  }
+  if (atk && !isSpell) {
+    const porAcerto = buffsValidos().filter((x) => x.dano);
+    if (porAcerto.length && fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
+    for (const x of porAcerto) {
+      const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
+      anota(o, `${damagePt(x.dano.damageType)} (${x.nome})`);
+    }
+    if (smite) for (const o of await aplicarSmite(atk, critico, true)) anota(o, o.rotulo);
+  }
+  if (!atk || !partes.length) return;
+  const total = partes.reduce((t, x) => t + x.total, 0);
+  await publish({
+    kind: "resultado", res: critico ? "critico" : semAlvo ? "dano" : "acerto",
+    label: `${tr(a.name)}${semAlvo ? ` (ataque ${atk.total})` : ""}`,
+    sub: partes.length > 1 ? partes.map((x) => `${x.total} ${x.rotulo}`).join(" + ") : `${partes[0].total} ${partes[0].rotulo}`,
+    total, cura,
+  });
+}
+
+async function aplicarSmite(r, critico, jaAcertou = false) {
+  if (!jaAcertou && !(await acertou(r, critico))) { setStatus(`Errou: ${smite.nome} continua armada.`); return []; }
+  const saidas = [];
   const { nivel, extra, nome, nomeOrig, danos, texto } = smite;
   const slot = sheet.spellSlots.find((x) => x.level === nivel && poolValue(x) > 0) || sheet.spellSlots.find((x) => x.level >= nivel && poolValue(x) > 0);
-  if (!slot) { smite = null; render(); return setStatus(`Sem espaço de magia para ${nome}.`, true); }
+  if (!slot) { smite = null; render(); setStatus(`Sem espaço de magia para ${nome}.`, true); return []; }
   changePool(slot, -1);
   smite = null;
   // Efeito visual da destruição no alvo, depois do golpe da espada.
@@ -755,14 +816,17 @@ async function aplicarSmite(r, critico) {
     for (const d of danos) {
       if (!d.notation) continue;
       const rot = `${nome} (dano${d.damageType ? " " + damagePt(d.damageType) : ""})${critico ? " · CRÍTICO" : ""}`;
-      await rollDice(rot, critico ? dobrarDados(d.notation) : d.notation);
+      const o = await rollDice(rot, critico ? dobrarDados(d.notation) : d.notation);
+      if (o) saidas.push({ ...o, rotulo: `${damagePt(d.damageType) || "dano"} (${nome})` });
     }
   } else {
     const dados = dadosSmite(slot.level, extra);
     await announce("usa Destruição Divina", [`${slot.level}º círculo`, "radiante"], "");
-    await rollDice(`Destruição Divina (dano radiante)${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(dados) : dados);
+    const o = await rollDice(`Destruição Divina (dano radiante)${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(dados) : dados);
+    if (o) saidas.push({ ...o, rotulo: "radiante (Destruição Divina)" });
   }
   render();
+  return saidas;
 }
 
 /** Usar/Conjurar: gasta o que precisa, avisa a mesa e já rola o ataque e os danos. */
@@ -789,18 +853,21 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       critico = r?.nat === 20;
       atk = r;
     }
-    for (const d of a.damages) {
-      if (!d.notation) continue;
-      const cura = d.damageType === "healing" || d.damageType === "temporary";
-      if (critico && !cura) await rollDice(`${dmgLabel(a, d)} · CRÍTICO`, dobrarDados(d.notation));
-      else await rollDice(dmgLabel(a, d), d.notation);
+    if (!atk) { await rolarDanos(a, { critico, isSpell, fx }); return; }
+    const res = await resultadoAtaque(atk, critico);
+    if (res === "erro") {
+      await publish({ kind: "resultado", res: "erro", label: tr(a.name), sub: atk.nat === 1 ? "1 natural" : `ataque ${atk.total}`, total: atk.total });
+      if (smite) setStatus(`Errou: ${smite.nome} continua armada.`);
+      return;
     }
-    const porAcerto = !isSpell && atk ? buffsValidos().filter((x) => x.dano) : [];
-    if (porAcerto.length && (await acertou(atk, critico))) {
-      if (fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
-      for (const x of porAcerto) await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
+    if (res === "?") {
+      // Sem alvo com CA conhecida: o jogador (ou o mestre) confirma e só então rola o dano.
+      ataquePendente = { a, critico, isSpell, fx, atk, em: Date.now() };
+      setStatus(`Ataque ${atk.total}: o alvo não tem CA na Mesa. Confirme se acertou para rolar o dano.`);
+      render();
+      return;
     }
-    if (smite && !isSpell && atk) await aplicarSmite(atk, critico);
+    await rolarDanos(a, { critico, isSpell, fx, atk, semAlvo: res === "semAlvo" });
   } finally {
     busy = false;
     if (warning) setStatus(warning, true);
@@ -1007,6 +1074,13 @@ function tabLog() {
   }
   return [sectionTitle("Últimas rolagens da mesa"), el("div", { class: "list" }, log.slice(-30).reverse().map((e) => {
     const use = e.kind === "use";
+    if (e.kind === "resultado") {
+      return el("div", { class: `log-item resultado ${e.res}` },
+        el("div", { class: "log-total" }, e.res === "erro" ? "✗" : String(e.total)),
+        el("div", { class: "log-text" },
+          el("b", { text: `${e.res === "erro" ? "ERROU" : e.res === "critico" ? "CRÍTICO" : e.res === "acerto" ? "ACERTOU" : "DANO"} · ${e.label}` }),
+          el("span", { text: [e.res === "erro" ? e.sub : `total ${e.total}${e.sub ? " = " + e.sub : ""}`, e.character, e.player].filter(Boolean).join(" · ") })));
+    }
     return el("div", { class: `log-item${use ? " use" : e.nat === 20 ? " crit" : e.nat === 1 ? " fumble" : ""}` },
       el("div", { class: "log-total" }, use ? icon("spark") : String(e.total)),
       el("div", { class: "log-text" },
@@ -1053,7 +1127,7 @@ function render() {
     $("quick").replaceChildren();
   }
   const scroll = $("sheet").scrollTop;
-  $("sheet").replaceChildren(...(has ? TABS[tab](sheet) : [welcome()]).filter(Boolean));
+  $("sheet").replaceChildren(...(has ? [pendenteCard(), ...TABS[tab](sheet)] : [welcome()]).filter(Boolean));
   $("sheet").scrollTop = scroll;
 }
 
@@ -1209,6 +1283,7 @@ async function rollDice(label, notation) {
   const outcome = rollNotation(notation);
   if (!outcome) return setStatus(`Não sei rolar "${notation}".`, true);
   await publish({ label, ...outcome });
+  return outcome;
 }
 
 function addToLog(entry) {

@@ -340,6 +340,7 @@ export function rollNotation(notation) {
 
 /** Texto único de um evento (rolagem ou uso), para o histórico e a notificação simples. */
 export function formatRoll(entry) {
+  if (entry.kind === "resultado") return entry.res === "erro" ? `${entry.character} · ${entry.label}: ERROU` : `${entry.character} · ${entry.label}: ${entry.cura ? "cura" : "dano"} total ${entry.total}${entry.sub ? ` (${entry.sub})` : ""}`;
   if (entry.kind === "use") return `${entry.character} ${entry.label}${entry.sub ? " (" + entry.sub + ")" : ""}`;
   const crit = entry.nat === 20 ? " — 20 natural!" : entry.nat === 1 ? " — 1 natural!" : "";
   return `${entry.character} · ${entry.label}: ${entry.detail} = ${entry.total}${crit}`;

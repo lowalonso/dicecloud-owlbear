@@ -1,6 +1,6 @@
 // Cartão de notificação: mostra as últimas rolagens/usos recebidos pela URL.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { TOAST_ID } from "./dicecloud.js?v=1.3.13";
+import { TOAST_ID } from "./dicecloud.js?v=1.3.14";
 
 let entries = [];
 try { entries = JSON.parse(new URLSearchParams(location.search).get("d")) || []; } catch { /* sem dados */ }
@@ -22,6 +22,25 @@ function div(className, text) {
 }
 
 for (const entry of entries) {
+  if (entry.kind === "resultado") {
+    // Resultado do ataque: acertou/errou em destaque e a soma do dano num número só.
+    const erro = entry.res === "erro";
+    const card = div(`card resultado ${entry.res}`);
+    const badge = div("badge res");
+    badge.textContent = erro ? "✗" : String(entry.total);
+    const body = div("body");
+    const who = div("who");
+    const name = document.createElement("b");
+    name.textContent = entry.character || "";
+    who.append(name, entry.player ? ` · ${entry.player}` : "");
+    const titulo = erro ? "ERROU" : entry.res === "critico" ? "CRÍTICO!" : entry.res === "acerto" ? "ACERTOU" : "DANO";
+    const label = div("label", entry.label);
+    label.prepend(Object.assign(document.createElement("span"), { className: "tag res", textContent: titulo }), " ");
+    body.append(who, label, div("detail", erro ? entry.sub || "" : `${entry.cura ? "cura" : "dano"} total ${entry.total}${entry.sub ? ` = ${entry.sub}` : ""}`));
+    card.append(badge, body);
+    document.body.append(card);
+    continue;
+  }
   const isUse = entry.kind === "use";
   const crit = entry.nat === 20, fumble = entry.nat === 1;
   const card = div(`card ${isUse ? "use" : crit ? "crit" : fumble ? "fumble" : ""}`);
