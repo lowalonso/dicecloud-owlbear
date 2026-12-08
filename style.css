@@ -360,3 +360,6 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .log-item.resultado.critico .log-total { background: #6fdc96; color: #10131a; font-weight: 800; }
 .log-item.resultado.erro .log-total { background: #ff8a8a; color: #10131a; font-weight: 800; }
 .card.pendente { margin-bottom: 8px; }
+.gm-ficha { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--border); }
+.gm-ficha:first-child { border-top: 0; }
+.gm-ficha input { width: 100%; }

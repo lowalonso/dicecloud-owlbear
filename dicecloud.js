@@ -162,7 +162,9 @@ export function parseCreature(data) {
     all
       .filter((p) => p.type === "damage" && inside(p, owner) && !p.deactivatedByToggle)
       .map((p) => {
-        const amount = calcComEfeitos(p.amount);
+        let amount = calcComEfeitos(p.amount);
+        // "0d8" (ex.: Lâmina Trovejante antes do 5º nível) não é dano: tira o termo.
+        if (typeof amount === "string") amount = amount.replace(/\s+/g, "").replace(/(^|[+-])0d\d+/gi, "").replace(/^\+/, "");
         return { amount: amount == null ? "" : String(amount), damageType: p.damageType || "", notation: toNotation(amount) };
       })
       .filter((d) => d.amount);
@@ -255,6 +257,7 @@ export function parseCreature(data) {
   const described = (type) =>
     ofType(active, type).map((p) => ({ name: p.name || "", summary: txt(p.summary), description: txt(p.description) }));
 
+  const features0 = ofType(active, "feature");
   const creature = data.creatures?.[0] || {};
   return {
     name: creature.name || "Personagem",
@@ -284,6 +287,8 @@ export function parseCreature(data) {
     spells,
     items,
     features: described("feature"),
+    // Guerreiro Hex (Bruxo Hexblade): CAR no lugar de FOR/DES com a arma do pacto. Algumas fichas calculam mas não aplicam na arma.
+    hexWarrior: features0.some((f) => /^hex warrior$/i.test(f.name || "")) ? Math.max(0, ...ofType(current, "effect").filter((p) => /^hex warrior$/i.test(p.name || "")).map((p) => num(calc(p.amount)))) : 0,
     buffs: described("buff"),
     notes: described("note"),
   };
@@ -309,7 +314,7 @@ export function rollD20(mod, mode = "normal") {
 
 export function d20Result(dice, kept, mod) {
   const shown = dice.length > 1 ? `${dice.join(", ")} → ${kept}` : `${kept}`;
-  return { detail: `[${shown}] ${fmtMod(mod)}`, total: kept + mod, nat: kept === 20 ? 20 : kept === 1 ? 1 : null };
+  return { detail: `[${shown}] ${fmtMod(mod)}`, total: kept + mod, nat: kept === 20 ? 20 : kept === 1 ? 1 : null, natural: kept };
 }
 
 /** Rola uma notação simples como "2d6+1d4+3". Retorna { detail, total } ou null se inválida. */

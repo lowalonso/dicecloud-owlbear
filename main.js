@@ -1,11 +1,11 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
-  rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.18";
-import { createSync } from "./ddp.js?v=1.3.18";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.18";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.18";
+  rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
+} from "./dicecloud.js?v=2.1.24";
+import { createSync } from "./ddp.js?v=2.1.24";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.24";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.24";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -196,12 +196,14 @@ const setPoolValue = (p, value) => changePool(p, value - poolValue(p));
 const usesLeft = (a) => a.usesTotal - counter(a.id, a.usesUsed);
 
 /** Gasta o que a ação ou magia consome. Devolve um aviso se faltar algo (não bloqueia o uso). */
+/** Espaço para conjurar: o de menor círculo livre que seja igual ou maior que o da magia (o bruxo só tem espaços de pacto). */
+const slotPara = (nivel) => (sheet?.spellSlots || []).filter((x) => x.level >= nivel && poolValue(x) > 0).sort((a, b) => a.level - b.level)[0] || null;
 function spendFor(a) {
   const warnings = [];
   if (a.level > 0 && !a.noSlot) {
-    const slot = sheet.spellSlots.find((x) => x.level === a.level);
-    if (slot && poolValue(slot) > 0) changePool(slot, -1);
-    else warnings.push(`sem espaço de ${a.level}º círculo (se conjurou em círculo maior, gaste a bolinha na aba Magias)`);
+    const slot = slotPara(a.level);
+    if (slot) changePool(slot, -1);
+    else warnings.push(`sem espaço de ${a.level}º círculo ou maior`);
   }
   if (a.usesTotal) {
     if (usesLeft(a) > 0) setCounter(a.id, "usesUsed", a.usesUsed, counter(a.id, a.usesUsed) + 1);
@@ -493,6 +495,25 @@ function efeitoResultado(fx, outcome) {
 const RE_SMITE = /smite|^destrui[cç][aã]o\b/i; // Divine Smite e as magias de destruição (Searing, Thunderous, Wrathful…)
 const RE_DIVINA = /divine smite|destrui[cç][aã]o divina/i;
 let smite = null; // { nivel, extra, nome, danos? } — danos só nas outras magias de destruição
+let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
+let laminaPendente = null; // acertou: se o alvo se mover, leva o dano trovejante
+function laminaCard() {
+  if (laminaArmada) return el("div", { class: "card smite armada" },
+    el("b", { text: `⚡ ${laminaArmada.nome}: ataque com a arma agora` }),
+    el("p", { class: "desc", text: `No acerto${laminaArmada.noAcerto ? ` +${laminaArmada.noAcerto} trovejante e` : ""} o alvo fica envolto: se ele se mover por vontade própria, leva ${laminaArmada.mov} trovejante.` }),
+    el("button", { class: "chip-btn", text: "Cancelar", onclick: () => { laminaArmada = null; render(); } }));
+  const l = laminaPendente;
+  if (!l || Date.now() - l.em > 6 * 60000) return null; // dura até o começo do seu próximo turno
+  return el("div", { class: "card smite armada" },
+    el("b", { text: `⚡ ${l.nome} em ${l.alvo}` }),
+    el("div", { class: "linha" },
+      el("button", { class: "use-btn", text: `Ele se moveu: ${l.mov} trovejante`, onclick: async () => {
+        laminaPendente = null; render();
+        const o = await rollDice(`${l.nome} (alvo se moveu, dano trovejante)`, l.mov);
+        if (o) await publish({ kind: "resultado", res: "dano", label: `${l.nome} (movimento)`, sub: `${o.total} trovejante`, total: o.total, cura: false });
+      } }),
+      el("button", { class: "chip-btn", text: "Não se moveu", onclick: () => { laminaPendente = null; render(); } })));
+}
 const temSmite = (s) => !!s && (s.classes.some((c) => /paladin/i.test(c.name)) || [...s.spells, ...s.actions, ...s.features].some((x) => RE_SMITE.test(x.name)));
 const slotsLivres = () => (sheet?.spellSlots || []).filter((x) => poolValue(x) > 0).map((x) => x.level).sort((a, b) => a - b);
 const dadosSmite = (nivel, extra) => `${Math.min(5, 1 + nivel + (extra ? 1 : 0))}d8`;
@@ -546,6 +567,35 @@ function lohCard(s) {
       el("button", { class: "chip-btn", text: "Veneno (5)", onclick: curarMal })));
 }
 
+// ---------- Guerreiro Hex: CAR no ataque e dano da arma corpo a corpo, quando a ficha calcula mas não aplica ----------
+function aplicarHexWarrior(s) {
+  const b = s.hexWarrior;
+  if (!b) return;
+  const vistas = new Set();
+  for (const a of [...s.actions, ...s.items.flatMap((i) => i.actions || [])]) {
+    if (vistas.has(a) || a.attackBonus == null || a.actionType === "bonus" && /two.?weapon|off.?hand/i.test(a.name)) continue;
+    if (/pact weapon|arma do pacto|bow|crossbow|sling|dart|javelin|arco|besta|funda|dardo|azagaia|unarmed|desarmad/i.test(a.name)) continue;
+    vistas.add(a);
+    a.attackBonus += b;
+    a.hexWarrior = b;
+    const i = a.damages.findIndex((d) => d.notation && d.damageType !== "healing" && d.damageType !== "temporary");
+    if (i >= 0) a.damages[i] = { ...a.damages[i], notation: `${a.damages[i].notation}+${b}`, amount: `${a.damages[i].amount} + ${b}` };
+  }
+}
+
+/** Troca "slotLevel" pelo círculo usado e faz a conta ("5 * slotLevel" → "10"; "(slotLevel+1)d8" → "3d8"). */
+const contaSimples = (e) => (/^[\d+\-*/.]+$/.test(e) ? Math.floor(Function(`"use strict";return (${e})`)()) : NaN);
+function resolverSlot(sp, nivel) {
+  if (!sp.damages.some((d) => /slotLevel/i.test(d.amount))) return sp;
+  const conta = (txt) => {
+    let t = String(txt).replace(/slotLevel/gi, String(nivel)).replace(/\s+/g, "");
+    for (let i = 0; i < 5 && /\(([\d+\-*/.]+)\)/.test(t); i++) t = t.replace(/\(([\d+\-*/.]+)\)/g, (_, e) => String(contaSimples(e)));
+    if (/^[\d+\-*/.]+$/.test(t)) return String(contaSimples(t));
+    return t.replace(/(\d+)\*(\d+)/g, (_, x, y) => String(x * y));
+  };
+  return { ...sp, damages: sp.damages.map((d) => (/slotLevel/i.test(d.amount) ? { ...d, amount: conta(d.amount), notation: toNotation(conta(d.amount)) } : d)) };
+}
+
 // ---------- Efeitos que duram (Favor Divino, Arma Sagrada, Bênção, Marca do Caçador…) ----------
 // Ao usar a magia ou a ação, o efeito fica ativo e entra sozinho nos ataques com arma até acabar o tempo ou ser cancelado.
 const modCar = () => sheet?.abilities.find((a) => /^cha|^car/i.test(a.key || a.name))?.mod ?? 0;
@@ -556,15 +606,22 @@ const BUFFS = [
   { re: /^bless$|^b[eê]n[cç][aã]o$/i, nome: "Bênção", min: 1, conc: true, status: "bênção", alvos: 3 },
   { re: /^bane$|^perdi[cç][aã]o$/i, nome: "Perdição", min: 1, conc: true, status: "perdição", alvos: 3, inimigos: true },
   { re: /vow of enmity|voto de inimizade|juramento de inimizade/i, nome: "Voto de Inimizade", min: 1, conc: false, vantagem: true },
+  // Bruxo: Bruxaria e Maldição do Hexblade valem só contra o alvo marcado, em qualquer ataque (arma ou magia).
+  { re: /^hex$|^bruxaria$/i, nome: "Bruxaria", min: 60, conc: true, marca: true, qualquerAtaque: true, dano: () => ({ notation: "1d6", damageType: "necrotic" }) },
+  { re: /hexblade'?s curse$|maldi[cç][aã]o do hexblade/i, nome: "Maldição do Hexblade", min: 1, conc: false, marca: true, qualquerAtaque: true, crit19: true,
+    fixo: () => sheet?.modifiers.find((m) => /proficiency/i.test(m.key || m.name))?.value || 2 },
 ];
+/** O efeito vale contra este alvo? (sem alvo marcado no efeito, ou nenhum alvo selecionado: vale) */
+const valeContra = (x, alvo) => !x.alvo || !alvo || x.alvo.id === alvo.id;
 let buffsAtivos = []; // { nome, ate, conc, dano?, ataque?, dado? }
 const buffDe = (nome) => BUFFS.find((b) => b.re.test(String(nome || "").trim()));
 function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
   // Concentração: só um por vez (a não ser que tenha vindo de outro conjurador, como a Bênção de um aliado).
   if (b.conc && !de) buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   buffsAtivos = buffsAtivos.filter((x) => x.nome !== b.nome);
-  buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null });
-  setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo: entra nos ataques com arma${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
+  buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null,
+    fixo: b.fixo?.(), crit19: b.crit19, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null });
+  setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo${b.marcado ? ` contra ${b.marcado.nome}` : ""}: entra nos ataques${b.qualquerAtaque ? "" : " com arma"}${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
 }
 
@@ -597,7 +654,18 @@ function buffsCard() {
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos nos ataques" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem nos ataques contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem nos ataques contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      x.marca && OBR.isAvailable && el("button", { class: "chip-btn", text: "Mudar alvo", title: "Bruxaria: quando o alvo cai, passe para outro com uma ação bônus", onclick: async () => {
+        const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
+        if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }
+      } }),
+      x.curaNaMorte && el("button", { class: "chip-btn heal", text: `Alvo morreu: +${x.curaNaMorte} PV`, onclick: async () => {
+        const hp = mainHp();
+        if (hp) changePool(hp, x.curaNaMorte);
+        buffsAtivos = buffsAtivos.filter((y) => y !== x);
+        await announce(`recupera ${x.curaNaMorte} PV`, [x.nome, "o alvo amaldiçoado morreu"], "");
+        render();
+      } }),
       el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { buffsAtivos = buffsAtivos.filter((y) => y !== x); render(); } }))));
 }
 
@@ -796,14 +864,25 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
   }
   // Ataque de arma sem jogada de ataque na ficha (ex.: ataque extra de ação bônus só com dano): rolar o dano = acertou.
   const danoDeArma = !isSpell && a.damages.some((d) => d.notation && d.damageType !== "healing" && d.damageType !== "temporary");
-  if (!isSpell && (atk || danoDeArma)) {
-    const porAcerto = buffsValidos().filter((x) => x.dano);
+  if ((!isSpell && (atk || danoDeArma)) || (isSpell && atk && partes.length)) {
+    const cand = buffsValidos().filter((x) => (x.dano || x.fixo) && (!isSpell || x.qualquerAtaque));
+    const alvo = cand.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
+    const porAcerto = cand.filter((x) => valeContra(x, alvo));
     if (porAcerto.length && fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
     for (const x of porAcerto) {
+      if (x.fixo) { partes.push({ total: x.fixo, rotulo: `(${x.nome})` }); continue; }
       const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
       anota(o, `${damagePt(x.dano.damageType)} (${x.nome})`);
     }
-    if (smite) for (const o of await aplicarSmite(atk || { nat: null, total: null }, critico, true)) anota(o, o.rotulo);
+    if (!isSpell && smite) for (const o of await aplicarSmite(atk || { nat: null, total: null }, critico, true)) anota(o, o.rotulo);
+    if (!isSpell && laminaArmada) {
+      const l = laminaArmada;
+      laminaArmada = null;
+      if (l.noAcerto) { const o = await rollDice(`${l.nome} (dano trovejante)${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(l.noAcerto) : l.noAcerto); anota(o, `trovejante (${l.nome})`); }
+      const av = (await alvosAtuais())[0];
+      laminaPendente = { ...l, alvo: av?.text?.plainText?.trim() || av?.name || "o alvo", em: Date.now() };
+      render();
+    }
   }
   ultimoAtaque = { acao: a.name, atk: atk?.total ?? null, critico, partes: partes.map((x) => `${x.total} ${x.rotulo}`) };
   if (!partes.length || (!atk && !danoDeArma && partes.length < 2)) return;
@@ -870,14 +949,17 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     let atk = null;
     if (a.attackBonus != null) {
       const arma = !isSpell;
-      const ativos = arma ? buffsValidos() : [];
-      const selAlvo = ativos.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
+      const todos = buffsValidos().filter((x) => arma || x.qualquerAtaque);
+      const selAlvo = todos.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
+      const ativos = todos.filter((x) => x.vantagem || valeContra(x, selAlvo));
       const bonus = ativos.reduce((t, x) => t + (x.ataque || 0), 0);
       const dados = ativos.filter((x) => x.dado).map((x) => "+" + x.dado).join("");
-      const nomes = ativos.filter((x) => x.ataque || x.dado || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
+      const nomes = ativos.filter((x) => x.ataque || x.dado || x.crit19 || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
       const vant = ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
       const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
+      const crit19 = ativos.some((x) => x.crit19);
+      if (crit19 && r && r.natural === 19 && r.nat !== 20) r.nat = 20; // Maldição do Hexblade: crítico com 19
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
       atk = r;
@@ -885,6 +967,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     if (!atk) { await rolarDanos(a, { critico, isSpell, fx }); return; }
     const res = await resultadoAtaque(atk, critico);
     if (res === "erro") {
+      if (laminaArmada && !isSpell) { setStatus(`Errou: ${laminaArmada.nome} se perdeu.`); laminaArmada = null; render(); }
       await publish({ kind: "resultado", res: "erro", label: tr(a.name), sub: atk.nat === 1 ? "1 natural" : `ataque ${atk.total}`, total: atk.total });
       if (smite) setStatus(`Errou: ${smite.nome} continua armada.`);
       return;
@@ -921,29 +1004,57 @@ const useAction = async (a) => {
   }
   const sd = SALVA_DIVINA.find((x) => x.re.test(a.name));
   const b = buffDe(a.name);
-  if ((b?.vantagem || sd) && OBR.isAvailable) {
-    const alvos = await escolherAlvos(b?.vantagem
+  if ((b?.vantagem || b?.marca || sd) && OBR.isAvailable) {
+    const alvos = await escolherAlvos(b?.vantagem || b?.marca
       ? { titulo: `${b.nome}: contra quem?`, max: 1, incluirEu: false }
       : { titulo: `${sd.nome}: quais alvos?`, max: sd.max || 12, incluirEu: false, dica: "Marque as criaturas que podem ver e ouvir você no alcance. O mestre rola a resistência delas." });
     if (!alvos) return;
   }
-  if (b?.vantagem) {
+  if (b?.vantagem || (b?.marca && OBR.isAvailable)) {
     const alvo = (await alvosAtuais())[0];
-    if (!alvo) return setStatus(`${b.nome}: selecione no mapa a criatura do voto antes de usar.`, true);
+    if (!alvo) return setStatus(`${b.nome}: selecione no mapa o alvo antes de usar.`, true);
     gastar();
-    await useAndRoll(a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType], `contra ${alvo.text?.plainText?.trim() || alvo.name}`], a.summary || a.description);
-    return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
+    // Maldição do Hexblade: a cura da ficha é para quando o alvo morrer, não na hora de usar.
+    const cura = Number(a.damages.find((d) => d.damageType === "healing")?.amount);
+    await useAndRoll(b.marca ? { ...a, damages: [] } : a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType], `contra ${alvo.text?.plainText?.trim() || alvo.name}`], a.summary || a.description);
+    return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name }, curaNaMorte: Number.isFinite(cura) && cura > 0 ? cura : null });
   }
   if (sd && !(await alvosAtuais()).length) return setStatus(`${sd.nome}: selecione os alvos no mapa antes de usar.`, true);
   gastar();
-  await useAndRoll(b?.dano ? { ...a, damages: [] } : a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
+  await useAndRoll(b?.dano || b?.fixo ? { ...a, damages: [] } : a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
   if (sd) await pedirResistencia(sd, a);
   if (b) ativarBuff(b);
 };
+const RE_LAMINA = /booming blade|l[aâ]mina trovejante/i;
+const RE_AGATHYS = /armor of agathys|armadura de agathys/i;
 const castSpell = async (sp) => {
+  if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
   if (RE_SMITE.test(sp.name) && sp.attackBonus == null && sp.level > 0) return armarPelaMagia(sp);
+  if (RE_LAMINA.test(sp.name)) {
+    // Truque de ataque com arma: arma agora, o dano vem no próximo ataque com arma que acertar.
+    const q = Math.floor(((sheet.level || 1) + 1) / 6);
+    await useAndRoll0({ ...sp, damages: [] });
+    laminaArmada = { nome: tr(sp.name), noAcerto: q > 0 ? `${q}d8` : "", mov: `${q + 1}d8` };
+    setStatus(`${laminaArmada.nome}: agora ataque com a arma (Combate). No acerto, o alvo fica envolto em energia trovejante.`);
+    return render();
+  }
+  if (RE_AGATHYS.test(sp.name)) {
+    const nv = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
+    const pv = 5 * nv;
+    await useAndRoll0({ ...sp, damages: [] });
+    const t = tempHp();
+    if (t && poolValue(t) < pv) setPoolValue(t, pv);
+    setStatus(`${tr(sp.name)}: ${pv} PV temporários. Quem acertar você corpo a corpo leva ${pv} de frio enquanto durarem.`);
+    return render();
+  }
   const b = buffDe(sp.name);
   if (!b) return useAndRoll0(sp);
+  if (b.marca && OBR.isAvailable) {
+    const alvo = (await escolherAlvos({ titulo: `${b.nome}: em quem?`, max: 1, incluirEu: false }))?.[0];
+    if (!alvo) return;
+    await useAndRoll0({ ...sp, damages: [] });
+    return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
+  }
   if (b.alvos && OBR.isAvailable) {
     const alvos = await escolherAlvos(b.inimigos
       ? { titulo: `${b.nome}: em quem?`, max: b.alvos, incluirEu: false, dica: `Marque até ${b.alvos} criaturas. Elas fazem resistência de Carisma; tire o status de quem passar.` }
@@ -965,16 +1076,22 @@ function armarPelaMagia(sp) {
   setStatus(`${smite.nome} armada: entra no próximo ataque com arma que acertar.`);
   render();
 }
-const useAndRoll0 = (sp) => useAndRoll(
+const useAndRoll0 = (sp) => {
+  const nv = sp.level > 0 && !sp.noSlot ? slotPara(sp.level)?.level || sp.level : sp.level;
+  if (nv > 0) sp = resolverSlot(sp, nv);
+  return useAndRoll0b(sp, nv);
+};
+const useAndRoll0b = (sp, nv) => useAndRoll(
   sp, `conjura ${tr(sp.name)}${sp.comoRitual ? " como ritual" : ""}`,
-  [sp.level === 0 ? "Truque" : sp.comoRitual ? "Ritual (+10 min, sem espaço)" : `${sp.level}º círculo`, trTexto(sp.range), sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
+  [sp.level === 0 ? "Truque" : sp.comoRitual ? "Ritual (+10 min, sem espaço)" : `${nv}º círculo${nv > sp.level ? " (acima)" : ""}`, trTexto(sp.range), sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
   sp.summary || sp.description, true);
 const shareBtn = (verb, name, text) =>
   el("button", { class: "chip-btn", text: "Mostrar a todos", onclick: () => announce(`${verb} ${name}`, [], text) });
 
 function spellCard(sp) {
-  const slot = sheet.spellSlots.find((x) => x.level === sp.level);
-  const semEspaco = !!(sp.level > 0 && !sp.noSlot && slot && poolValue(slot) === 0);
+  if (sp.level > 0) sp = resolverSlot(sp, slotPara(sp.level)?.level || sp.level);
+  if (RE_LAMINA.test(sp.name)) { const q = Math.floor(((sheet.level || 1) + 1) / 6); sp = { ...sp, damages: [], summary: sp.summary, lamina: `ataque com arma${q ? ` +${q}d8 trovejante` : ""}; se o alvo se mover, ${q + 1}d8 trovejante` }; }
+  const semEspaco = !!(sp.level > 0 && !sp.noSlot && sheet.spellSlots.length && !slotPara(sp.level));
   const noSlot = semEspaco && !sp.ritual;
   const meta = [
     ["Tempo", CAST_PT[sp.castingTime] || trTexto(sp.castingTime)],
@@ -987,7 +1104,7 @@ function spellCard(sp) {
     key: `s:${sp.id}`,
     title: sp.name,
     tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp)],
-    sub: rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
+    sub: sp.lamina || rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
     use: el("button", {
       class: "use-btn", text: semEspaco && sp.ritual ? "Ritual" : "Conjurar",
       title: noSlot ? "Sem espaços deste círculo" : "",
@@ -1156,7 +1273,7 @@ function render() {
     $("quick").replaceChildren();
   }
   const scroll = $("sheet").scrollTop;
-  $("sheet").replaceChildren(...(has ? [pendenteCard(), ...TABS[tab](sheet)] : [welcome()]).filter(Boolean));
+  $("sheet").replaceChildren(...(has ? [pendenteCard(), laminaCard(), ...TABS[tab](sheet)] : [welcome()]).filter(Boolean));
   $("sheet").scrollTop = scroll;
 }
 
@@ -1364,6 +1481,7 @@ async function loadSheet({ silent = false } = {}) {
       sheet.healthBars.push({ id: `local-temp-${id}`, key: "", name: "Vida temporária", total: 0, damage: 0, reset: "", ignoreUpper: true, ignoreLower: false, local: true });
     }
     garantirCanalizar(sheet, id);
+    aplicarHexWarrior(sheet);
     gravarCaNoToken().catch(() => {});
     lastText = text;
     pruneOverrides(sheet);
@@ -1382,6 +1500,53 @@ function saveLink(value) {
   $("link").value = config.link;
   lastText = "";
   loadSheet();
+}
+
+// ---------- O mestre define a ficha de cada jogador (fica nos metadados da sala) ----------
+const FICHAS_KEY = "dicecloud-roller/fichas"; // { [playerId]: { nome, link } }
+let linkDoMestre = "";
+async function aplicarFichaDoMestre(meta) {
+  if (!OBR.isAvailable) return;
+  const [me, nome, papel] = await Promise.all([OBR.player.getId(), OBR.player.getName(), OBR.player.getRole()]);
+  const fichas = meta?.[FICHAS_KEY] || {};
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  const e = fichas[me] || Object.values(fichas).find((x) => norm(x.nome) && norm(x.nome) === norm(nome));
+  linkDoMestre = papel !== "GM" && e?.link && extractCreatureId(e.link) ? e.link : "";
+  const nota = $("linkDoMestre");
+  nota.hidden = !linkDoMestre;
+  nota.textContent = linkDoMestre ? "Ficha definida pelo mestre. Para trocar, peça ao mestre." : "";
+  $("link").disabled = !!linkDoMestre;
+  if (linkDoMestre && extractCreatureId(linkDoMestre) !== extractCreatureId(config.link)) {
+    saveLink(linkDoMestre);
+    setStatus("O mestre definiu a sua ficha: carregando…");
+  }
+  const sig = JSON.stringify(fichas);
+  if (papel === "GM" && sig !== assinaturaFichas) { assinaturaFichas = sig; desenharFichasDoMestre(fichas); }
+}
+let assinaturaFichas = null;
+async function desenharFichasDoMestre(fichas) {
+  $("gmFichas").hidden = false;
+  const jogadores = (await OBR.party.getPlayers().catch(() => [])).filter((p) => p.role !== "GM");
+  const linhas = new Map();
+  for (const [id, f] of Object.entries(fichas)) linhas.set(id, { id, nome: f.nome || "Jogador", link: f.link || "", online: false });
+  for (const p of jogadores) linhas.set(p.id, { id: p.id, nome: p.name || linhas.get(p.id)?.nome || "Jogador", link: linhas.get(p.id)?.link || "", online: true });
+  const salvar = async (id, nome, link) => {
+    const atual = { ...((await OBR.room.getMetadata())[FICHAS_KEY] || {}) };
+    link = String(link || "").trim();
+    if (link && !extractCreatureId(link)) return setStatus("Esse link não parece ser de uma ficha do DiceCloud.", true);
+    if (link) atual[id] = { nome, link }; else delete atual[id];
+    await OBR.room.setMetadata({ [FICHAS_KEY]: atual });
+    setStatus(link ? `Ficha de ${nome} definida.` : `Ficha de ${nome} liberada: ele volta a usar o próprio link.`);
+  };
+  $("gmFichasLista").replaceChildren(...(linhas.size ? [...linhas.values()].map((l) => {
+    const input = el("input", { type: "url", placeholder: "https://dicecloud.com/character/…", value: l.link });
+    return el("div", { class: "gm-ficha" },
+      el("div", { class: "row between" }, el("b", { text: l.nome }), el("small", { class: "note", text: l.online ? "na sala" : "fora da sala" })),
+      input,
+      el("div", { class: "row" },
+        el("button", { class: "btn", text: "Salvar", onclick: () => salvar(l.id, l.nome, input.value) }),
+        l.link && el("button", { class: "btn ghost", text: "Remover", onclick: () => salvar(l.id, l.nome, "") })));
+  }) : [el("p", { class: "note", text: "Nenhum jogador na sala agora. Quando entrarem, aparecem aqui." })]));
 }
 
 function showLoginState() {
@@ -1501,6 +1666,9 @@ if (OBR.isAvailable) {
     OBR.theme.onChange(applyTheme);
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
     OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
+    aplicarFichaDoMestre(await OBR.room.getMetadata()).catch(() => {});
+    OBR.room.onMetadataChange((m) => aplicarFichaDoMestre(m).catch(() => {}));
+    OBR.party.onChange(async () => { if ((await OBR.player.getRole()) === "GM") desenharFichasDoMestre((await OBR.room.getMetadata())[FICHAS_KEY] || {}); });
     let assinaturaStatus = "";
     OBR.scene.items.onChange(async () => {
       if (!sheet) return;

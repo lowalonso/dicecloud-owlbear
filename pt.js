@@ -3,6 +3,18 @@
 // Nomes oficiais das edições brasileiras do D&D 5e quando existem.
 
 const NOMES = {
+  // Bruxo Hexblade, meio-orc, ladino Fantasma
+  "booming blade": "Lâmina Trovejante", "green-flame blade": "Lâmina de Chamas Verdes", "booming blade (movement damage)": "Lâmina Trovejante (dano ao se mover)",
+  "hexblade's curse": "Maldição do Hexblade", "hexblade's curse: healing": "Maldição do Hexblade: cura", "hex warrior": "Guerreiro Hex",
+  "hex damage": "Dano da Bruxaria", "the hexblade": "O Hexblade", "pact of the blade": "Pacto da Lâmina", "pact weapon": "Arma do Pacto",
+  "summon pact weapon": "Invocar Arma do Pacto", "dismiss pact weapon": "Dispensar Arma do Pacto", "pact spell slots": "Espaços de Magia de Pacto",
+  "pact magic": "Magia de Pacto", "eldritch invocations": "Invocações Místicas", "otherworldly patron": "Patrono Transcendental",
+  "armor of agathys damage": "Armadura de Agathys (dano)", "relentless endurance": "Resistência Implacável", "relentless endurance uses": "Usos de Resistência Implacável",
+  "savage attacks": "Ataques Selvagens", "menacing": "Ameaçador", "accursed specter": "Espectro Amaldiçoado", "raise specter": "Erguer Espectro",
+  "whispers of the dead": "Sussurros dos Mortos", "wails from the grave": "Lamentos da Tumba", "tokens of the departed": "Lembranças dos Falecidos",
+  "steady aim": "Mira Firme", "uncanny dodge": "Esquiva Sobrenatural", "expertise": "Especialização", "thieves' cant": "Gíria de Ladrão",
+  "fey ancestry": "Ancestralidade Feérica", "mask of the wild": "Máscara da Natureza", "trance": "Transe", "two-weapon fighting": "Combate com Duas Armas",
+  "weapons equipped": "Armas empunhadas",
   // --- Truques ---
   "acid splash": "Respingo Ácido", "blade ward": "Proteção contra Lâminas", "chill touch": "Toque Arrepiante",
   "dancing lights": "Globos de Luz", "druidcraft": "Arte Druídica", "eldritch blast": "Rajada Mística",

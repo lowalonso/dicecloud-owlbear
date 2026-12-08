@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DiceCloud Roller</title>
-    <link rel="stylesheet" href="./style.css?v=1.3.18" />
-    <script type="module" src="./main.js?v=1.3.18"></script>
+    <link rel="stylesheet" href="./style.css?v=2.1.24" />
+    <script type="module" src="./main.js?v=2.1.24"></script>
   </head>
   <body>
     <div class="app">
@@ -56,7 +56,14 @@
         <label class="field">Link da ficha no DiceCloud
           <input id="link" type="url" placeholder="https://dicecloud.com/character/…" />
         </label>
+        <p id="linkDoMestre" class="note" hidden></p>
         <button id="save" class="btn primary wide">Salvar e carregar</button>
+      </div>
+
+      <div id="gmFichas" class="card" hidden>
+        <h3>Fichas dos jogadores (só o mestre vê)</h3>
+        <p class="note">Cole o link do DiceCloud de cada jogador. A extensão dele carrega essa ficha sozinha.</p>
+        <div id="gmFichasLista"></div>
       </div>
 
       <div class="card">
