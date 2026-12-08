@@ -7,12 +7,12 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.3.17";
-import { paragrafoPt } from "../pt.js?v=1.3.17";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.3.17";
-import { lerFicha } from "./parser.js?v=1.3.17";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.3.17";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.3.17";
+} from "./comum.js?v=1.3.18";
+import { paragrafoPt } from "../pt.js?v=1.3.18";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.3.18";
+import { lerFicha } from "./parser.js?v=1.3.18";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.3.18";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.3.18";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -71,7 +71,8 @@ const itemDe = (e) => (e?.itemId ? itens.get(e.itemId) : null);
 const nomeAlvo = (item) => combatenteDoItem(item.id)?.nome || fichaDe(item)?.n || nomeDoItem(item);
 function caDe(item) {
   const f = fichaDe(item);
-  return f?.ca ?? combatenteDoItem(item.id)?.ca ?? null;
+  const daFicha = item.metadata?.["dicecloud-roller/ca"]; // CA que a ficha do DiceCloud do jogador grava no token
+  return f?.ca ?? combatenteDoItem(item.id)?.ca ?? (typeof daFicha === "number" ? daFicha : null);
 }
 function alvosAtuais(atacanteId) {
   if (alvoEscolhido !== "sel") {
@@ -117,7 +118,13 @@ async function rolarDanos(acao, quem, avatar, critico, so = null) {
 const danosAutomaticos = (a) => (a.atk != null && a.cd && a.dano?.length > 1 ? [a.dano[0]] : a.dano || []);
 const danosCondicionais = (a) => (a.atk != null && a.cd && a.dano?.length > 1 ? a.dano.slice(1) : []);
 
-async function atacar(m, acao, atacanteId, { semAnimar = false } = {}) {
+/** Cartão de ACERTOU/ERROU/CRÍTICO com o dano total, igual ao das fichas. Rolagem secreta: só na tela do mestre. */
+async function publicarResultadoAtaque({ quem, avatar, label, res, total, sub }) {
+  const entrada = { player: "Mestre", character: quem, avatar, at: Date.now(), kind: "resultado", res, label, total, sub };
+  try { await OBR.broadcast.sendMessage(CANAL_ROLAGENS, entrada, { destination: prefs.secreto ? "LOCAL" : "ALL" }); } catch { /* sem sala */ }
+}
+
+async function atacar(m, acao, atacanteId, { semAnimar = false, modo = null } = {}) {
   const atacante = atacanteId ? itens.get(atacanteId) : null;
   const quem = atacante ? (combatenteDoItem(atacanteId)?.nome || m.n) : m.n;
   const avatar = atacante?.image?.url || "";
@@ -129,16 +136,18 @@ async function atacar(m, acao, atacanteId, { semAnimar = false } = {}) {
     const lista = alvos.length ? alvos : [null];
     for (const alvo of lista) {
       const nomeA = alvo ? nomeAlvo(alvo) : "";
-      const r = await rolarD20(acao.atk, prefs.modo, { rotulo: `${acao.n}${nomeA ? " → " + nomeA : ""} (ataque)`, quem, avatar, secreto: prefs.secreto });
+      const r = await rolarD20(acao.atk, modo || prefs.modo, { rotulo: `${acao.n}${nomeA ? " → " + nomeA : ""} (ataque)`, quem, avatar, secreto: prefs.secreto });
       const ca = alvo ? caDe(alvo) : null;
       const crit = r.nat === 20, falha = r.nat === 1;
       const acertou = crit || (!falha && (ca == null || r.total >= ca));
       const veredito = crit ? "CRÍTICO!" : falha ? "falha crítica" : ca == null ? "" : acertou ? "acertou" : "errou";
       linhas.push({ texto: `${nomeA || "Ataque"}: ${r.total}${ca != null ? ` vs CA ${ca}` : ""} ${veredito}`.trim(), cls: crit ? "crit" : acertou && ca != null ? "bom" : !acertou ? "ruim" : "" });
       if (embersAtivo() && alvo) enviar(instrucoesResultado(crit ? "critico" : falha ? "falha" : !acertou ? "erro" : null, atacante, alvo)).catch(() => {});
+      if (!acertou) await publicarResultadoAtaque({ quem, avatar, label: `${acao.n}${nomeA ? " → " + nomeA : ""}`, res: "erro", total: r.total, sub: falha ? "1 natural" : `ataque ${r.total}` });
       if (acertou && acao.dano?.length) {
         const danos = await rolarDanos(acao, quem, avatar, crit);
         const total = danos.reduce((s, d) => s + d.total, 0);
+        await publicarResultadoAtaque({ quem, avatar, label: `${acao.n}${nomeA ? " → " + nomeA : ""}${ca == null ? ` (ataque ${r.total})` : ""}`, res: crit ? "critico" : ca == null ? "dano" : "acerto", total, sub: danos.map((d) => `${d.total}${d.tipo ? " " + d.tipo : ""}`).join(" + ") });
         linhas.push({ texto: `  dano: ${danos.map((d) => `${d.total}${d.tipo ? " " + d.tipo : ""}`).join(" + ")}${danos.length > 1 ? ` = ${total}` : ""}`, aplicar: alvo && fichaDe(alvo) ? { itemId: alvo.id, valor: total, nome: nomeA } : null });
         for (const d of danosCondicionais(acao)) {
           linhas.push({ texto: `  se falhar no teste de ${NOMES_ATR[acao.cd.atr] || acao.cd.atr} CD ${acao.cd.v}: +${d.dado} ${d.tipo}`, extra: { acao, d, crit, quem, avatar, alvo } });
@@ -150,6 +159,7 @@ async function atacar(m, acao, atacanteId, { semAnimar = false } = {}) {
   } else if (acao.dano?.length) {
     const danos = await rolarDanos(acao, quem, avatar, false);
     const total = danos.reduce((s, d) => s + d.total, 0);
+    await publicarResultadoAtaque({ quem, avatar, label: acao.n, res: "dano", total, sub: danos.map((d) => `${d.total}${d.tipo ? " " + d.tipo : ""}`).join(" + ") });
     linhas.push({ texto: `Dano: ${total}`, aplicar: alvos[0] && fichaDe(alvos[0]) ? { itemId: alvos[0].id, valor: total, nome: nomeAlvo(alvos[0]) } : null });
   } else {
     await OBR.broadcast.sendMessage(CANAL_ROLAGENS, { player: "Mestre", character: quem, avatar, at: Date.now(), kind: "use", label: `usa ${acao.n}`, sub: "", text: (acao.d || "").slice(0, 280) }, { destination: "ALL" });
@@ -164,6 +174,7 @@ async function efeitoComTeste(m, acao, atacante, alvos, quem, avatar, linhas) {
   const danos = acao.dano?.length ? await rolarDanos(acao, quem, avatar, false) : [];
   const total = danos.reduce((s, d) => s + d.total, 0);
   linhas.push({ texto: `CD ${v} ${NOMES_ATR[atr] || atr}${total ? ` · dano ${total}${meia ? " (metade se passar)" : ""}` : ""}` });
+  if (total) await publicarResultadoAtaque({ quem, avatar, label: `${acao.n} (CD ${v} ${NOMES_ATR[atr] || atr})`, res: "dano", total, sub: `${danos.map((d) => `${d.total}${d.tipo ? " " + d.tipo : ""}`).join(" + ")}${meia ? " · metade se passar" : ""}` });
   for (const alvo of alvos) {
     const f = fichaDe(alvo);
     const nomeA = nomeAlvo(alvo);
@@ -454,6 +465,8 @@ function blocoAcoes(m, atacanteId) {
       el("b", { text: `${a.n}${a.recarga ? ` (Recarga ${a.recarga}${a.recarga < 6 ? "–6" : ""})` : ""}${a.dia ? ` (${a.dia}/dia)` : ""}` }),
       el("span", { class: "resumo", text: resumoAcao(a) }),
       a.atk != null || a.dano?.length || a.cd ? btn(a.atk != null ? "⚔ Atacar" : a.cd ? "✦ Usar" : "🎲 Rolar", () => atacar(m, a, atacanteId), "mini primario") : btn("Mostrar", () => atacar(m, a, atacanteId), "mini"),
+      a.atk != null ? btn("V", () => atacar(m, a, atacanteId, { modo: "adv" }), "mini", { title: "Atacar com vantagem" }) : null,
+      a.atk != null ? btn("D", () => atacar(m, a, atacanteId, { modo: "dis" }), "mini", { title: "Atacar com desvantagem" }) : null,
       a.recarga ? btn("d6", () => rolarRecarga(a, m.n), "mini", { title: "Rolar recarga" }) : null),
     el("details", {}, el("summary", { text: "texto" }), paragrafoPt(a.d || "")));
   if (m.acoes?.length) out.push(el("h4", { text: "Ações" }), ...m.acoes.map((a) => linhaAcao(a)));

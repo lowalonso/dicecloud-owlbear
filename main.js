@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.17";
-import { createSync } from "./ddp.js?v=1.3.17";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.17";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.17";
+} from "./dicecloud.js?v=1.3.18";
+import { createSync } from "./ddp.js?v=1.3.18";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.18";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.18";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -699,6 +699,17 @@ function cdCard(s) {
       el("small", { class: "desc", text: `${poolValue(hdp)}/${hdp.total} por descanso longo` })));
 }
 
+/** Grava a CA da ficha no próprio token, para a Mesa do Mestre saber se o ataque do monstro acertou. */
+async function gravarCaNoToken() {
+  if (!OBR.isAvailable || !sheet) return;
+  const st = sheet.stats.find((x) => ["armor", "armorClass", "ac"].includes(x.key) || /armor class|classe de armadura/i.test(x.name || ""));
+  const ca = Number(st?.value);
+  if (!Number.isFinite(ca)) return;
+  const t = await meuToken([]);
+  if (!t || t.metadata?.["dicecloud-roller/ca"] === ca) return;
+  await OBR.scene.items.updateItems([t.id], (its) => { for (const it of its) it.metadata["dicecloud-roller/ca"] = ca; });
+}
+
 /** Acertou? 1 natural erra, 20 natural acerta; com CA do alvo pela Mesa do Mestre compara; sem CA conta como acerto. */
 async function acertou(r, critico) {
   if (!r || r.nat === 1) return false;
@@ -1353,6 +1364,7 @@ async function loadSheet({ silent = false } = {}) {
       sheet.healthBars.push({ id: `local-temp-${id}`, key: "", name: "Vida temporária", total: 0, damage: 0, reset: "", ignoreUpper: true, ignoreLower: false, local: true });
     }
     garantirCanalizar(sheet, id);
+    gravarCaNoToken().catch(() => {});
     lastText = text;
     pruneOverrides(sheet);
     render();
@@ -1418,6 +1430,7 @@ function setupUi() {
     config.tokenId = item.id;
     store.set(CFG_KEY, config);
     showToken();
+    gravarCaNoToken().catch(() => {});
   });
   $("testEmbers").addEventListener("click", async () => {
     const diag = $("embersDiag");
