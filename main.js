@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.30";
-import { createSync } from "./ddp.js?v=2.1.30";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.30";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.30";
+} from "./dicecloud.js?v=2.1.31";
+import { createSync } from "./ddp.js?v=2.1.31";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.31";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.31";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -187,6 +187,15 @@ const poolDamage = (p) => counter(p.id, p.damage);
 const poolValue = (p) => p.total - poolDamage(p);
 /** delta positivo recupera, negativo gasta. */
 function changePool(p, delta) {
+  // Resistência Implacável (meio-orc): cair a 0 PV fica com 1, uma vez por descanso longo.
+  if (delta < 0 && sheet && p === mainHp() && poolValue(p) > 0 && poolValue(p) + delta <= 0) {
+    const ri = sheet.resources.find((x) => /relentless endurance|resist[eê]ncia implac[aá]vel/i.test(x.name));
+    if (ri && poolValue(ri) > 0 && poolValue(p) + delta > -p.total) {
+      changePool(ri, -1);
+      delta = 1 - poolValue(p);
+      setTimeout(() => announce("usa Resistência Implacável", ["caiu a 0 PV", "fica com 1 PV"], ""), 0);
+    }
+  }
   const min = p.ignoreUpper ? -9999 : 0; // vida temporária pode passar do total
   const max = p.ignoreLower ? 9999 : p.total;
   const damage = Math.max(min, Math.min(max, poolDamage(p) - delta));
@@ -360,6 +369,21 @@ function skillList(s) {
   ];
 }
 
+/** Descanso curto: gasta um Dado de Vida, rola + CON e cura (o Amuleto de Fechar Feridas dobra). */
+async function rolarDadoDeVida(p) {
+  if (busy || poolValue(p) <= 0) return;
+  const con = sheet.abilities.find((a) => /^con/i.test(a.key || a.name))?.mod ?? 0;
+  const periapt = sheet.features.some((f) => /periapt of wound closure|amuleto de fechar feridas|amuleto da cura/i.test(f.name));
+  changePool(p, -1);
+  const o = await rollDice(`Dado de Vida (${p.size})${periapt ? " · Amuleto de Fechar Feridas: dobra" : ""}`, `1${p.size}${con >= 0 ? "+" : "-"}${Math.abs(con)}`);
+  if (!o || typeof o.total !== "number") return;
+  const cura = Math.max(0, o.total) * (periapt ? 2 : 1);
+  const hp = mainHp();
+  if (hp) changePool(hp, cura);
+  setStatus(`Dado de Vida: +${cura} PV${periapt ? " (dobrado pelo amuleto)" : ""}.`);
+  render();
+}
+
 function poolsCard(s) {
   const rows = [
     ...s.hitDice.map((x) => [x, `${tr(x.name)}`, x.size && `Dados de vida ${x.size}`]),
@@ -370,6 +394,7 @@ function poolsCard(s) {
     el("div", { class: "card" },
       rows.map(([p, name, hint]) => el("div", { class: "pool" },
         el("div", { class: "name" }, name, hint && el("small", { text: hint })),
+        s.hitDice.includes(p) && p.size && el("button", { class: "chip-btn heal", text: "Rolar 1", title: "Descanso curto: rola um Dado de Vida + CON e cura", disabled: poolValue(p) <= 0, onclick: () => rolarDadoDeVida(p) }),
         counterFor(p, name))),
       el("div", { class: "rests" },
         el("button", { class: "btn", text: "Descanso curto", onclick: () => rest("short") }),
@@ -665,6 +690,7 @@ const BUFFS = [
   { re: /^bless$|^b[eê]n[cç][aã]o$/i, nome: "Bênção", min: 1, conc: true, status: "bênção", alvos: 3 },
   { re: /^bane$|^perdi[cç][aã]o$/i, nome: "Perdição", min: 1, conc: true, status: "perdição", alvos: 3, inimigos: true },
   { re: /vow of enmity|voto de inimizade|juramento de inimizade/i, nome: "Voto de Inimizade", min: 1, conc: false, vantagem: true },
+  { re: /^true strike$|^golpe certeiro$/i, nome: "Golpe Certeiro", min: 1, conc: true, marca: true, vantagem: true, umaVez: true, qualquerAtaque: true },
   // Bruxo: Bruxaria e Maldição do Hexblade valem só contra o alvo marcado, em qualquer ataque (arma ou magia).
   { re: /^hex$|^bruxaria$/i, nome: "Bruxaria", min: 60, conc: true, marca: true, qualquerAtaque: true, dano: () => ({ notation: "1d6", damageType: "necrotic" }) },
   { re: /hexblade'?s curse$|maldi[cç][aã]o do hexblade/i, nome: "Maldição do Hexblade", min: 1, conc: false, marca: true, qualquerAtaque: true, crit19: true,
@@ -679,7 +705,7 @@ function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
   if (b.conc && !de) buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   buffsAtivos = buffsAtivos.filter((x) => x.nome !== b.nome);
   buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null,
-    fixo: b.fixo?.(), crit19: b.crit19, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null });
+    fixo: b.fixo?.(), crit19: b.crit19, umaVez: b.umaVez, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null });
   setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo${b.marcado ? ` contra ${b.marcado.nome}` : ""}: entra nos ataques${b.qualquerAtaque ? "" : " com arma"}${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
 }
@@ -713,7 +739,7 @@ function buffsCard() {
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos nos ataques" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem nos ataques contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
       x.marca && OBR.isAvailable && el("button", { class: "chip-btn", text: "Mudar alvo", title: "Bruxaria: quando o alvo cai, passe para outro com uma ação bônus", onclick: async () => {
         const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
         if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }
@@ -918,7 +944,10 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     if (!d.notation) continue;
     const ehCura = d.damageType === "healing" || d.damageType === "temporary";
     cura ||= ehCura;
-    const o = critico && !ehCura ? await rollDice(`${dmgLabel(a, d)} · CRÍTICO`, dobrarDados(d.notation)) : await rollDice(dmgLabel(a, d), d.notation);
+    // Ataques Selvagens: no crítico com arma corpo a corpo, mais um dado da arma (só no primeiro dano).
+    const selvagem = critico && !ehCura && !isSpell && sheet?.savageAttacks && d === a.damages.find((x) => x.notation)
+      && !/bow|crossbow|sling|dart|thrown|throwing|arremess|arco|besta|funda|dardo/i.test(a.name) ? (d.notation.match(/d\d+/) || [""])[0] : "";
+    const o = critico && !ehCura ? await rollDice(`${dmgLabel(a, d)} · CRÍTICO${selvagem ? " + Ataques Selvagens" : ""}`, dobrarDados(d.notation) + (selvagem ? `+1${selvagem}` : "")) : await rollDice(dmgLabel(a, d), d.notation);
     anota(o, d.damageType === "healing" ? "cura" : damagePt(d.damageType) || "dano");
   }
   // Ataque de arma sem jogada de ataque na ficha (ex.: ataque extra de ação bônus só com dano): rolar o dano = acertou.
@@ -1028,6 +1057,8 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const nomes = ativos.filter((x) => x.ataque || x.dado || x.crit19 || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
       const vant = ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
+      const usados = ativos.filter((x) => x.umaVez && x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id));
+      if (usados.length) { buffsAtivos = buffsAtivos.filter((x) => !usados.includes(x)); }
       const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
       const crit19 = ativos.some((x) => x.crit19);
       if (crit19 && r && r.natural === 19 && r.nat !== 20) r.nat = 20; // Maldição do Hexblade: crítico com 19

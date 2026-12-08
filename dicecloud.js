@@ -292,6 +292,8 @@ export function parseCreature(data) {
     items,
     features: described("feature"),
     // Guerreiro Hex (Bruxo Hexblade): CAR no lugar de FOR/DES com a arma do pacto. Algumas fichas calculam mas não aplicam na arma.
+    // Ataques Selvagens (meio-orc): +1 dado da arma no crítico corpo a corpo. Algumas fichas deixam o efeito inativo.
+    savageAttacks: all.some((p) => /^(savage attacks|ataques selvagens)$/i.test(p.name || "") && !p.removed),
     hexWarrior: features0.some((f) => /^hex warrior$/i.test(f.name || "")) ? Math.max(0, ...ofType(current, "effect").filter((p) => /^hex warrior$/i.test(p.name || "")).map((p) => num(calc(p.amount)))) : 0,
     buffs: described("buff"),
     notes: described("note"),
