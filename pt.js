@@ -3,6 +3,7 @@
 // Nomes oficiais das edições brasileiras do D&D 5e quando existem.
 
 const NOMES = {
+  "cloak of elvenkind": "Manto Élfico", "hood up": "levantar o capuz", "hood down": "abaixar o capuz", "throwing": "arremesso", "two weapon fighting": "duas armas", "throwing, two weapon fighting": "arremesso, duas armas",
   // Bruxo Hexblade, meio-orc, ladino Fantasma
   "booming blade": "Lâmina Trovejante", "green-flame blade": "Lâmina de Chamas Verdes", "booming blade (movement damage)": "Lâmina Trovejante (dano ao se mover)",
   "hexblade's curse": "Maldição do Hexblade", "hexblade's curse: healing": "Maldição do Hexblade: cura", "hex warrior": "Guerreiro Hex",

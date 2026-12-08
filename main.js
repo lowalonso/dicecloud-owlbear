@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.28";
-import { createSync } from "./ddp.js?v=2.1.28";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.28";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.28";
+} from "./dicecloud.js?v=2.1.29";
+import { createSync } from "./ddp.js?v=2.1.29";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.29";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.29";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -400,7 +400,32 @@ function tabFicha(s) {
 
 const usesTag = (a) => a.usesTotal ? { text: `${usesLeft(a)}/${a.usesTotal}`, cls: usesLeft(a) ? "accent" : "" } : null;
 
+// ---------- Ação Ardilosa: escolher Disparada, Desengajar ou Esconder (Esconder já rola Furtividade) ----------
+const RE_ARDILOSA = /cunning action|a[cç][aã]o ardilosa/i;
+let capuzLocal = null; // Manto Élfico: true/false quando o jogador usa levantar/abaixar aqui
+const capuzLevantado = () => capuzLocal ?? !!sheet?.actions.some((x) => /hood down|abaixar (o )?capuz/i.test(x.name));
+function ardilosaBotoes(a) {
+  const opcao = (texto, fn) => el("button", { class: "chip-btn", text: texto, onclick: fn });
+  const anunciar = (o, extra = "") => announce(`usa ${tr(a.name)}: ${o}`, [ACTION_TYPES[a.actionType], extra], "");
+  return el("div", { class: "actions" },
+    opcao("Disparada", () => anunciar("Disparada", "deslocamento dobrado neste turno")),
+    opcao("Desengajar", () => anunciar("Desengajar", "sem ataques de oportunidade")),
+    opcao("Esconder", async () => {
+      if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+      const k = sheet.skills.find((x) => /stealth|furtividade/i.test(x.key || x.name));
+      const capuz = capuzLevantado();
+      await anunciar("Esconder", capuz ? "capuz do Manto Élfico levantado: vantagem" : "");
+      await rollCheck(`Furtividade (Esconder${capuz ? ", Manto Élfico" : ""})`, k?.mod ?? 0, capuz || k?.advantage > 0 ? 1 : k?.advantage || 0);
+    }));
+}
+
 function actionCard(a, prefix) {
+  if (RE_ARDILOSA.test(a.name)) return entryCard({
+    key: `${prefix}:${a.id}`, title: a.name, tags: [],
+    sub: `Ação bônus · escolha abaixo${capuzLevantado() ? " · capuz levantado" : ""}`,
+    body: [a.summary && paragrafoPt(a.summary), a.description && paragrafoPt(a.description)],
+    use: ardilosaBotoes(a),
+  });
   return entryCard({
     key: `${prefix}:${a.id}`,
     title: a.name,
@@ -1037,6 +1062,8 @@ const ACOES_STATUS = [
   { re: /watcher'?s will|vontade do vigilante/i, nome: "Vontade do Vigilante", status: "vigilante", alvos: () => Math.max(1, modCar()) },
 ];
 const useAction = async (a) => {
+  if (/hood up|levantar (o )?capuz/i.test(a.name)) { capuzLocal = true; render(); }
+  if (/hood down|abaixar (o )?capuz/i.test(a.name)) { capuzLocal = false; render(); }
   const cd = ehCD(a) ? recursoCD(sheet) : null;
   if (cd && !a.consumes?.some((c) => c.key === cd.key) && poolValue(cd) <= 0) return setStatus("Sem usos de Canalizar Divindade (voltam no descanso).", true);
   const gastar = () => (cd ? gastarCD(a) : true);
