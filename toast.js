@@ -1,6 +1,6 @@
 // Cartão de notificação: mostra as últimas rolagens/usos recebidos pela URL.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { TOAST_ID } from "./dicecloud.js?v=1.3.16";
+import { TOAST_ID } from "./dicecloud.js?v=1.3.17";
 
 let entries = [];
 try { entries = JSON.parse(new URLSearchParams(location.search).get("d")) || []; } catch { /* sem dados */ }

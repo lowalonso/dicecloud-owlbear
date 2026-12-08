@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.16";
-import { createSync } from "./ddp.js?v=1.3.16";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.16";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.16";
+} from "./dicecloud.js?v=1.3.17";
+import { createSync } from "./ddp.js?v=1.3.17";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.17";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.17";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -753,6 +753,7 @@ async function resultadoAtaque(r, critico) {
 }
 
 let ataquePendente = null;
+let ultimoAtaque = null;
 function pendenteCard() {
   const p = ataquePendente;
   if (!p || Date.now() - p.em > 10 * 60000) return null;
@@ -793,8 +794,10 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     }
     if (smite) for (const o of await aplicarSmite(atk || { nat: null, total: null }, critico, true)) anota(o, o.rotulo);
   }
+  ultimoAtaque = { acao: a.name, atk: atk?.total ?? null, critico, partes: partes.map((x) => `${x.total} ${x.rotulo}`) };
   if (!partes.length || (!atk && !danoDeArma && partes.length < 2)) return;
   const total = partes.reduce((t, x) => t + x.total, 0);
+  setStatus("", false, [`${tr(a.name)}: ${a.damages.every((d) => d.damageType === "healing") ? "cura" : "dano"} total `, el("b", { text: String(total) }), partes.length > 1 ? ` (${partes.map((x) => x.total).join(" + ")})` : ""]);
   await publish({
     kind: "resultado", res: critico ? "critico" : semAlvo || !atk ? "dano" : "acerto",
     label: `${tr(a.name)}${semAlvo && atk ? ` (ataque ${atk.total})` : ""}`,
@@ -842,7 +845,7 @@ function bonusDaArma(a) {
 }
 
 async function useAndRoll(a, label, sub, text, isSpell = false) {
-  if (busy) return;
+  if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
   if (!isSpell && a.attackBonus == null && a.damages.some((d) => d.notation && d.damageType !== "healing" && d.damageType !== "temporary")) {
     const b = bonusDaArma(a);
     if (b != null) a = { ...a, attackBonus: b };
@@ -1172,7 +1175,8 @@ function checkDicePlus() {
 }
 
 /** Pede a rolagem ao Dice+; a promessa termina quando o resultado (ou erro) chega. */
-let dadosLivresEm = 0; // o Dice+ ainda anima os dados por um tempo depois de mandar o resultado
+let dadosLivresEm = 0;
+let ultimoDicePlus = null; // o Dice+ ainda anima os dados por um tempo depois de mandar o resultado
 async function sendToDicePlus(diceNotation, info) {
   const espera = dadosLivresEm - Date.now();
   if (espera > 0) await new Promise((r) => setTimeout(r, espera));
@@ -1205,6 +1209,13 @@ async function onDicePlusResult(data) {
   pending.delete(data.rollId);
   dadosLivresEm = Date.now() + 1800;
   const result = data.result || {};
+  ultimoDicePlus = { em: new Date().toLocaleTimeString("pt-BR"), rotulo: p.label, result };
+  // Total: o número do Dice+; se não vier como número, lê do resumo ("… = 13") ou soma os dados.
+  const resumoTxt = String(result.rollSummary || "");
+  const doResumo = Number((resumoTxt.match(/=\s*(-?\d+)\s*$/) || [])[1]);
+  const somaDados = (result.groups || []).flatMap((g) => g.dice || []).filter((d) => d.kept !== false).reduce((t, d) => t + (Number(d.value) || 0), 0);
+  const totalDP = Number.isFinite(Number(result.totalValue)) && result.totalValue !== null && result.totalValue !== "" ? Number(result.totalValue) : Number.isFinite(doResumo) ? doResumo : somaDados;
+  result.totalValue = totalDP;
   let outcome;
   if (p.kind === "d20") {
     const d20s = (result.groups || []).filter((g) => g.diceType === "d20").flatMap((g) => g.dice || []);
@@ -1419,7 +1430,9 @@ function setupUi() {
         ? instrucoes({ kind: "proj", id: "fire_bolt" }, caster, [alvo])
         : instrucoes({ kind: "self", id: "generic.healing.green", radius: 10 }, caster, []);
       const ok = await enviar(instr, "Teste");
-      const ult = ultimoEfeito ? ` Último uso: ${JSON.stringify(ultimoEfeito)}` : "";
+      const ult = (ultimoEfeito ? ` Último uso: ${JSON.stringify(ultimoEfeito)}` : "")
+        + (ultimoAtaque ? ` Último ataque: ${JSON.stringify(ultimoAtaque)}` : "")
+        + (ultimoDicePlus ? ` Último Dice+: ${JSON.stringify(ultimoDicePlus).slice(0, 600)}` : "");
       diag.textContent = ok
         ? `Enviei ${alvo ? "um raio de fogo até " + alvo.name : "um brilho verde em " + caster.name}. Se nada apareceu, confira se a extensão Embers está instalada nesta sala.${ult}`
         : `Não enviei: ${!embersAtivo() ? "a opção Animar com o Embers está desligada" : "nenhuma instrução gerada"}.${ult}`;
