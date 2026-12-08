@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.12";
-import { createSync } from "./ddp.js?v=1.3.12";
-import { tr, trTexto } from "./pt.js?v=1.3.12";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.12";
+} from "./dicecloud.js?v=1.3.13";
+import { createSync } from "./ddp.js?v=1.3.13";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.13";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.13";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -405,7 +405,7 @@ function actionCard(a, prefix) {
     tags: [usesTag(a)],
     sub: rollSummary(a) || ACTION_TYPES[a.actionType] || "",
     use: el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
-    body: [rollChips(a), a.summary && el("p", { class: "desc", text: a.summary }), a.description && el("p", { class: "desc", text: a.description })],
+    body: [rollChips(a), a.summary && paragrafoPt(a.summary), a.description && paragrafoPt(a.description)],
   });
 }
 
@@ -899,10 +899,10 @@ function spellCard(sp) {
       onclick: () => castSpell(semEspaco && sp.ritual ? { ...sp, noSlot: true, name: sp.name, comoRitual: true } : sp),
     }),
     body: [
-      el("dl", { class: "meta" }, meta.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])),
+      el("dl", { class: "meta" }, meta.flatMap(([k, v]) => [el("dt", { text: k }), k === "Componentes" && /[a-z]{3}/i.test(v) ? paragrafoPt(v, { tag: "dd", classe: "" }) : el("dd", { text: v })])),
       rollChips(sp),
-      sp.summary && el("p", { class: "desc", text: sp.summary }),
-      sp.description && el("p", { class: "desc", text: sp.description }),
+      sp.summary && paragrafoPt(sp.summary),
+      sp.description && paragrafoPt(sp.description),
     ],
   });
 }
@@ -966,7 +966,7 @@ function tabItens(s) {
         body: [
           ...it.actions.map(rollChips),
           el("div", { class: "actions" }, shareBtn("mostra", it.name, it.description)),
-          it.description && el("p", { class: "desc", text: it.description }),
+          it.description && paragrafoPt(it.description),
         ],
       });
     })));
@@ -984,8 +984,8 @@ function tabMais(s) {
       sub: x.summary ? clip(x.summary, 90) : "",
       body: [
         el("div", { class: "actions" }, shareBtn(verb, tr(x.name), x.summary || x.description)),
-        x.summary && el("p", { class: "desc", text: x.summary }),
-        x.description && el("p", { class: "desc", text: x.description }),
+        x.summary && paragrafoPt(x.summary),
+        x.description && paragrafoPt(x.description),
       ],
     }))));
   };
@@ -1298,6 +1298,8 @@ function setupUi() {
 
   $("embersOn").checked = embersAtivo();
   $("embersOn").addEventListener("change", (e) => setEmbersAtivo(e.target.checked));
+  $("traduzirOn").checked = traducaoLigada();
+  $("traduzirOn").addEventListener("change", (e) => { setTraducao(e.target.checked); render(); });
   const showToken = async () => {
     let nome = "";
     if (config.tokenId && OBR.isAvailable) {

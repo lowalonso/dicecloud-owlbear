@@ -165,3 +165,110 @@ export function trTexto(t) {
   s = s.replace(/(\d+(?:,\d+)? m) (cone|raio|esfera|cubo|linha|cilindro|emanação)/g, "$2 de $1");
   return s;
 }
+
+// ---------- Textos longos (descrições, componentes): tradução automática com cache ----------
+// Feita no navegador de quem abre o texto, guardada neste navegador. Desligável nas Opções.
+const K_CACHE = "pt-br/traducoes";
+const K_LIGADO = "pt-br/traduzir";
+let cache = null;
+const lerCache = () => (cache ??= (() => { try { return JSON.parse(localStorage.getItem(K_CACHE)) || {}; } catch { return {}; } })());
+let gravar = null;
+const salvarCache = () => { clearTimeout(gravar); gravar = setTimeout(() => { try { localStorage.setItem(K_CACHE, JSON.stringify(cache)); } catch { cache = {}; } }, 500); };
+export const traducaoLigada = () => localStorage.getItem(K_LIGADO) !== "0";
+export const setTraducao = (on) => localStorage.setItem(K_LIGADO, on ? "1" : "0");
+
+const chave = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return `${t.length}:${h}`; };
+const emVoo = new Map();
+let fila = Promise.resolve();
+let pausaAte = 0;
+
+/** Pés e milhas que a tradução deixa ("30 pés") viram metros; ajusta termos de regra. */
+function ajustar(t) {
+  return t
+    .replace(/(\d+(?:[.,]\d+)?)\s*(?:pés|pé)\b/gi, (_, n) => `${String(Math.round(Number(n.replace(",", ".")) * 0.3 * 10) / 10).replace(".", ",")} m`)
+    .replace(/(\d+)\s*milhas?\b/gi, (_, n) => `${String(Math.round(n * 1.5 * 10) / 10).replace(".", ",")} km`)
+    .replace(/\bteste de resistência\b/gi, "teste de resistência")
+    .replace(/\bjogada de salvamento\b/gi, "teste de resistência")
+    .replace(/\bslots? de feiti[cç]o\b/gi, "espaço de magia")
+    .replace(/\bfeiti[cç]o\b/gi, "magia").replace(/\bfeiti[cç]os\b/gi, "magias")
+    .replace(/\bpontos de vida\b/gi, "pontos de vida")
+    .replace(/\bjogada de ataque\b/gi, "jogada de ataque")
+    .replace(/\bdano radiante\b/gi, "dano radiante")
+    .replace(/\bnível superior\b/gi, "círculo superior");
+}
+
+async function pedir(texto) {
+  const partes = [];
+  let atual = "";
+  for (const p of texto.split(/(\n+)/)) {
+    if ((atual + p).length > 1800 && atual) { partes.push(atual); atual = ""; }
+    atual += p;
+  }
+  if (atual) partes.push(atual);
+  let out = "";
+  for (const parte of partes) {
+    if (!parte.trim()) { out += parte; continue; }
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pt&dt=t&q=${encodeURIComponent(parte)}`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`tradução ${r.status}`);
+    const j = await r.json();
+    out += (j?.[0] || []).map((x) => x?.[0] || "").join("");
+  }
+  return ajustar(out);
+}
+
+/** Traduz um texto longo do inglês. Devolve do cache na hora, ou null e busca em segundo plano. */
+export function traduzirLongo(texto) {
+  const t = String(texto || "").trim();
+  if (!t || !traducaoLigada()) return Promise.resolve(null);
+  const k = chave(t);
+  const c = lerCache();
+  if (c[k]) return Promise.resolve(c[k]);
+  if (emVoo.has(k)) return emVoo.get(k);
+  const p = (fila = fila.then(async () => {
+    if (Date.now() < pausaAte) return null;
+    try {
+      const pt = await pedir(t);
+      if (pt) { c[k] = pt; salvarCache(); }
+      return pt;
+    } catch {
+      pausaAte = Date.now() + 60000; // serviço recusou: tenta de novo daqui a um minuto
+      return null;
+    } finally {
+      emVoo.delete(k);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }));
+  emVoo.set(k, p);
+  return p;
+}
+export const traducaoEmCache = (texto) => (traducaoLigada() ? lerCache()[chave(String(texto || "").trim())] || null : null);
+
+/**
+ * Parágrafo que mostra o texto traduzido (ou o original enquanto traduz). Só busca a tradução
+ * quando o parágrafo aparece na tela. Clicar alterna entre tradução e original.
+ */
+export function paragrafoPt(texto, { tag = "p", classe = "desc" } = {}) {
+  const n = document.createElement(tag);
+  if (classe) n.className = classe;
+  const original = String(texto || "");
+  let mostrandoOriginal = false;
+  let pt = traducaoEmCache(original);
+  const pintar = () => {
+    n.textContent = pt && !mostrandoOriginal ? pt : original;
+    n.title = pt ? (mostrandoOriginal ? "Original em inglês · clique para ver a tradução" : "Tradução automática · clique para ver o original") : "";
+    n.classList.toggle("traduzido", !!pt && !mostrandoOriginal);
+  };
+  pintar();
+  n.addEventListener("click", () => { if (pt) { mostrandoOriginal = !mostrandoOriginal; pintar(); } });
+  const pareceIngles = /\b(the|and|of|you|your|creature|with|must|can|each|target|its|on a)\b/i.test(original);
+  if (pt || !pareceIngles || !traducaoLigada() || !original.trim() || typeof IntersectionObserver === "undefined") return n;
+  n.classList.add("traduzindo");
+  const obs = new IntersectionObserver((entradas) => {
+    if (!entradas.some((e) => e.isIntersecting)) return;
+    obs.disconnect();
+    traduzirLongo(original).then((r) => { n.classList.remove("traduzindo"); if (r) { pt = r; pintar(); } });
+  });
+  obs.observe(n);
+  return n;
+}

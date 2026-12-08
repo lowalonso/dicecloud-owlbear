@@ -7,11 +7,12 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.3.12";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.3.12";
-import { lerFicha } from "./parser.js?v=1.3.12";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.3.12";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.3.12";
+} from "./comum.js?v=1.3.13";
+import { paragrafoPt } from "../pt.js?v=1.3.13";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.3.13";
+import { lerFicha } from "./parser.js?v=1.3.13";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.3.13";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.3.13";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -454,7 +455,7 @@ function blocoAcoes(m, atacanteId) {
       el("span", { class: "resumo", text: resumoAcao(a) }),
       a.atk != null || a.dano?.length || a.cd ? btn(a.atk != null ? "⚔ Atacar" : a.cd ? "✦ Usar" : "🎲 Rolar", () => atacar(m, a, atacanteId), "mini primario") : btn("Mostrar", () => atacar(m, a, atacanteId), "mini"),
       a.recarga ? btn("d6", () => rolarRecarga(a, m.n), "mini", { title: "Rolar recarga" }) : null),
-    el("details", {}, el("summary", { text: "texto" }), el("p", { class: "desc", text: a.d || "" })));
+    el("details", {}, el("summary", { text: "texto" }), paragrafoPt(a.d || "")));
   if (m.acoes?.length) out.push(el("h4", { text: "Ações" }), ...m.acoes.map((a) => linhaAcao(a)));
   if (m.magias?.length) {
     out.push(el("h4", { text: "Magias com dano ou cura" }), ...m.magias.map((sp) => el("div", { class: "acao" },
@@ -542,7 +543,7 @@ function fichaCompleta(m, itemIdFixo) {
     m.peric ? el("div", { class: "salvs" }, Object.entries(m.peric).map(([p, v]) => btn(`${p} ${fmtMod(v)}`, () => rolarD20(v, prefs.modo, { rotulo: `${m.n}: ${p}`, quem: m.n, secreto: prefs.secreto }), "chip"))) : null,
     info("Vulnerável", m.vuln), info("Resistente", m.resist), info("Imune", m.imun), info("Imune a condições", m.imunC),
     info("Sentidos", m.sentidos), info("Idiomas", m.idiomas),
-    m.tracos?.length ? el("div", { class: "tracos" }, m.tracos.map((t) => el("p", {}, el("b", { text: `${t.n}. ` }), t.d))) : null,
+    m.tracos?.length ? el("div", { class: "tracos" }, m.tracos.map((t) => el("p", {}, el("b", { text: `${t.n}. ` }), paragrafoPt(t.d, { tag: "span", classe: "" })))) : null,
   ));
   out.push(el("div", { class: "card" },
     el("div", { class: "linha" },
