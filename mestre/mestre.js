@@ -7,11 +7,11 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=1.3.0";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.3.0";
-import { lerFicha } from "./parser.js?v=1.3.0";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.3.0";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.3.0";
+} from "./comum.js?v=1.3.1";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=1.3.1";
+import { lerFicha } from "./parser.js?v=1.3.1";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=1.3.1";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=1.3.1";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -323,7 +323,7 @@ function barraPV(f, itemId, compacto = false) {
   const input = el("input", { class: "pv-input", type: "number", placeholder: "±", title: "Número e Enter = dano. Use - para curar." });
   const aplicar = async (sinal) => {
     const v = Number(input.value);
-    if (!v) return;
+    if (!v) { input.focus(); return aviso("Digite quantos PV no campo ± antes de clicar em − ou +.", true); }
     await aplicarNoToken(itemId, sinal * v);
     input.value = "";
   };

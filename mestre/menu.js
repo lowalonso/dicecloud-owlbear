@@ -1,6 +1,6 @@
 // Menu de contexto do token (mestre): vida rápida e condições, direto no clique com o botão direito.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=1.3.0";
+import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=1.3.1";
 
 const raiz = document.getElementById("menu");
 let ids = [];
@@ -27,7 +27,8 @@ async function desenhar() {
   const valor = el("input", { type: "number", placeholder: "PV", class: "pv-input" });
   const aplicar = async (sinal) => {
     const v = Number(valor.value);
-    if (!v || !comFicha.length) return;
+    if (!v) { valor.focus(); return OBR.notification.show("Digite quantos PV antes de clicar em Dano ou Cura.", "WARNING"); }
+    if (!comFicha.length) return;
     await setFicha(comFicha.map((i) => i.id), (f) => aplicarPV(f, sinal * v));
     valor.value = "";
   };
@@ -59,5 +60,21 @@ OBR.onReady(async () => {
   tema(await OBR.theme.getTheme());
   ids = (await OBR.player.getSelection()) || [];
   await desenhar();
-  OBR.scene.items.onChange(desenhar);
+  // Só redesenha quando a ficha dos tokens deste menu muda: efeitos do Embers, névoa e dados
+  // mexem na cena o tempo todo e apagavam o número que o mestre estava digitando.
+  let assinatura = "";
+  const sig = (its) => JSON.stringify(its.filter((i) => ids.includes(i.id)).map((i) => [i.id, fichaDe(i), i.name, i.text?.plainText]));
+  assinatura = sig(await OBR.scene.items.getItems(ids));
+  OBR.scene.items.onChange((its) => {
+    const nova = sig(its);
+    if (nova === assinatura) return;
+    assinatura = nova;
+    const digitado = raiz.querySelector(".pv-input")?.value || "";
+    const focado = document.activeElement?.classList.contains("pv-input");
+    desenhar().then(() => {
+      const inp = raiz.querySelector(".pv-input");
+      if (inp && digitado) inp.value = digitado;
+      if (inp && focado) inp.focus();
+    });
+  });
 });

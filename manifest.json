@@ -6,9 +6,9 @@
   "action": {
     "title": "DiceCloud Roller",
     "icon": "/dicecloud-owlbear/icon.svg",
-    "popover": "/dicecloud-owlbear/index.html?v=1.3.0",
+    "popover": "/dicecloud-owlbear/index.html?v=1.3.1",
     "height": 720,
     "width": 420
   },
-  "background_url": "/dicecloud-owlbear/background.html?v=1.3.0"
+  "background_url": "/dicecloud-owlbear/background.html?v=1.3.1"
 }
