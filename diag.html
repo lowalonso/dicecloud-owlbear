@@ -12,7 +12,7 @@ const linha = (p) => [p.type, p.attributeType || p.skillType || p.actionType || 
   p.attackRoll && "atk:" + calc(p.attackRoll), p.amount && "amt:" + calc(p.amount), p.damageType || "", p.operation || "", p.stats ? "stats:" + p.stats.join(",") : "",
   p.level != null && p.type === "spell" ? "lv" + p.level : "", p.total != null ? `tot:${p.total}/val:${p.value}` : "", p.uses && "uses:" + calc(p.uses),
   p.resources?.attributesConsumed?.length ? "consome:" + JSON.stringify(p.resources.attributesConsumed.map((c) => [c.variableName, calc(c.quantity)])) : "",
-  p.parentId ? "pai:" + (byId.get(p.parentId)?.name || p.parentId) : "", p.condition && "cond:" + calc(p.condition), p.spellSlotLevel && "slot:" + calc(p.spellSlotLevel)].filter(Boolean).join(" | ");
-const out = ps.filter((p) => filtro.test(`${p.type} ${p.name} ${p.attributeType || ""} ${byId.get(p.parentId)?.name || ""}`)).map(linha);
+  (p.parentId || p.parent?.id) ? "pai:" + (byId.get(p.parentId || p.parent?.id)?.name || "?") : "", p.condition && "cond:" + calc(p.condition), p.spellSlotLevel && "slot:" + calc(p.spellSlotLevel)].filter(Boolean).join(" | ");
+const out = ps.filter((p) => filtro.test(`${p.type} ${p.name} ${p.attributeType || ""} ${byId.get(p.parentId || p.parent?.id)?.name || ""}`)).map(linha);
 document.getElementById("o").textContent = `${out.length} de ${ps.length}\n` + out.join("\n");
 </script>
