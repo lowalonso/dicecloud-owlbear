@@ -8,9 +8,10 @@ import OBR, { buildShape, buildText } from "https://esm.sh/@owlbear-rodeo/sdk@3"
 import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
-  K_FICHA, todosMonstros, tokensSalvos, salvarToken,
-} from "./comum.js?v=1.3.5";
-import { tamanhoToken } from "../embers.js?v=1.3.5";
+  K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha,
+} from "./comum.js?v=1.3.6";
+import { iniciarDados, rolarD20 } from "./dados.js?v=1.3.6";
+import { tamanhoToken } from "../embers.js?v=1.3.6";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -110,7 +111,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=1.3.5"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=1.3.6"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -195,6 +196,32 @@ async function vincularAutomatico(itens) {
   OBR.notification.show(`Ficha ligada: ${[...new Set(ligar.map(([, m]) => m.n))].join(", ")}`, "DEFAULT");
 }
 
+// ---------- Pedido de resistência vindo da ficha do DiceCloud (Canalizar Divindade do paladino) ----------
+// O jogador seleciona os alvos; o mestre rola a resistência de cada monstro com ficha e aplica a condição se falhar.
+const CANAL_RESISTENCIA = "dicecloud-roller/resistencia";
+const NOME_ATR = { FOR: "Força", DES: "Destreza", CON: "Constituição", INT: "Inteligência", SAB: "Sabedoria", CAR: "Carisma" };
+async function pedidoResistencia({ acao, cd, atr = ["SAB"], cond, tipos, desvTipos, ids = [], de }) {
+  if (papel !== "GM" || !ids.length || typeof cd !== "number") return;
+  const itens = await OBR.scene.items.getItems(ids);
+  const linhas = [];
+  for (const it of itens) {
+    const f = fichaDe(it);
+    const nome = (it.text?.plainText || "").trim() || f?.n || it.name;
+    const m = f?.m ? await monstroPorId(f.m) : null;
+    if (!m) { linhas.push(`${nome}: sem ficha, role na mão`); continue; }
+    if (tipos && !new RegExp(tipos, "i").test(m.tipo || "")) { linhas.push(`${nome}: não é afetado (${m.tipo || "tipo desconhecido"})`); continue; }
+    const a = [...atr].sort((x, y) => bonusSalv(m, y) - bonusSalv(m, x))[0]; // a criatura escolhe a melhor
+    const modo = desvTipos && new RegExp(desvTipos, "i").test(m.tipo || "") ? "dis" : "normal";
+    const r = await rolarD20(bonusSalv(m, a), modo, { rotulo: `${nome}: resistência de ${NOME_ATR[a]} CD ${cd} (${acao})`, quem: nome });
+    const passou = r.total >= cd;
+    if (!passou && cond) await setFicha([it.id], (x) => ({ ...x, cond: [...new Set([...(x.cond || []), cond])] }));
+    linhas.push(`${nome}: ${r.total} ${passou ? "passou" : `falhou → ${cond}`}`);
+  }
+  const texto = `${acao}${de ? ` de ${de}` : ""} (CD ${cd}): ${linhas.join(" · ")}`;
+  OBR.notification.show(texto, "INFO");
+  OBR.broadcast.sendMessage(CANAL_AVISO, { texto }, { destination: "REMOTE" });
+}
+
 OBR.onReady(async () => {
   [papel, eu] = await Promise.all([OBR.player.getRole(), OBR.player.getId()]);
   OBR.player.onChange(async (p) => {
@@ -214,6 +241,8 @@ OBR.onReady(async () => {
   OBR.scene.grid.onChange(redesenhar);
 
   OBR.broadcast.onMessage(CANAL_ROLAGENS, (e) => iniciativaDoDiceCloud(e.data));
+  iniciarDados();
+  OBR.broadcast.onMessage(CANAL_RESISTENCIA, (e) => pedidoResistencia(e.data || {}).catch((err) => console.warn("[Mesa] resistência", err)));
   OBR.broadcast.onMessage(CANAL_AVISO, (e) => {
     const { texto, para, tipo } = e.data || {};
     if (!texto) return;

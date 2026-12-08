@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.5";
-import { createSync } from "./ddp.js?v=1.3.5";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.5";
+} from "./dicecloud.js?v=1.3.6";
+import { createSync } from "./ddp.js?v=1.3.6";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.6";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -558,7 +558,7 @@ function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
   // Concentração: só um por vez (a não ser que tenha vindo de outro conjurador, como a Bênção de um aliado).
   if (b.conc && !de) buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   buffsAtivos = buffsAtivos.filter((x) => x.nome !== b.nome);
-  buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem });
+  buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null });
   setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo: entra nos ataques com arma${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
 }
@@ -593,7 +593,7 @@ function buffsCard() {
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos nos ataques" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? "vantagem no ataque (contra o alvo do voto)" : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem nos ataques contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
       el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { buffsAtivos = buffsAtivos.filter((y) => y !== x); render(); } }))));
 }
 
@@ -606,15 +606,36 @@ async function acertou(r, critico) {
 }
 
 /** CA do alvo, se o mestre ligou uma ficha da Mesa do Mestre ao token. Sem CA, conta como acerto. */
-async function caDoAlvo() {
-  if (!OBR.isAvailable) return null;
+async function alvosAtuais() {
+  if (!OBR.isAvailable) return [];
   try {
     const selecao = await itensSelecionados();
     const eu = await meuToken(selecao);
-    const alvo = selecao.find((i) => i.layer === "CHARACTER" && (!eu || i.id !== eu.id));
-    const ca = alvo?.metadata?.["mesa-do-mestre/ficha"]?.ca;
-    return typeof ca === "number" ? ca : null;
-  } catch { return null; }
+    return selecao.filter((i) => i.layer === "CHARACTER" && (!eu || i.id !== eu.id));
+  } catch { return []; }
+}
+async function caDoAlvo() {
+  const ca = (await alvosAtuais())[0]?.metadata?.["mesa-do-mestre/ficha"]?.ca;
+  return typeof ca === "number" ? ca : null;
+}
+
+// ---------- Canalizar Divindade com teste de resistência (Expulsar, Ira da Natureza, Abjurar Inimigo) ----------
+// O jogador seleciona os alvos e usa; a Mesa do Mestre rola a resistência de cada monstro e aplica a condição.
+const CANAL_RESISTENCIA = "dicecloud-roller/resistencia";
+const SALVA_DIVINA = [
+  { re: /turn the unholy|expulsar (o )?profano|expulsar profanos/i, nome: "Expulsar o Profano", atr: ["SAB"], cond: "amedrontado", tipos: "corruptor|demônio|diabo|ínfero|morto-vivo|fiend|undead" },
+  { re: /turn the faithless|expulsar (os )?infi[eé]is/i, nome: "Expulsar os Infiéis", atr: ["SAB"], cond: "amedrontado", tipos: "fada|corruptor|demônio|diabo|ínfero|fey|fiend" },
+  { re: /nature'?s wrath|ira da natureza/i, nome: "Ira da Natureza", atr: ["FOR", "DES"], cond: "contido" },
+  { re: /abjure enemy|abjurar inimigo/i, nome: "Abjurar Inimigo", atr: ["SAB"], cond: "amedrontado", desvTipos: "corruptor|demônio|diabo|ínfero|morto-vivo|fiend|undead", max: 1 },
+];
+const cdMagia = () => sheet?.spellLists.find((l) => typeof l.dc === "number")?.dc ?? 8 + (sheet?.level >= 5 ? 3 : 2) + modCar();
+async function pedirResistencia(cfg, a) {
+  let alvos = await alvosAtuais();
+  if (!alvos.length) return setStatus(`${cfg.nome}: selecione os alvos no mapa antes de usar.`, true);
+  if (cfg.max && alvos.length > cfg.max) alvos = alvos.slice(0, cfg.max);
+  const cd = cdMagia();
+  await OBR.broadcast.sendMessage(CANAL_RESISTENCIA, { acao: cfg.nome, cd, atr: cfg.atr, cond: cfg.cond, tipos: cfg.tipos || "", desvTipos: cfg.desvTipos || "", ids: alvos.map((i) => i.id), de: sheet?.name || "" }, { destination: "ALL" });
+  setStatus(`${cfg.nome}: CD ${cd}. O mestre rola a resistência de ${alvos.length} alvo${alvos.length > 1 ? "s" : ""}.`);
 }
 
 async function aplicarSmite(r, critico) {
@@ -654,10 +675,11 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     if (a.attackBonus != null) {
       const arma = !isSpell;
       const ativos = arma ? buffsValidos() : [];
+      const selAlvo = ativos.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
       const bonus = ativos.reduce((t, x) => t + (x.ataque || 0), 0);
       const dados = ativos.filter((x) => x.dado).map((x) => x.dado).join("+");
-      const nomes = ativos.filter((x) => x.ataque || x.dado || x.vantagem).map((x) => x.nome);
-      const vant = ativos.some((x) => x.vantagem) ? 1 : 0;
+      const nomes = ativos.filter((x) => x.ataque || x.dado || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
+      const vant = ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
       const r = await rollCheck(`${a.name} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
       efeitoResultado(fx, r);
@@ -683,8 +705,17 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
 }
 
 const useAction = async (a) => {
+  const sd = SALVA_DIVINA.find((x) => x.re.test(a.name));
   const b = buffDe(a.name);
+  if (b?.vantagem) {
+    const alvo = (await alvosAtuais())[0];
+    if (!alvo) return setStatus(`${b.nome}: selecione no mapa a criatura do voto antes de usar.`, true);
+    await useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType], `contra ${alvo.text?.plainText?.trim() || alvo.name}`], a.summary || a.description);
+    return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
+  }
+  if (sd && !(await alvosAtuais()).length) return setStatus(`${sd.nome}: selecione os alvos no mapa antes de usar.`, true);
   await useAndRoll(b?.dano ? { ...a, damages: [] } : a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
+  if (sd) await pedirResistencia(sd, a);
   if (b) ativarBuff(b);
 };
 const castSpell = async (sp) => {
