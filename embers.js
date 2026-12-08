@@ -307,6 +307,9 @@ const FX_ACERTO = {
   "Favor Divino": { id: () => `generic.impact.yellow.${1 + Math.floor(Math.random() * 2)}`, em: "alvo", escala: 1.4 },
   "Marca do Caçador": { id: () => "hunters_mark.pulse", em: "alvo", escala: 1.2 },
   "Bênção": { id: () => "generic.marker.simple.yellow.complete", em: "eu", escala: 1.2 },
+  "Ataque Furtivo": { id: () => "sneak_attack", em: "alvo", escala: 1 },
+  "Bruxaria": { id: () => "generic.marker.skull.1", em: "alvo", escala: 1 },
+  "Maldição do Hexblade": { id: () => "generic.marker.horror.2", em: "alvo", escala: 1 },
 };
 export function instrucoesBuff(nome, caster, alvo, delay = 500) {
   const fx = FX_ACERTO[nome];

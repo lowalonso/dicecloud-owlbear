@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.24";
-import { createSync } from "./ddp.js?v=2.1.24";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.24";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.24";
+} from "./dicecloud.js?v=2.1.25";
+import { createSync } from "./ddp.js?v=2.1.25";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.25";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.25";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -405,7 +405,7 @@ function actionCard(a, prefix) {
     key: `${prefix}:${a.id}`,
     title: a.name,
     tags: [usesTag(a)],
-    sub: rollSummary(a) || ACTION_TYPES[a.actionType] || "",
+    sub: (buffDe(a.name)?.fixo ? "ação bônus · +proficiência de dano e crítico com 19 no alvo amaldiçoado" : RE_LAMENTOS.test(a.name) && nivelLadino(sheet) ? `${Math.ceil(Math.ceil(nivelLadino(sheet) / 2) / 2)}d6 necrótico em outra criatura, depois do Ataque Furtivo` : rollSummary(a)) || ACTION_TYPES[a.actionType] || "",
     use: el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
     body: [rollChips(a), a.summary && paragrafoPt(a.summary), a.description && paragrafoPt(a.description)],
   });
@@ -417,6 +417,8 @@ function tabAcoes(s) {
   const others = s.actions.filter((a) => !isAttack(a));
   const out = [hpCard(), tokenStatusLinha()];
   if (temSmite(s)) out.push(smiteCard());
+  const fc = furtivoCard(s);
+  if (fc) out.push(fc);
   const cdc = cdCard(s);
   if (cdc) out.push(cdc);
   const loh = lohCard(s);
@@ -427,7 +429,23 @@ function tabAcoes(s) {
     out.push(el("div", { class: "empty" }, el("b", { text: "Nenhuma ação ativa" }),
       "Armas aparecem aqui quando estão equipadas no DiceCloud. As demais estão na aba Itens."));
   }
-  if (weapons.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, weapons.map((a) => actionCard(a, "a"))));
+  // Truques de ataque com arma (Lâmina Trovejante) também aparecem aqui, um por arma corpo a corpo: conjura e ataca num clique.
+  const lamina = s.spells.find((x) => RE_LAMINA.test(x.name));
+  const corpo = lamina ? weapons.filter((w) => w.attackBonus != null && !/bow|crossbow|sling|dart|thrown|throwing|arremess|two.?weapon|off.?hand|arco|besta|funda|dardo/i.test(w.name)) : [];
+  const q = Math.floor(((s.level || 1) + 1) / 6);
+  const laminaCards = corpo.map((w) => entryCard({
+    key: `bb:${w.id}`,
+    title: `${tr(lamina.name)} (${tr(w.name)})`,
+    tags: [{ text: "Truque", cls: "accent" }],
+    sub: `${fmtMod(w.attackBonus)} para acertar · ${w.damages.map((d) => `${d.amount.replace(/\s+/g, "")} ${damagePt(d.damageType)}`).join(" + ")}${q ? ` + ${q}d8 trovejante` : ""} · se o alvo se mover, ${q + 1}d8 trovejante`,
+    use: el("button", { class: "use-btn", text: "Usar", onclick: async () => {
+      if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
+      await castSpell(lamina);
+      if (laminaArmada) await useAction(w);
+    } }),
+    body: [lamina.summary && paragrafoPt(lamina.summary), lamina.description && paragrafoPt(lamina.description)],
+  }));
+  if (weapons.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, weapons.map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
   const order = ["action", "bonus", "reaction", "free", "long"];
@@ -495,6 +513,22 @@ function efeitoResultado(fx, outcome) {
 const RE_SMITE = /smite|^destrui[cç][aã]o\b/i; // Divine Smite e as magias de destruição (Searing, Thunderous, Wrathful…)
 const RE_DIVINA = /divine smite|destrui[cç][aã]o divina/i;
 let smite = null; // { nivel, extra, nome, danos? } — danos só nas outras magias de destruição
+// ---------- Ataque Furtivo (ladino): armado, entra no próximo acerto com arma; 1 vez por turno ----------
+const nivelLadino = (s) => s?.classes.find((c) => /rogue|ladino/i.test(c.name))?.level || 0;
+const dadosFurtivo = (s) => `${Math.ceil(nivelLadino(s) / 2)}d6`;
+let furtivoArmado = false;
+let furtivoUsadoEm = 0;
+function furtivoCard(s) {
+  if (!nivelLadino(s)) return null;
+  const usado = Date.now() - furtivoUsadoEm < 6000 * 10 && furtivoUsadoEm; // aviso por ~1 min
+  return el("div", { class: `card smite${furtivoArmado ? " armada" : ""}` },
+    el("b", { text: `🗡️ Ataque Furtivo (${dadosFurtivo(s)})` }),
+    el("p", { class: "desc", text: furtivoArmado
+      ? "Armado: entra no próximo ataque com arma que acertar (arma de acuidade ou à distância, com vantagem ou um aliado perto do alvo)."
+      : `Uma vez por turno. Arme antes do ataque${usado ? " · já usado há pouco" : ""}.` }),
+    el("button", { class: furtivoArmado ? "chip-btn" : "use-btn", text: furtivoArmado ? "Cancelar" : "Armar", onclick: () => { furtivoArmado = !furtivoArmado; render(); } }));
+}
+const RE_LAMENTOS = /wails from the grave$|lamentos da tumba/i;
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
 let laminaPendente = null; // acertou: se o alvo se mover, leva o dano trovejante
 function laminaCard() {
@@ -874,6 +908,18 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
       const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
       anota(o, `${damagePt(x.dano.damageType)} (${x.nome})`);
     }
+    if (!isSpell && furtivoArmado) {
+      furtivoArmado = false;
+      furtivoUsadoEm = Date.now();
+      if (fx) enviar(instrucoesBuff("Ataque Furtivo", fx.caster, fx.alvo, 300), "ataque furtivo").catch(() => {});
+      const n = dadosFurtivo(sheet);
+      const tipo = a.damages.find((d) => d.notation && d.damageType !== "healing")?.damageType || "";
+      const o = await rollDice(`Ataque Furtivo (dano${tipo ? " " + damagePt(tipo) : ""})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(n) : n);
+      anota(o, `${damagePt(tipo) || "dano"} (Ataque Furtivo)`);
+      const lam = sheet.actions.find((x) => RE_LAMENTOS.test(x.name));
+      if (lam) setTimeout(() => setStatus(`Ataque Furtivo feito: dá para usar ${tr(lam.name)} em outra criatura a até 9 m.`), 3800);
+      render();
+    }
     if (!isSpell && smite) for (const o of await aplicarSmite(atk || { nat: null, total: null }, critico, true)) anota(o, o.rotulo);
     if (!isSpell && laminaArmada) {
       const l = laminaArmada;
@@ -1001,6 +1047,11 @@ const useAction = async (a) => {
     gastar();
     await useAndRoll(a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
     return concederBuff(as);
+  }
+  if (RE_LAMENTOS.test(a.name) && nivelLadino(sheet)) {
+    // Metade dos dados do Ataque Furtivo (arredondado para cima), necrótico, em outra criatura. Não é ataque com arma.
+    const q = Math.ceil(Math.ceil(nivelLadino(sheet) / 2) / 2);
+    return useAndRoll({ ...a, damages: [{ amount: `${q}d6`, notation: `${q}d6`, damageType: "necrotic" }] }, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType], "na 2ª criatura"], a.summary || a.description, true);
   }
   const sd = SALVA_DIVINA.find((x) => x.re.test(a.name));
   const b = buffDe(a.name);
