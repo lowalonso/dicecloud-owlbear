@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.25";
-import { createSync } from "./ddp.js?v=2.1.25";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.25";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.25";
+} from "./dicecloud.js?v=2.1.26";
+import { createSync } from "./ddp.js?v=2.1.26";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.26";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.26";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -770,7 +770,7 @@ const recursoCD = (s) => s?.resources.find((x) => RE_CD.test(x.name));
 function garantirCanalizar(s, id) {
   const nv = nivelPaladino(s);
   if (nv >= 3 && !recursoCD(s)) s.resources.push({ id: `local-cd-${id}`, key: "channelDivinity", name: "Canalizar Divindade", total: 1, damage: 0, reset: "shortRest", ignoreUpper: false, ignoreLower: false, local: true });
-  if (nv >= 3 && !s.resources.some((x) => /harness divine|poder divino/i.test(x.name)))
+  if (nv >= 3 && !s.resources.some((x) => /harness divine|poder divino/i.test(x.name)) && !s.actions.some((x) => /recover spell slot|harness divine|poder divino/i.test(x.name)))
     s.resources.push({ id: `local-hdp-${id}`, key: "harnessDivinePower", name: "Poder Divino (opcional)", total: nv >= 15 ? 3 : nv >= 7 ? 2 : 1, damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
 }
 /** Ações de Canalizar Divindade: gasta 1 uso se a própria ação da ficha não gasta. Devolve false se acabou. */
@@ -1123,7 +1123,7 @@ function armarPelaMagia(sp) {
   const nivel = livres.find((l) => l >= sp.level);
   if (!nivel) return setStatus(`Sem espaço de ${sp.level}º círculo ou maior para ${tr(sp.name)}.`, true);
   const divina = RE_DIVINA.test(sp.name);
-  smite = divina ? { nivel, extra: false, nome: "Destruição Divina" } : { nivel, extra: false, nome: tr(sp.name), nomeOrig: sp.name, danos: sp.damages, texto: sp.summary || sp.description };
+  smite = divina ? { nivel, extra: /fiend|undead|corruptor|morto/i.test(sp.name), nome: "Destruição Divina" } : { nivel, extra: false, nome: tr(sp.name), nomeOrig: sp.name, danos: sp.damages, texto: sp.summary || sp.description };
   setStatus(`${smite.nome} armada: entra no próximo ataque com arma que acertar.`);
   render();
 }
