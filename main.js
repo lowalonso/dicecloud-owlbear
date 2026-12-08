@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.9";
-import { createSync } from "./ddp.js?v=1.3.9";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.9";
+} from "./dicecloud.js?v=1.3.10";
+import { createSync } from "./ddp.js?v=1.3.10";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.10";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -662,10 +662,10 @@ function tokenStatusLinha() {
 const RE_CD = /channel divinity|canalizar divindade/i;
 const nivelPaladino = (s) => s.classes.find((c) => /paladin/i.test(c.name))?.level || 0;
 const recursoCD = (s) => s?.resources.find((x) => RE_CD.test(x.name));
-/** Paladino 3+ sem o recurso na ficha: cria um contador local (2 usos; 3 no 11º; volta no descanso curto). */
+/** Paladino 3+ sem o recurso na ficha: cria um contador local (1 uso por descanso curto, regra de 2014 da ficha). */
 function garantirCanalizar(s, id) {
   const nv = nivelPaladino(s);
-  if (nv >= 3 && !recursoCD(s)) s.resources.push({ id: `local-cd-${id}`, key: "channelDivinity", name: "Canalizar Divindade", total: nv >= 11 ? 3 : 2, damage: 0, reset: "shortRest", ignoreUpper: false, ignoreLower: false, local: true });
+  if (nv >= 3 && !recursoCD(s)) s.resources.push({ id: `local-cd-${id}`, key: "channelDivinity", name: "Canalizar Divindade", total: 1, damage: 0, reset: "shortRest", ignoreUpper: false, ignoreLower: false, local: true });
   if (nv >= 3 && !s.resources.some((x) => /harness divine|poder divino/i.test(x.name)))
     s.resources.push({ id: `local-hdp-${id}`, key: "harnessDivinePower", name: "Poder Divino (opcional)", total: nv >= 15 ? 3 : nv >= 7 ? 2 : 1, damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
 }
