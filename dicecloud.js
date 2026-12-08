@@ -75,11 +75,15 @@ export function calcComEfeitos(f) {
   const v = calc(f);
   if (typeof v !== "string") return v;
   let s = v;
+  // Algumas fichas já põem o modificador na fórmula ("1d8 + dexterity.modifier") e também num efeito: não soma duas vezes.
+  const jaTemMod = /modifier|\bmod\b/i.test(String(f.calculation || ""));
+  const termos = String(v).replace(/\s+/g, "").split(/(?=[+-])/).map((x) => x.replace(/^\+/, ""));
   for (const e of f.effects || []) {
     if (e.operation !== "add") continue;
     const a = e.amount?.value;
     if (a == null || a === 0 || a === "0") continue;
     const t = String(a).replace(/\s+/g, "");
+    if (jaTemMod && termos.includes(t.replace(/^\+/, ""))) continue;
     s += /^[+-]/.test(t) ? ` ${t[0]} ${t.slice(1)}` : ` + ${t}`;
   }
   return s;
