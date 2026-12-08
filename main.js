@@ -1,11 +1,11 @@
-import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.31";
-import { createSync } from "./ddp.js?v=2.1.31";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.31";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.31";
+} from "./dicecloud.js?v=2.1.32";
+import { createSync } from "./ddp.js?v=2.1.32";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.32";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.32";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -529,6 +529,39 @@ async function meuToken(selecao) {
 
 /** Dispara o efeito da ação/magia: do seu token até os tokens selecionados. Devolve o contexto para o marcador de resultado. */
 let ultimoEfeito = null;
+/** Pede ao segundo plano um círculo que segue o mouse; devolve o ponto clicado (ou null se cancelou). */
+function mirarArea(pedido) {
+  return new Promise((resolve) => {
+    let feito = false;
+    const fim = (v) => { if (feito) return; feito = true; desliga?.(); clearTimeout(t); resolve(v); };
+    const desliga = OBR.broadcast.onMessage("dicecloud-roller/mira", (ev) => { if ("resultado" in (ev.data || {})) fim(ev.data.resultado); });
+    const t = setTimeout(() => fim(null), 90000);
+    const m = Math.round(pedido.pes * 0.3 * 10) / 10;
+    setStatus(`${pedido.nome}: mova o mouse no mapa e clique ${pedido.forma === "circulo" ? `no centro da área (${m} m de raio)` : pedido.forma === "cone" ? `na direção do cone (${m} m)` : `do lado onde sai o cubo (${m} m)`}. Esc cancela.`);
+    OBR.broadcast.sendMessage("dicecloud-roller/mira", { pedir: pedido }, { destination: "LOCAL" }).catch(() => fim(null));
+  });
+}
+
+// ---------- Áreas que duram ficam marcadas no mapa (Escuridão, Névoa, Teia…) até alguém apagar ----------
+const COR_AREA = [
+  [/darkness|escurid/i, "#000000", 0.75], [/fog|n[eé]voa|cloud|nuvem/i, "#9ca3af", 0.6], [/web|teia/i, "#e5e7eb", 0.35],
+  [/moonbeam|raio lunar|luar/i, "#fde68a", 0.3], [/entangle|constri|enred|spike growth|crescer espinhos/i, "#16a34a", 0.3],
+  [/spirit guardians|guardi[oõ]es/i, "#fbbf24", 0.2], [/silence|sil[eê]ncio/i, "#60a5fa", 0.25], [/grease|escorregad/i, "#a16207", 0.3],
+];
+const duraAlgo = (d) => !!d && !/instant/i.test(d);
+async function marcarArea({ nome, duracao, pes, ponto, preso = null }) {
+  try {
+    const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
+    const r = (pes / (escala?.parsed?.multiplier || 5)) * dpi;
+    const [, cor, op] = COR_AREA.find(([re]) => re.test(nome)) || [null, "#7c3aed", 0.25];
+    let b = buildShape().shapeType("CIRCLE").width(r * 2).height(r * 2).position(ponto)
+      .fillColor(cor).fillOpacity(op).strokeColor(cor === "#000000" ? "#6b21a8" : cor).strokeOpacity(0.9).strokeWidth(6)
+      .layer("DRAWING").name(`${tr(nome)} · ${trTexto(duracao)} (apague quando acabar)`).metadata({ "dicecloud-roller/area": { nome, de: sheet?.name || "" } });
+    if (preso) b = b.attachedTo(preso.id);
+    await OBR.scene.items.addItems([b.build()]);
+  } catch (err) { console.warn("[área]", err); }
+}
+
 async function efeitoDe(a, isSpell) {
   if (!OBR.isAvailable || !embersAtivo()) return null;
   try {
@@ -540,7 +573,29 @@ async function efeitoDe(a, isSpell) {
       alcance: a.range || "", texto: `${a.summary || ""} ${a.description || ""}`,
     });
     const receita = receitaPara(info);
-    const instr = instrucoes(receita, caster, alvos);
+    // Magia de área com centro num ponto (Escuridão, Bola de Fogo, Névoa…): o jogador mira no mapa.
+    // Cone e cubo (Mãos Flamejantes, Onda Trovejante): sai do conjurador na direção que ele escolher.
+    let rec = receita;
+    const cubo = /thunderwave|onda trovejante|onda de trov/i.test(a.name);
+    const forma = !isSpell || !receita ? null
+      : receita.kind === "area" && receita.radius && !receita.soEmMim ? "circulo"
+      : receita.kind === "cone" && caster ? "cone"
+      : cubo && caster ? "cubo" : null;
+    if (forma) {
+      const pes = forma === "circulo" ? receita.radius : forma === "cone" ? receita.length || 15 : 15;
+      const ponto = await mirarArea({ forma, pes, nome: tr(a.name), origem: forma === "circulo" ? alvos[0]?.position || caster?.position || null : caster.position, borda: caster ? tamanhoToken(caster) / 2 : 0 });
+      if (ponto) {
+        alvos.splice(0, alvos.length, { id: "ponto-da-area", name: "ponto", position: ponto });
+        if (forma === "cubo") rec = { ...receita, kind: "area", radius: 7.5 };
+        setStatus("");
+      }
+    }
+    // Dura? A área fica desenhada no mapa (círculo no ponto; aura presa ao conjurador).
+    if (isSpell && duraAlgo(a.duration) && receita) {
+      if (forma === "circulo" && alvos[0]?.id === "ponto-da-area") marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius, ponto: alvos[0].position });
+      else if (receita.kind === "self" && receita.radius >= 10 && caster) marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius + tamanhoToken(caster) * 2.5, ponto: caster.position, preso: caster });
+    }
+    const instr = instrucoes(rec, caster, alvos);
     ultimoEfeito = { em: new Date().toLocaleTimeString("pt-BR"), acao: a.name, efeito: receita?.id || "nenhum", conjurador: caster?.name || "não achado", alvos: alvos.map((x) => x.name), instrucoes: instr.map((i) => ({ id: i.id, ...i.effectProperties, variante: i.forceVariant })) };
     await enviar(instr, a.name);
     return { caster, alvo: alvos[0] };
