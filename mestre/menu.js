@@ -1,6 +1,6 @@
 // Menu de contexto do token (mestre): vida rápida e condições, direto no clique com o botão direito.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=2.1.34";
+import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=2.1.35";
 
 const raiz = document.getElementById("menu");
 let ids = [];

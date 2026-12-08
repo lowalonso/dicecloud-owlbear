@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.34";
-import { createSync } from "./ddp.js?v=2.1.34";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.34";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.34";
+} from "./dicecloud.js?v=2.1.35";
+import { createSync } from "./ddp.js?v=2.1.35";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.35";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.35";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -256,7 +256,7 @@ function rest(kind) {
   if (longo) {
     // Efeitos de magia acabam depois de 8 horas.
     if (buffsAtivos.length) feitos.push("efeitos encerrados");
-    buffsAtivos = []; laminaArmada = null; laminaPendente = null; furtivoArmado = false; smite = null;
+    buffsAtivos = []; laminaArmada = null; laminaPendente = null; furtivoArmado = false; smite = null; arcanoArmado = null; arcanoPendente = null;
   }
   const quais = feitos.length ? feitos.join(", ") : "nada a recuperar, já estava tudo cheio";
   announce(longo ? "faz um descanso longo" : "faz um descanso curto", [quais]);
@@ -491,6 +491,8 @@ function tabAcoes(s) {
   if (temSmite(s)) out.push(smiteCard());
   const fc = furtivoCard(s);
   if (fc) out.push(fc);
+  const ta = tiroArcanoCard(s);
+  if (ta) out.push(...ta);
   const cdc = cdCard(s);
   if (cdc) out.push(cdc);
   const loh = lohCard(s);
@@ -662,6 +664,46 @@ function furtivoCard(s) {
     el("button", { class: furtivoArmado ? "chip-btn" : "use-btn", text: furtivoArmado ? "Cancelar" : "Armar", onclick: () => { furtivoArmado = !furtivoArmado; render(); } }));
 }
 const RE_LAMENTOS = /wails from the grave$|lamentos da tumba/i;
+
+// ---------- Tiro Arcano (Arqueiro Arcano): arma a opção, ela entra no próximo acerto com arco ----------
+const ehTiroArcano = (a) => a.consumes?.some((c) => /arcaneshot/i.test(c.key));
+const tirosArcanos = (s) => s.actions.filter(ehTiroArcano);
+const recursoArcano = (s) => s.resources.find((r) => /arcaneshot/i.test(r.key || "") || /^arcane shots?$/i.test(r.name));
+const RE_ARCO = /bow|arco/i;
+let arcanoArmado = null; // a ação da opção escolhida
+let arcanoPendente = null; // Flecha Agarradora: dano cortante se o alvo se mover
+function tiroArcanoCard(s) {
+  const ops = tirosArcanos(s);
+  if (!ops.length) return null;
+  const r = recursoArcano(s);
+  const livres = r ? poolValue(r) : 0;
+  const int = s.abilities?.find((x) => /^int/i.test(x.key || x.name))?.mod ?? 0;
+  const prof = s.modifiers.find((m) => /proficiency/i.test(m.key || m.name))?.value || 2;
+  const cd = 8 + prof + int;
+  const desc = (a) => `${a.damages.map((d) => `${d.amount.replace(/\s+/g, "")} ${damagePt(d.damageType)}`).join(" + ")}${/grasping|agarr/i.test(a.name) ? `, deslocamento −3 m; ${a.damages[0]?.amount || "2d6"} cortante se ele se mover` : /bursting|explos/i.test(a.name) ? " no alvo e em cada criatura a até 3 m dele" : ""}`;
+  const out = [];
+  if (arcanoArmado) out.push(el("div", { class: "card smite armada" },
+    el("b", { text: `🏹 ${tr(arcanoArmado.name)}: armada` }),
+    el("p", { class: "desc", text: `Entra no próximo acerto com arco (${desc(arcanoArmado)}). Gasta 1 Tiro Arcano só se acertar.` }),
+    el("button", { class: "chip-btn", text: "Cancelar", onclick: () => { arcanoArmado = null; render(); } })));
+  else out.push(el("div", { class: "card smite" },
+    el("b", { text: `🏹 Tiro Arcano (${livres}/${r?.total ?? 0}) · CD ${cd}` }),
+    el("p", { class: "desc", text: livres ? "Uma vez por turno, num acerto com arco. Arme a opção antes do ataque:" : "Sem usos: voltam no descanso curto ou longo." }),
+    ops.map((a) => el("div", { class: "linha" },
+      el("span", { class: "desc", text: `${tr(a.name)}: ${desc(a)}` }),
+      el("button", { class: "use-btn", text: "Armar", disabled: !livres, onclick: () => { arcanoArmado = a; render(); } })))));
+  const p = arcanoPendente;
+  if (p && Date.now() - p.em < 60000 * 1) out.push(el("div", { class: "card smite armada" },
+    el("b", { text: `🏹 ${p.nome} ${p.alvo ? `em ${p.alvo}` : "no alvo"}` }),
+    el("p", { class: "desc", text: `Deslocamento −3 m por 1 minuto. Se ele se mover sem antes se soltar (ação: Atletismo CD ${cd}), leva ${p.dano} cortante.` }),
+    el("div", { class: "linha" },
+      el("button", { class: "use-btn", text: `Ele se moveu: ${p.dano} cortante`, onclick: async () => {
+        const o = await rollDice(`${p.nome} (alvo se moveu, dano cortante)`, p.dano);
+        if (o) await publish({ kind: "resultado", res: "dano", label: `${p.nome} (movimento)`, sub: `${o.total} cortante`, total: o.total, cura: false });
+      } }),
+      el("button", { class: "chip-btn", text: "Soltou-se / acabou", onclick: () => { arcanoPendente = null; render(); } }))));
+  return out;
+}
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
 let laminaPendente = null; // acertou: se o alvo se mover, leva o dano trovejante
 function laminaCard() {
@@ -1061,6 +1103,24 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
       if (lam) setTimeout(() => setStatus(`Ataque Furtivo feito: dá para usar ${tr(lam.name)} em outra criatura a até 9 m.`), 3800);
       render();
     }
+    if (!isSpell && arcanoArmado && RE_ARCO.test(a.name)) {
+      const op = arcanoArmado;
+      arcanoArmado = null;
+      const r = recursoArcano(sheet);
+      if (r) changePool(r, -1);
+      await announce(`usa ${tr(op.name)}`, ["Tiro Arcano", "no acerto"], "");
+      efeitoDe(op, false).catch(() => {});
+      for (const d of op.damages) {
+        if (!d.notation) continue;
+        const o = await rollDice(`${tr(op.name)} (dano ${damagePt(d.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(d.notation) : d.notation);
+        anota(o, `${damagePt(d.damageType)} (${tr(op.name)})`);
+      }
+      if (/grasping|agarr/i.test(op.name)) {
+        const av = (await alvosAtuais())[0];
+        arcanoPendente = { nome: tr(op.name), alvo: av?.text?.plainText?.trim() || av?.name || "", dano: op.damages[0]?.notation || "2d6", em: Date.now() };
+      }
+      render();
+    }
     if (!isSpell && smite) for (const o of await aplicarSmite(atk || { nat: null, total: null }, critico, true)) anota(o, o.rotulo);
     if (!isSpell && laminaArmada) {
       const l = laminaArmada;
@@ -1180,6 +1240,7 @@ const ACOES_STATUS = [
   { re: /watcher'?s will|vontade do vigilante/i, nome: "Vontade do Vigilante", status: "vigilante", alvos: () => Math.max(1, modCar()) },
 ];
 const useAction = async (a) => {
+  if (ehTiroArcano(a)) { arcanoArmado = a; setStatus(`${tr(a.name)} armada: entra no próximo acerto com arco.`); return render(); }
   if (/hood up|levantar (o )?capuz/i.test(a.name)) { capuzLocal = true; render(); }
   if (/hood down|abaixar (o )?capuz/i.test(a.name)) { capuzLocal = false; render(); }
   const cd = ehCD(a) ? recursoCD(sheet) : null;

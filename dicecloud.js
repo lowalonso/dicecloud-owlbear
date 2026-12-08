@@ -162,9 +162,17 @@ export function parseCreature(data) {
   const namesOf = (kind) => skillProps.filter((p) => p.skillType === kind && num(p.proficiency) > 0).map((p) => p.name || p.variableName);
 
   // --- Dano de ações e magias ---
+  // Dano que não vem direto da ação: dentro de outra ação/buff aninhado (ex.: o cortante da Flecha Agarradora,
+  // que só acontece se o alvo se mover) ou de um "if" falso (ex.: Retomar o Fôlego do Cavaleiro do Dragão Púrpura).
+  const ramoFalso = (b) => b.type === "branch" && b.branchType === "if" && (() => {
+    const v = b.condition?.value;
+    return v === false || v === 0 || v == null || typeof v === "string"; // string: variável que não existe na ficha
+  })();
+  const bloqueado = (p, owner) => all.some((x) => x !== owner && x !== p && inside(x, owner) && inside(p, x) &&
+    (x.type === "action" || x.type === "buff" || ramoFalso(x)));
   const damagesOf = (owner) =>
     all
-      .filter((p) => p.type === "damage" && inside(p, owner) && !p.deactivatedByToggle)
+      .filter((p) => p.type === "damage" && inside(p, owner) && !p.deactivatedByToggle && !bloqueado(p, owner))
       .map((p) => {
         let amount = calcComEfeitos(p.amount);
         // "0d8" (ex.: Lâmina Trovejante antes do 5º nível) não é dano: tira o termo.
