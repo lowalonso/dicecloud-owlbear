@@ -343,3 +343,6 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .check-row input { width: auto; margin: 0; }
 
 #embersDiag { word-break: break-all; white-space: pre-wrap; user-select: text; }
+.card.smite { display: grid; gap: 6px; margin-top: 8px; }
+.card.smite .linha { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.card.smite.armada { border-color: #e8c547; box-shadow: 0 0 0 1px #e8c54755; }

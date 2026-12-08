@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.1";
-import { createSync } from "./ddp.js?v=1.3.1";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.1";
+} from "./dicecloud.js?v=1.3.2";
+import { createSync } from "./ddp.js?v=1.3.2";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.2";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -412,6 +412,7 @@ function tabAcoes(s) {
   const weapons = s.actions.filter(isAttack);
   const others = s.actions.filter((a) => !isAttack(a));
   const out = [hpCard()];
+  if (temSmite(s)) out.push(smiteCard());
   if (!s.actions.length) {
     out.push(el("div", { class: "empty" }, el("b", { text: "Nenhuma ação ativa" }),
       "Armas aparecem aqui quando estão equipadas no DiceCloud. As demais estão na aba Itens."));
@@ -478,6 +479,60 @@ function efeitoResultado(fx, outcome) {
   if (tipo) enviar(instrucoesResultado(tipo, fx.caster, fx.alvo), tipo).catch(() => {});
 }
 
+// ---------- Destruição Divina (paladino) ----------
+// Armada aqui, ela entra sozinha no próximo ataque com arma que acertar: gasta o espaço,
+// rola 2d8 radiante (+1d8 por círculo acima do 1º, +1d8 contra morto-vivo ou corruptor) e dobra no crítico.
+const RE_SMITE = /smite|destrui[cç][aã]o divina/i;
+let smite = null; // { nivel, extra }
+const temSmite = (s) => !!s && (s.classes.some((c) => /paladin/i.test(c.name)) || [...s.spells, ...s.actions, ...s.features].some((x) => RE_SMITE.test(x.name)));
+const slotsLivres = () => (sheet?.spellSlots || []).filter((x) => poolValue(x) > 0).map((x) => x.level).sort((a, b) => a - b);
+const dadosSmite = (nivel, extra) => `${Math.min(5, 1 + nivel + (extra ? 1 : 0))}d8`;
+
+function smiteCard() {
+  const livres = slotsLivres();
+  if (smite) {
+    return el("div", { class: "card smite armada" },
+      el("b", { text: `⚡ Destruição Divina armada (${smite.nivel}º círculo${smite.extra ? ", morto-vivo/corruptor" : ""})` }),
+      el("p", { class: "desc", text: `No próximo ataque com arma que acertar: +${dadosSmite(smite.nivel, smite.extra)} radiante e gasta o espaço.` }),
+      el("button", { class: "chip-btn", text: "Cancelar", onclick: () => { smite = null; render(); } }));
+  }
+  const nivel = el("select", { class: "smite-nivel" }, livres.map((l) => el("option", { value: String(l), text: `${l}º círculo` })));
+  const extra = el("input", { type: "checkbox" });
+  return el("div", { class: "card smite" },
+    el("b", { text: "⚡ Destruição Divina" }),
+    livres.length
+      ? el("div", { class: "linha" }, nivel, el("label", { class: "desc" }, extra, " morto-vivo/corruptor"),
+          el("button", { class: "use-btn", text: "Armar", onclick: () => { smite = { nivel: Number(nivel.value), extra: extra.checked }; setStatus("Destruição Divina armada para o próximo acerto."); render(); } }))
+      : el("p", { class: "desc", text: sheet.spellSlots.length ? "Sem espaços de magia livres." : "A ficha não tem espaços de magia. No DiceCloud, aba Build, preencha o slot \"Spellcasting Type\" com \"Spellcasting\"." }));
+}
+
+/** CA do alvo, se o mestre ligou uma ficha da Mesa do Mestre ao token. Sem CA, conta como acerto. */
+async function caDoAlvo() {
+  if (!OBR.isAvailable) return null;
+  try {
+    const selecao = await itensSelecionados();
+    const eu = await meuToken(selecao);
+    const alvo = selecao.find((i) => i.layer === "CHARACTER" && (!eu || i.id !== eu.id));
+    const ca = alvo?.metadata?.["mesa-do-mestre/ficha"]?.ca;
+    return typeof ca === "number" ? ca : null;
+  } catch { return null; }
+}
+
+async function aplicarSmite(r, critico) {
+  if (r.nat === 1) return setStatus("Errou (1 natural): a Destruição Divina continua armada.");
+  const ca = await caDoAlvo();
+  if (ca != null && !critico && typeof r.total === "number" && r.total < ca) return setStatus("Errou: a Destruição Divina continua armada.");
+  const { nivel, extra } = smite;
+  const slot = sheet.spellSlots.find((x) => x.level === nivel && poolValue(x) > 0) || sheet.spellSlots.find((x) => x.level >= nivel && poolValue(x) > 0);
+  if (!slot) { smite = null; render(); return setStatus("Sem espaço de magia para a Destruição Divina.", true); }
+  changePool(slot, -1);
+  smite = null;
+  const dados = dadosSmite(slot.level, extra);
+  await announce("usa Destruição Divina", [`${slot.level}º círculo`, "radiante"], "");
+  await rollDice(`Destruição Divina (dano radiante)${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(dados) : dados);
+  render();
+}
+
 /** Usar/Conjurar: gasta o que precisa, avisa a mesa e já rola o ataque e os danos. */
 async function useAndRoll(a, label, sub, text, isSpell = false) {
   if (busy) return;
@@ -487,10 +542,12 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     await announce(label, [...sub, a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
     const fx = await efeitoDe(a, isSpell);
     let critico = false;
+    let atk = null;
     if (a.attackBonus != null) {
       const r = await rollCheck(`${a.name} (ataque)`, a.attackBonus, 0);
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
+      atk = r;
     }
     for (const d of a.damages) {
       if (!d.notation) continue;
@@ -498,6 +555,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       if (critico && !cura) await rollDice(`${dmgLabel(a, d)} · CRÍTICO`, dobrarDados(d.notation));
       else await rollDice(dmgLabel(a, d), d.notation);
     }
+    if (smite && !isSpell && atk) await aplicarSmite(atk, critico);
   } finally {
     busy = false;
     if (warning) setStatus(warning, true);
@@ -505,7 +563,15 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
 }
 
 const useAction = (a) => useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
-const castSpell = (sp) => useAndRoll(
+const castSpell = (sp) => RE_SMITE.test(sp.name) && !sp.attackBonus ? armarPelaMagia(sp) : useAndRoll0(sp);
+function armarPelaMagia(sp) {
+  const livres = slotsLivres();
+  if (!livres.length) return setStatus("Sem espaços de magia para a Destruição Divina.", true);
+  smite = { nivel: livres.includes(sp.level) ? sp.level : livres[0], extra: false };
+  setStatus("Destruição Divina armada: entra no próximo ataque com arma que acertar.");
+  render();
+}
+const useAndRoll0 = (sp) => useAndRoll(
   sp, `conjura ${sp.name}`,
   [sp.level === 0 ? "Truque" : `${sp.level}º círculo`, sp.range, sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
   sp.summary || sp.description, true);
