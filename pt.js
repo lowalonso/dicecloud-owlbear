@@ -135,6 +135,11 @@ export function tr(nome) {
   if (!n) return orig;
   if (NOMES[n]) return NOMES[n];
   // "Channel Divinity: Sacred Weapon" → "Canalizar Divindade: Arma Sagrada"
+  const traco = orig.match(/^(.+?)\s+-\s+(.+)$/); // "Pact Weapon - Warhammer (Two-Handed)"
+  if (traco) {
+    const a = tr(traco[1]), b = tr(traco[2]);
+    if (a !== traco[1] || b !== traco[2]) return `${a} - ${b}`;
+  }
   const dois = orig.match(/^(.+?):\s*(.+)$/);
   if (dois) {
     const a = tr(dois[1]), b = tr(dois[2]);
