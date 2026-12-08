@@ -2,9 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.11";
-import { createSync } from "./ddp.js?v=1.3.11";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.11";
+} from "./dicecloud.js?v=1.3.12";
+import { createSync } from "./ddp.js?v=1.3.12";
+import { tr, trTexto } from "./pt.js?v=1.3.12";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.12";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -89,7 +90,8 @@ const sectionTitle = (text, ...extra) => el("div", { class: "section-title" }, e
 function entryCard({ key, title, tags = [], sub = "", use, body = [] }) {
   const content = body.filter(Boolean);
   const isOpen = openEntries.has(key);
-  const card = el("div", { class: `entry${isOpen ? " open" : ""}` });
+  const card = el("div", { class: `entry${isOpen ? " open" : ""}`, title: tr(title) !== title ? String(title) : "" });
+  title = tr(title);
   const toggle = () => {
     if (!content.length) return;
     if (openEntries.has(key)) openEntries.delete(key); else openEntries.add(key);
@@ -111,7 +113,7 @@ function entryCard({ key, title, tags = [], sub = "", use, body = [] }) {
 function rollChips(a) {
   const chips = [];
   if (a.attackBonus != null) {
-    chips.push(el("button", { class: "chip-btn", onclick: () => rollCheck(`${a.name} (ataque)`, a.attackBonus, 0) },
+    chips.push(el("button", { class: "chip-btn", onclick: () => rollCheck(`${tr(a.name)} (ataque)`, a.attackBonus, 0) },
       icon("d20"), `Ataque ${fmtMod(a.attackBonus)}`));
   }
   for (const d of a.damages) {
@@ -209,9 +211,9 @@ function spendFor(a) {
     const p = allPools(sheet).find((x) => x.key === c.key);
     if (!p) continue;
     if (poolValue(p) >= c.quantity) changePool(p, -c.quantity);
-    else warnings.push(`${p.name} insuficiente`);
+    else warnings.push(`${tr(p.name)} insuficiente`);
   }
-  return warnings.length ? `${a.name}: ${warnings.join("; ")}.` : "";
+  return warnings.length ? `${tr(a.name)}: ${warnings.join("; ")}.` : "";
 }
 
 const isTemp = (p) => p.ignoreUpper || p.local;
@@ -328,12 +330,12 @@ function abilityCards(s) {
       const save = saveOf(a.key);
       return el("div", { class: "ability" },
         el("span", { class: "abbr", text: ABILITY_ABBR[a.key] || a.name.slice(0, 3).toUpperCase() }),
-        el("button", { class: "check", title: `Teste de ${a.name}`, onclick: () => rollCheck(`Teste de ${a.name}`, a.mod) , text: fmtMod(a.mod) }),
+        el("button", { class: "check", title: `Teste de ${tr(a.name)}`, onclick: () => rollCheck(`Teste de ${tr(a.name)}`, a.mod) , text: fmtMod(a.mod) }),
         el("span", { class: "score", text: String(a.score) }),
         save && el("button", {
           class: `save${save.proficiency > 0 ? " prof" : ""}`,
-          title: `Resistência de ${a.name}`,
-          onclick: () => { const b = buffsValidos().filter((x) => x.dado && x.salva); return rollCheck(`Resistência de ${a.name}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`, save.mod, save.advantage, b.map((x) => "+" + x.dado).join("")); },
+          title: `Resistência de ${tr(a.name)}`,
+          onclick: () => { const b = buffsValidos().filter((x) => x.dado && x.salva); return rollCheck(`Resistência de ${tr(a.name)}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`, save.mod, save.advantage, b.map((x) => "+" + x.dado).join("")); },
           text: `Resist. ${fmtMod(save.mod)}`,
         }));
     })),
@@ -347,19 +349,19 @@ function skillList(s) {
     sectionTitle("Perícias"),
     el("div", { class: "skills" }, s.skills.map((k) => el("button", {
       class: `skill${k.advantage > 0 ? " adv" : k.advantage < 0 ? " dis" : ""}`,
-      title: k.advantage > 0 ? "Vantagem pela ficha" : k.advantage < 0 ? "Desvantagem pela ficha" : `Rolar ${k.name}`,
-      onclick: () => rollCheck(k.name, k.mod, k.advantage),
+      title: k.advantage > 0 ? "Vantagem pela ficha" : k.advantage < 0 ? "Desvantagem pela ficha" : `Rolar ${tr(k.name)}`,
+      onclick: () => rollCheck(tr(k.name), k.mod, k.advantage),
     },
       el("span", { class: `dot ${dot(k.proficiency)}` }),
-      el("span", { class: "name" }, k.name, ABILITY_ABBR[k.ability] && el("small", { text: ABILITY_ABBR[k.ability] })),
+      el("span", { class: "name" }, tr(k.name), ABILITY_ABBR[k.ability] && el("small", { text: ABILITY_ABBR[k.ability] })),
       el("span", { class: "mod", text: fmtMod(k.mod) })))),
   ];
 }
 
 function poolsCard(s) {
   const rows = [
-    ...s.hitDice.map((x) => [x, `${x.name}`, x.size && `Dados de vida ${x.size}`]),
-    ...s.resources.map((x) => [x, x.name, x.reset === "longRest" ? "volta no descanso longo" : x.reset === "shortRest" ? "volta no descanso curto" : ""]),
+    ...s.hitDice.map((x) => [x, `${tr(x.name)}`, x.size && `Dados de vida ${x.size}`]),
+    ...s.resources.map((x) => [x, tr(x.name), x.reset === "longRest" ? "volta no descanso longo" : x.reset === "shortRest" ? "volta no descanso curto" : ""]),
   ];
   return [
     sectionTitle("Recursos e descanso"),
@@ -387,8 +389,8 @@ function tabFicha(s) {
     ...skillList(s),
     ...(others.length || orphanSaves.length
       ? [sectionTitle("Outros testes"), el("div", { class: "skills" }, [...orphanSaves, ...others].map((k) =>
-          el("button", { class: "skill", onclick: () => rollCheck(k.name, k.mod, k.advantage) },
-            el("span", { class: "dot" }), el("span", { class: "name", text: k.name }), el("span", { class: "mod", text: fmtMod(k.mod) }))))]
+          el("button", { class: "skill", onclick: () => rollCheck(tr(k.name), k.mod, k.advantage) },
+            el("span", { class: "dot" }), el("span", { class: "name", text: tr(k.name) }), el("span", { class: "mod", text: fmtMod(k.mod) }))))]
       : []),
     ...poolsCard(s),
   ];
@@ -434,7 +436,7 @@ function tabAcoes(s) {
   return out;
 }
 
-const dmgLabel = (a, d) => `${a.name} (${d.damageType === "healing" ? "cura" : `dano${d.damageType ? " " + damagePt(d.damageType) : ""}`})`;
+const dmgLabel = (a, d) => `${tr(a.name)} (${d.damageType === "healing" ? "cura" : `dano${d.damageType ? " " + damagePt(d.damageType) : ""}`})`;
 let busy = false;
 
 // ---------- Efeitos visuais (Embers) ----------
@@ -741,13 +743,13 @@ async function pedirResistencia(cfg, a) {
 
 async function aplicarSmite(r, critico) {
   if (!(await acertou(r, critico))) return setStatus(`Errou: ${smite.nome} continua armada.`);
-  const { nivel, extra, nome, danos, texto } = smite;
+  const { nivel, extra, nome, nomeOrig, danos, texto } = smite;
   const slot = sheet.spellSlots.find((x) => x.level === nivel && poolValue(x) > 0) || sheet.spellSlots.find((x) => x.level >= nivel && poolValue(x) > 0);
   if (!slot) { smite = null; render(); return setStatus(`Sem espaço de magia para ${nome}.`, true); }
   changePool(slot, -1);
   smite = null;
   // Efeito visual da destruição no alvo, depois do golpe da espada.
-  await efeitoDe({ name: nome, damages: danos || [{ damageType: "radiant", notation: "2d8" }], attackBonus: null, range: "", summary: "", description: "" }, true);
+  await efeitoDe({ name: nomeOrig || nome, damages: danos || [{ damageType: "radiant", notation: "2d8" }], attackBonus: null, range: "", summary: "", description: "" }, true);
   if (danos) {
     await announce(`conjura ${nome}`, [`${slot.level}º círculo`, "no acerto"], texto || "");
     for (const d of danos) {
@@ -782,7 +784,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const nomes = ativos.filter((x) => x.ataque || x.dado || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
       const vant = ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
-      const r = await rollCheck(`${a.name} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
+      const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
       atk = r;
@@ -818,7 +820,7 @@ const useAction = async (a) => {
     const max = as.alvos();
     if (OBR.isAvailable && !(await escolherAlvos({ titulo: `${as.nome}: quem recebe?`, max, incluirEu: true, dica: `Marque até ${max} criaturas a até 9 m (você pode se incluir).` }))) return;
     gastar();
-    await useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
+    await useAndRoll(a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
     return concederBuff(as);
   }
   const sd = SALVA_DIVINA.find((x) => x.re.test(a.name));
@@ -833,12 +835,12 @@ const useAction = async (a) => {
     const alvo = (await alvosAtuais())[0];
     if (!alvo) return setStatus(`${b.nome}: selecione no mapa a criatura do voto antes de usar.`, true);
     gastar();
-    await useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType], `contra ${alvo.text?.plainText?.trim() || alvo.name}`], a.summary || a.description);
+    await useAndRoll(a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType], `contra ${alvo.text?.plainText?.trim() || alvo.name}`], a.summary || a.description);
     return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
   }
   if (sd && !(await alvosAtuais()).length) return setStatus(`${sd.nome}: selecione os alvos no mapa antes de usar.`, true);
   gastar();
-  await useAndRoll(b?.dano ? { ...a, damages: [] } : a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
+  await useAndRoll(b?.dano ? { ...a, damages: [] } : a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
   if (sd) await pedirResistencia(sd, a);
   if (b) ativarBuff(b);
 };
@@ -861,15 +863,15 @@ function armarPelaMagia(sp) {
   const livres = slotsLivres();
   if (!livres.length) return setStatus("Sem espaços de magia para a Destruição Divina.", true);
   const nivel = livres.find((l) => l >= sp.level);
-  if (!nivel) return setStatus(`Sem espaço de ${sp.level}º círculo ou maior para ${sp.name}.`, true);
+  if (!nivel) return setStatus(`Sem espaço de ${sp.level}º círculo ou maior para ${tr(sp.name)}.`, true);
   const divina = RE_DIVINA.test(sp.name);
-  smite = divina ? { nivel, extra: false, nome: "Destruição Divina" } : { nivel, extra: false, nome: sp.name, danos: sp.damages, texto: sp.summary || sp.description };
+  smite = divina ? { nivel, extra: false, nome: "Destruição Divina" } : { nivel, extra: false, nome: tr(sp.name), nomeOrig: sp.name, danos: sp.damages, texto: sp.summary || sp.description };
   setStatus(`${smite.nome} armada: entra no próximo ataque com arma que acertar.`);
   render();
 }
 const useAndRoll0 = (sp) => useAndRoll(
-  sp, `conjura ${sp.name}${sp.comoRitual ? " como ritual" : ""}`,
-  [sp.level === 0 ? "Truque" : sp.comoRitual ? "Ritual (+10 min, sem espaço)" : `${sp.level}º círculo`, sp.range, sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
+  sp, `conjura ${tr(sp.name)}${sp.comoRitual ? " como ritual" : ""}`,
+  [sp.level === 0 ? "Truque" : sp.comoRitual ? "Ritual (+10 min, sem espaço)" : `${sp.level}º círculo`, trTexto(sp.range), sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
   sp.summary || sp.description, true);
 const shareBtn = (verb, name, text) =>
   el("button", { class: "chip-btn", text: "Mostrar a todos", onclick: () => announce(`${verb} ${name}`, [], text) });
@@ -879,9 +881,9 @@ function spellCard(sp) {
   const semEspaco = !!(sp.level > 0 && !sp.noSlot && slot && poolValue(slot) === 0);
   const noSlot = semEspaco && !sp.ritual;
   const meta = [
-    ["Tempo", CAST_PT[sp.castingTime] || sp.castingTime],
-    ["Alcance", sp.range],
-    ["Duração", sp.duration],
+    ["Tempo", CAST_PT[sp.castingTime] || trTexto(sp.castingTime)],
+    ["Alcance", trTexto(sp.range)],
+    ["Duração", trTexto(sp.duration)],
     ["Componentes", sp.components],
     ["Escola", SCHOOL_PT[sp.school] || sp.school],
   ].filter(([, v]) => v);
@@ -889,7 +891,7 @@ function spellCard(sp) {
     key: `s:${sp.id}`,
     title: sp.name,
     tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp)],
-    sub: rollSummary(sp) || [CAST_PT[sp.castingTime] || sp.castingTime, sp.range].filter(Boolean).join(" · "),
+    sub: rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
     use: el("button", {
       class: "use-btn", text: semEspaco && sp.ritual ? "Ritual" : "Conjurar",
       title: noSlot ? "Sem espaços deste círculo" : "",
@@ -912,7 +914,7 @@ function tabMagias(s) {
   const mesma = lists.length > 1 && lists.every((l) => l.dc === lists[0].dc && l.attackBonus === lists[0].attackBonus);
   if (mesma) {
     const prep = lists.find((l) => l.maxPrepared != null);
-    const outras = lists.filter((l) => l !== prep).map((l) => l.name);
+    const outras = lists.filter((l) => l !== prep).map((l) => tr(l.name));
     out.push(el("div", { class: "spell-stats" },
       el("div", { class: "stat" }, el("b", { text: lists[0].dc != null ? String(lists[0].dc) : "—" }), el("span", { text: "CD" })),
       el("div", { class: "stat" }, el("b", { text: typeof lists[0].attackBonus === "number" ? fmtMod(lists[0].attackBonus) : "—" }), el("span", { text: "Ataque" })),
@@ -923,7 +925,7 @@ function tabMagias(s) {
     out.push(el("div", { class: "spell-stats" },
       el("div", { class: "stat" }, el("b", { text: l.dc != null ? String(l.dc) : "—" }), el("span", { text: "CD" })),
       el("div", { class: "stat" }, el("b", { text: typeof l.attackBonus === "number" ? fmtMod(l.attackBonus) : "—" }), el("span", { text: "Ataque" })),
-      el("div", { class: "stat" }, el("b", { text: l.maxPrepared != null ? String(l.maxPrepared) : "—" }), el("span", { text: lists.length > 1 ? l.name : "Preparadas" }))));
+      el("div", { class: "stat" }, el("b", { text: l.maxPrepared != null ? String(l.maxPrepared) : "—" }), el("span", { text: lists.length > 1 ? tr(l.name) : "Preparadas" }))));
   }
   if (!s.spells.length) return [...out, el("div", { class: "empty" }, el("b", { text: "Nenhuma magia na ficha" }))];
 
@@ -957,7 +959,7 @@ function tabItens(s) {
       const weapon = it.actions.find((a) => a.attackBonus != null || a.damages.length);
       return entryCard({
         key: `i:${container}:${i}:${it.name}`,
-        title: it.quantity !== 1 ? `${it.quantity}× ${it.name}` : it.name,
+        title: it.quantity !== 1 ? `${it.quantity}× ${tr(it.name)}` : it.name,
         tags: [it.equipped && { text: "equipado", cls: "good" }, it.attuned && { text: "sintonizado", cls: "accent" }],
         sub: weapon ? rollSummary(weapon) : [it.weight && `${it.weight} lb`, it.value && `${it.value} po`].filter(Boolean).join(" · "),
         use: weapon ? el("button", { class: "use-btn", text: "Usar", onclick: () => useAction(weapon) }) : null,
@@ -977,11 +979,11 @@ function tabMais(s) {
   const list = (title, entries, verb, prefix) => {
     if (!entries.length) return;
     out.push(sectionTitle(title), el("div", { class: "list" }, entries.map((x, i) => entryCard({
-      key: `${prefix}:${i}:${x.name}`,
+      key: `${prefix}:${i}:${tr(x.name)}`,
       title: x.name,
       sub: x.summary ? clip(x.summary, 90) : "",
       body: [
-        el("div", { class: "actions" }, shareBtn(verb, x.name, x.summary || x.description)),
+        el("div", { class: "actions" }, shareBtn(verb, tr(x.name), x.summary || x.description)),
         x.summary && el("p", { class: "desc", text: x.summary }),
         x.description && el("p", { class: "desc", text: x.description }),
       ],
@@ -1041,7 +1043,7 @@ function render() {
     $("charName").textContent = sheet.name;
     $("charSub").textContent = [
       sheet.level ? `Nível ${sheet.level}` : "",
-      sheet.classes.map((c) => c.name).join(" / "),
+      sheet.classes.map((c) => tr(c.name)).join(" / "),
     ].filter(Boolean).join(" · ") || "Personagem";
     const av = $("avatar");
     if (sheet.avatar) { av.style.backgroundImage = `url("${sheet.avatar.replace(/"/g, "%22")}")`; av.textContent = ""; }

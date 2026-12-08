@@ -101,6 +101,7 @@ export function toNotation(amount) {
 export function parseCreature(data) {
   const all = (data.creatureProperties || [])
     .filter((p) => !p.removed)
+    .map((p) => (p.name && /[’‘`]/.test(p.name) ? { ...p, name: p.name.replace(/[’‘`]/g, "'") } : p))
     .sort((a, b) => num(a.left, num(a.order)) - num(b.left, num(b.order)));
   const active = all.filter((p) => !p.inactive);
   const current = active.filter((p) => !p.overridden);

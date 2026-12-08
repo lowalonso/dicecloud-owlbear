@@ -1,0 +1,167 @@
+// Tradução só para exibição: o nome original (em inglês, como vem do DiceCloud) continua sendo usado
+// por baixo para casar efeitos do Embers, smite, Bênção, status e Canalizar Divindade.
+// Nomes oficiais das edições brasileiras do D&D 5e quando existem.
+
+const NOMES = {
+  // --- Truques ---
+  "acid splash": "Respingo Ácido", "blade ward": "Proteção contra Lâminas", "chill touch": "Toque Arrepiante",
+  "dancing lights": "Globos de Luz", "druidcraft": "Arte Druídica", "eldritch blast": "Rajada Mística",
+  "fire bolt": "Raio de Fogo", "friends": "Amizade", "guidance": "Orientação", "light": "Luz", "mage hand": "Mãos Mágicas",
+  "mending": "Consertar", "message": "Mensagem", "minor illusion": "Ilusão Menor", "poison spray": "Rajada de Veneno",
+  "prestidigitation": "Prestidigitação", "produce flame": "Produzir Chamas", "ray of frost": "Raio de Gelo",
+  "resistance": "Resistência", "sacred flame": "Chama Sagrada", "shillelagh": "Bordão Místico", "shocking grasp": "Toque Chocante",
+  "spare the dying": "Poupar os Moribundos", "thaumaturgy": "Taumaturgia", "thorn whip": "Chicote de Espinhos",
+  "true strike": "Golpe Certeiro", "vicious mockery": "Zombaria Viciosa", "toll the dead": "Dobre Fúnebre", "word of radiance": "Palavra Radiante",
+  // --- 1º círculo ---
+  "alarm": "Alarme", "animal friendship": "Amizade Animal", "armor of agathys": "Armadura de Agathys", "arms of hadar": "Braços de Hadar",
+  "bane": "Perdição", "bless": "Bênção", "burning hands": "Mãos Flamejantes", "ceremony": "Cerimônia", "charm person": "Enfeitiçar Pessoa",
+  "chromatic orb": "Orbe Cromático", "color spray": "Leque Cromático", "command": "Comando", "compelled duel": "Duelo Compelido",
+  "comprehend languages": "Compreender Idiomas", "create or destroy water": "Criar ou Destruir Água", "cure wounds": "Curar Ferimentos",
+  "detect evil and good": "Detectar o Bem e o Mal", "detect magic": "Detectar Magia", "detect poison and disease": "Detectar Venenos e Doenças",
+  "disguise self": "Disfarçar-se", "dissonant whispers": "Sussurros Dissonantes", "divine favor": "Favor Divino", "divine favour": "Favor Divino",
+  "ensnaring strike": "Golpe Constritor", "entangle": "Constrição", "expeditious retreat": "Recuo Acelerado", "faerie fire": "Fogo das Fadas",
+  "false life": "Vitalidade Falsa", "feather fall": "Queda Suave", "find familiar": "Convocar Familiar", "fog cloud": "Névoa Obscurecente",
+  "goodberry": "Bom Fruto", "grease": "Área Escorregadia", "guiding bolt": "Raio Guia", "hail of thorns": "Chuva de Espinhos",
+  "healing word": "Palavra Curativa", "hellish rebuke": "Repreensão Infernal", "heroism": "Heroísmo", "hex": "Bruxaria",
+  "hunter's mark": "Marca do Caçador", "identify": "Identificação", "illusory script": "Escrita Ilusória", "inflict wounds": "Infligir Ferimentos",
+  "jump": "Salto", "longstrider": "Passos Largos", "mage armor": "Armadura Arcana", "magic missile": "Mísseis Mágicos",
+  "protection from evil and good": "Proteção contra o Bem e o Mal", "purify food and drink": "Purificar Alimentos e Bebidas",
+  "sanctuary": "Santuário", "searing smite": "Destruição Lancinante", "shield": "Escudo Arcano", "shield of faith": "Escudo da Fé",
+  "silent image": "Imagem Silenciosa", "sleep": "Sono", "speak with animals": "Falar com Animais",
+  "tasha's hideous laughter": "Riso Histérico de Tasha", "thunderous smite": "Destruição Trovejante", "thunderwave": "Onda Trovejante",
+  "unseen servant": "Servo Invisível", "witch bolt": "Raio de Bruxa", "wrathful smite": "Destruição Colérica", "divine smite": "Destruição Divina",
+  // --- 2º círculo ---
+  "aid": "Auxílio", "augury": "Augúrio", "barkskin": "Pele de Árvore", "blur": "Nublar", "branding smite": "Destruição Marcante",
+  "calm emotions": "Acalmar Emoções", "continual flame": "Chama Contínua", "darkness": "Escuridão", "darkvision": "Visão no Escuro",
+  "enhance ability": "Aprimorar Habilidade", "find steed": "Convocar Montaria", "flaming sphere": "Esfera Flamejante",
+  "gentle repose": "Repouso Tranquilo", "heat metal": "Esquentar Metal", "hold person": "Imobilizar Pessoa", "invisibility": "Invisibilidade",
+  "knock": "Arrombar", "lesser restoration": "Restauração Menor", "levitate": "Levitação", "locate object": "Localizar Objeto",
+  "magic weapon": "Arma Mágica", "mirror image": "Imagem Espelhada", "misty step": "Passo Nebuloso", "moonbeam": "Raio Lunar",
+  "pass without trace": "Passos sem Pegadas", "prayer of healing": "Oração Curativa", "protection from poison": "Proteção contra Veneno",
+  "scorching ray": "Raio Ardente", "see invisibility": "Ver o Invisível", "shatter": "Despedaçar", "silence": "Silêncio",
+  "spike growth": "Crescer Espinhos", "spiritual weapon": "Arma Espiritual", "suggestion": "Sugestão", "warding bond": "Vínculo Protetor",
+  "web": "Teia", "zone of truth": "Zona da Verdade",
+  // --- 3º círculo em diante ---
+  "aura of vitality": "Aura de Vitalidade", "beacon of hope": "Sinal de Esperança", "blinding smite": "Destruição Cegante",
+  "counterspell": "Contramágica", "create food and water": "Criar Alimentos e Água", "crusader's mantle": "Manto do Cruzado",
+  "daylight": "Luz do Dia", "dispel magic": "Dissipar Magia", "elemental weapon": "Arma Elemental", "fireball": "Bola de Fogo",
+  "fly": "Voo", "haste": "Velocidade", "lightning bolt": "Relâmpago", "magic circle": "Círculo Mágico",
+  "mass healing word": "Palavra Curativa em Massa", "nondetection": "Dificultar Detecção", "remove curse": "Remover Maldição",
+  "revivify": "Revivificar", "spirit guardians": "Guardiões Espirituais", "aura of life": "Aura de Vida", "aura of purity": "Aura de Pureza",
+  "banishment": "Banimento", "death ward": "Proteção contra a Morte", "locate creature": "Localizar Criatura",
+  "staggering smite": "Destruição Atordoante", "banishing smite": "Destruição Banidora", "circle of power": "Círculo de Poder",
+  "destructive wave": "Onda Destrutiva", "dispel evil and good": "Dissipar o Bem e o Mal", "geas": "Missão", "hold monster": "Imobilizar Monstro",
+  "raise dead": "Reviver os Mortos", "scrying": "Vidência",
+  // --- Classes, listas e características ---
+  "paladin": "Paladino", "fighter": "Guerreiro", "bard": "Bardo", "cleric": "Clérigo", "rogue": "Ladino", "wizard": "Mago",
+  "sorcerer": "Feiticeiro", "warlock": "Bruxo", "druid": "Druida", "ranger": "Patrulheiro", "monk": "Monge", "barbarian": "Bárbaro",
+  "paladin spells": "Magias de Paladino", "cleric spells": "Magias de Clérigo", "bard spells": "Magias de Bardo", "wizard spells": "Magias de Mago",
+  "druid spells": "Magias de Druida", "ranger spells": "Magias de Patrulheiro", "sorcerer spells": "Magias de Feiticeiro", "warlock spells": "Magias de Bruxo",
+  "oath of the watchers": "Juramento dos Vigilantes", "oath of devotion": "Juramento de Devoção", "oath of the ancients": "Juramento dos Anciões",
+  "oath of vengeance": "Juramento de Vingança", "oath of glory": "Juramento da Glória", "oath of conquest": "Juramento de Conquista",
+  "oath of redemption": "Juramento de Redenção", "oathbreaker": "Quebrador de Juramento", "sacred oath": "Juramento Sagrado",
+  "divine sense": "Sentido Divino", "lay on hands": "Cura pelas Mãos", "lay on hands pool": "Reserva de Cura pelas Mãos",
+  "fighting style": "Estilo de Luta", "blind fighting": "Combate às Cegas", "defense": "Defesa", "dueling": "Duelismo",
+  "great weapon fighting": "Combate com Armas Grandes", "protection": "Proteção", "two-weapon fighting": "Combate com Duas Armas",
+  "interception": "Interceptação", "blessed warrior": "Guerreiro Abençoado", "spellcasting": "Conjuração", "divine health": "Saúde Divina",
+  "channel divinity": "Canalizar Divindade", "extra attack": "Ataque Extra", "aura of protection": "Aura de Proteção",
+  "aura of courage": "Aura de Coragem", "improved divine smite": "Destruição Divina Aprimorada", "cleansing touch": "Toque Purificador",
+  "harness divine power": "Poder Divino", "martial versatility": "Versatilidade Marcial", "watcher's will": "Vontade do Vigilante",
+  "abjure the extraplanar": "Abjurar os Extraplanares", "aura of the sentinel": "Aura da Sentinela", "vigilant rebuke": "Repreensão Vigilante",
+  "mortal bulwark": "Baluarte Mortal", "sacred weapon": "Arma Sagrada", "turn the unholy": "Expulsar o Profano",
+  "nature's wrath": "Ira da Natureza", "turn the faithless": "Expulsar os Infiéis", "abjure enemy": "Abjurar Inimigo",
+  "vow of enmity": "Voto de Inimizade", "alert": "Alerta", "second wind": "Retomar o Fôlego", "action surge": "Surto de Ação",
+  "bardic inspiration": "Inspiração de Bardo", "sneak attack": "Ataque Furtivo", "unarmored defense": "Defesa sem Armadura",
+  "rage": "Fúria", "cunning action": "Ação Ardilosa", "fighting spirit": "Espírito de Luta", "darkvision (trait)": "Visão no Escuro",
+  "feat": "Talento", "languages": "Idiomas", "background": "Antecedente", "sage": "Sábio", "researcher": "Pesquisador",
+  "human": "Humano", "variant human": "Humano Variante", "human (variant)": "Humano (Variante)",
+  // --- Perícias, atributos, contadores ---
+  "acrobatics": "Acrobacia", "animal handling": "Adestrar Animais", "arcana": "Arcanismo", "athletics": "Atletismo",
+  "deception": "Enganação", "history": "História", "insight": "Intuição", "intimidation": "Intimidação", "investigation": "Investigação",
+  "medicine": "Medicina", "nature": "Natureza", "perception": "Percepção", "performance": "Atuação", "persuasion": "Persuasão",
+  "religion": "Religião", "sleight of hand": "Prestidigitação", "stealth": "Furtividade", "survival": "Sobrevivência",
+  "strength": "Força", "dexterity": "Destreza", "constitution": "Constituição", "intelligence": "Inteligência", "wisdom": "Sabedoria", "charisma": "Carisma",
+  "initiative": "Iniciativa", "hit points": "Pontos de Vida", "hit dice": "Dados de Vida", "temporary hit points": "Vida temporária",
+  "armor class": "Classe de Armadura", "speed": "Deslocamento", "proficiency bonus": "Bônus de Proficiência",
+  "passive perception": "Percepção Passiva", "inspiration": "Inspiração", "death saves": "Testes contra a Morte",
+  // --- Equipamento ---
+  "scimitar": "Cimitarra", "double-bladed scimitar": "Cimitarra de Lâmina Dupla", "longsword": "Espada Longa", "shortsword": "Espada Curta",
+  "greatsword": "Espada Grande", "dagger": "Adaga", "javelin": "Azagaia", "handaxe": "Machadinha", "mace": "Maça", "warhammer": "Martelo de Guerra",
+  "maul": "Malho", "longbow": "Arco Longo", "shortbow": "Arco Curto", "light crossbow": "Besta Leve", "heavy crossbow": "Besta Pesada",
+  "hand crossbow": "Besta de Mão", "spear": "Lança", "quarterstaff": "Bordão", "greataxe": "Machado Grande", "battleaxe": "Machado de Batalha",
+  "rapier": "Rapieira", "flail": "Mangual", "glaive": "Glaive", "halberd": "Alabarda", "lance": "Lança de Montaria", "morningstar": "Maça Estrela",
+  "pike": "Pique", "trident": "Tridente", "war pick": "Picareta de Guerra", "whip": "Chicote", "club": "Clava", "greatclub": "Clava Grande",
+  "light hammer": "Martelo Leve", "sickle": "Foice Curta", "sling": "Funda", "dart": "Dardo", "unarmed strike": "Ataque Desarmado",
+  "chain mail": "Cota de Malha", "chain shirt": "Camisão de Malha", "leather armor": "Armadura de Couro", "studded leather": "Couro Batido",
+  "scale mail": "Brunea", "breastplate": "Peitoral", "half plate": "Meia-Armadura", "plate": "Armadura de Placas", "splint": "Armadura de Talas",
+  "ring mail": "Cota de Anéis", "hide": "Gibão de Peles", "padded": "Acolchoada",
+  "holy symbol": "Símbolo Sagrado", "amulet": "Amuleto", "emblem": "Emblema", "reliquary": "Relicário",
+  "explorer's pack": "Pacote de Aventureiro", "priest's pack": "Pacote de Sacerdote", "scholar's pack": "Pacote de Estudioso",
+  "dungeoneer's pack": "Pacote de Explorador", "burglar's pack": "Pacote de Assaltante", "diplomat's pack": "Pacote de Diplomata",
+  "entertainer's pack": "Pacote de Artista", "backpack": "Mochila", "bedroll": "Saco de Dormir", "rations": "Rações",
+  "rations (1 day)": "Rações (1 dia)", "waterskin": "Odre", "torch": "Tocha", "hempen rope": "Corda de Cânhamo",
+  "hempen rope (50 feet)": "Corda de Cânhamo (15 m)", "tinderbox": "Estojo de Pederneira", "mess kit": "Kit de Refeição",
+  "blanket": "Cobertor", "candle": "Vela", "alms box": "Caixa de Esmolas", "block of incense": "Bloco de Incenso", "censer": "Incensário",
+  "vestments": "Vestimentas", "bottle of black ink": "Frasco de Tinta Preta", "ink pen": "Caneta Tinteiro", "small knife": "Faca Pequena",
+  "letter from a dead colleague": "Carta de um colega falecido", "common clothes": "Roupas Comuns", "pouch": "Algibeira",
+  "book": "Livro", "parchment": "Pergaminho", "bag of sand": "Saco de Areia", "crowbar": "Pé de Cabra", "hammer": "Martelo",
+  "piton": "Pitão", "piton (10)": "Pitões (10)", "lantern": "Lanterna", "oil": "Óleo", "flask of oil": "Frasco de Óleo",
+  "helm of comprehending languages": "Elmo de Compreender Idiomas", "cloak of protection": "Capa de Proteção",
+  "talisman of closing wounds": "Talismã de Fechar Feridas", "potion of healing": "Poção de Cura", "gold": "Ouro",
+};
+
+const norm = (s) => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
+const ATR = { strength: "Força", dexterity: "Destreza", constitution: "Constituição", intelligence: "Inteligência", wisdom: "Sabedoria", charisma: "Carisma" };
+const ORD = ["", "1º", "2º", "3º", "4º", "5º", "6º", "7º", "8º", "9º"];
+
+/** Nome traduzido para exibição; sem tradução conhecida, devolve o original. */
+export function tr(nome) {
+  const orig = String(nome ?? "");
+  const n = norm(orig);
+  if (!n) return orig;
+  if (NOMES[n]) return NOMES[n];
+  // "Channel Divinity: Sacred Weapon" → "Canalizar Divindade: Arma Sagrada"
+  const dois = orig.match(/^(.+?):\s*(.+)$/);
+  if (dois) {
+    const a = tr(dois[1]), b = tr(dois[2]);
+    if (a !== dois[1] || b !== dois[2]) return `${a}: ${b}`;
+  }
+  // "Wisdom Save", "Strength Saving Throw"
+  let m = n.match(/^(strength|dexterity|constitution|intelligence|wisdom|charisma) sav(e|ing throw)s?$/);
+  if (m) return `Resistência de ${ATR[m[1]]}`;
+  // "1st Level Spell Slots"
+  m = n.match(/^(\d)(st|nd|rd|th)[- ]level spell slots?$/);
+  if (m) return `Espaços de ${ORD[+m[1]]} círculo`;
+  // "d10 Hit Dice"
+  m = n.match(/^(d\d+) hit dice$/);
+  if (m) return `Dados de Vida (${m[1]})`;
+  // "Longsword +1", "Scimitar (Revenant Blade)": traduz a parte conhecida
+  m = orig.match(/^(.+?)(\s*(?:\+\d+|\(.*\)))$/);
+  if (m && NOMES[norm(m[1])]) return NOMES[norm(m[1])] + m[2];
+  return orig;
+}
+
+const metros = (pes) => {
+  const v = Math.round(Number(pes) * 0.3 * 10) / 10;
+  return `${String(v).replace(".", ",")} m`;
+};
+
+/** Alcance, duração e tempo de conjuração ("30 feet", "Concentration, up to 1 minute", "1 hour"). */
+export function trTexto(t) {
+  if (!t) return t;
+  let s = String(t);
+  s = s.replace(/(\d+(?:\.\d+)?)[- ](?:feet|foot|ft\.?)/gi, (_, n) => metros(n));
+  s = s.replace(/(\d+)[- ]miles?/gi, (_, n) => `${String(Math.round(n * 1.5 * 10) / 10).replace(".", ",")} km`);
+  const troca = [
+    [/^self\b/i, "Pessoal"], [/\btouch\b/i, "Toque"], [/\bsight\b/i, "Visão"], [/\bunlimited\b/i, "Ilimitado"], [/\bspecial\b/i, "Especial"],
+    [/\binstantaneous\b/i, "Instantânea"], [/concentration,? up to/i, "Concentração, até"], [/\buntil dispelled or triggered\b/i, "Até ser dissipada ou ativada"],
+    [/\buntil dispelled\b/i, "Até ser dissipada"], [/\bcone\b/gi, "cone"], [/\bradius\b/gi, "raio"], [/\bsphere\b/gi, "esfera"], [/\bcube\b/gi, "cubo"],
+    [/\bline\b/gi, "linha"], [/\bcylinder\b/gi, "cilindro"], [/\bemanation\b/gi, "emanação"],
+    [/\b(\d+) rounds?\b/gi, (_, n) => `${n} rodada${n === "1" ? "" : "s"}`], [/\b(\d+) minutes?\b/gi, (_, n) => `${n} minuto${n === "1" ? "" : "s"}`],
+    [/\b(\d+) hours?\b/gi, (_, n) => `${n} hora${n === "1" ? "" : "s"}`], [/\b(\d+) days?\b/gi, (_, n) => `${n} dia${n === "1" ? "" : "s"}`],
+    [/\b1 action\b/i, "1 ação"], [/\b1 bonus action\b/i, "1 ação bônus"], [/\b1 reaction\b/i, "1 reação"], [/\bor\b/gi, "ou"], [/\band\b/gi, "e"],
+  ];
+  for (const [re, por] of troca) s = s.replace(re, por);
+  s = s.replace(/(\d+(?:,\d+)? m) (cone|raio|esfera|cubo|linha|cilindro|emanação)/g, "$2 de $1");
+  return s;
+}
