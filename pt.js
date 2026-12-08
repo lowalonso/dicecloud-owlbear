@@ -3,6 +3,7 @@
 // Nomes oficiais das edições brasileiras do D&D 5e quando existem.
 
 const NOMES = {
+  "recover spell slot": "Poder Divino: recuperar espaço", "mortal bulwark": "Baluarte Mortal", "vigilant rebuke": "Repreensão Vigilante", "divine smite (against fiends)": "Destruição Divina (contra corruptores)", "divine smite (critical)": "Destruição Divina (crítico)", "divine smite (against fiends, critical)": "Destruição Divina (contra corruptores, crítico)",
   "cloak of elvenkind": "Manto Élfico", "hood up": "levantar o capuz", "hood down": "abaixar o capuz", "throwing": "arremesso", "two weapon fighting": "duas armas", "throwing, two weapon fighting": "arremesso, duas armas",
   // Bruxo Hexblade, meio-orc, ladino Fantasma
   "booming blade": "Lâmina Trovejante", "green-flame blade": "Lâmina de Chamas Verdes", "booming blade (movement damage)": "Lâmina Trovejante (dano ao se mover)",
