@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.15";
-import { createSync } from "./ddp.js?v=1.3.15";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.15";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.15";
+} from "./dicecloud.js?v=1.3.16";
+import { createSync } from "./ddp.js?v=1.3.16";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.16";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.16";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -832,8 +832,21 @@ async function aplicarSmite(r, critico, jaAcertou = false) {
 }
 
 /** Usar/Conjurar: gasta o que precisa, avisa a mesa e já rola o ataque e os danos. */
+/** Ataque de arma sem jogada de ataque na ficha (ex.: golpe extra de ação bônus): usa o bônus de ataque da mesma arma. */
+function bonusDaArma(a) {
+  const base = (x) => String(x || "").toLowerCase().replace(/\(.*?\)|\+\d+|bonus|off-?hand|attack|ataque/g, "").trim();
+  const nome = base(a.name);
+  const armas = [...sheet.actions, ...sheet.items.flatMap((i) => i.actions)].filter((x) => x.attackBonus != null && x !== a);
+  const achada = armas.find((x) => base(x.name) === nome) || armas.find((x) => nome && (base(x.name).includes(nome) || nome.includes(base(x.name))));
+  return achada?.attackBonus ?? null;
+}
+
 async function useAndRoll(a, label, sub, text, isSpell = false) {
   if (busy) return;
+  if (!isSpell && a.attackBonus == null && a.damages.some((d) => d.notation && d.damageType !== "healing" && d.damageType !== "temporary")) {
+    const b = bonusDaArma(a);
+    if (b != null) a = { ...a, attackBonus: b };
+  }
   busy = true;
   const warning = spendFor(a);
   try {
