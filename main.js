@@ -2,10 +2,10 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.14";
-import { createSync } from "./ddp.js?v=1.3.14";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.14";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.14";
+} from "./dicecloud.js?v=1.3.15";
+import { createSync } from "./ddp.js?v=1.3.15";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=1.3.15";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.15";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -782,20 +782,22 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     const o = critico && !ehCura ? await rollDice(`${dmgLabel(a, d)} · CRÍTICO`, dobrarDados(d.notation)) : await rollDice(dmgLabel(a, d), d.notation);
     anota(o, d.damageType === "healing" ? "cura" : damagePt(d.damageType) || "dano");
   }
-  if (atk && !isSpell) {
+  // Ataque de arma sem jogada de ataque na ficha (ex.: ataque extra de ação bônus só com dano): rolar o dano = acertou.
+  const danoDeArma = !isSpell && a.damages.some((d) => d.notation && d.damageType !== "healing" && d.damageType !== "temporary");
+  if (!isSpell && (atk || danoDeArma)) {
     const porAcerto = buffsValidos().filter((x) => x.dano);
     if (porAcerto.length && fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
     for (const x of porAcerto) {
       const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
       anota(o, `${damagePt(x.dano.damageType)} (${x.nome})`);
     }
-    if (smite) for (const o of await aplicarSmite(atk, critico, true)) anota(o, o.rotulo);
+    if (smite) for (const o of await aplicarSmite(atk || { nat: null, total: null }, critico, true)) anota(o, o.rotulo);
   }
-  if (!atk || !partes.length) return;
+  if (!partes.length || (!atk && !danoDeArma && partes.length < 2)) return;
   const total = partes.reduce((t, x) => t + x.total, 0);
   await publish({
-    kind: "resultado", res: critico ? "critico" : semAlvo ? "dano" : "acerto",
-    label: `${tr(a.name)}${semAlvo ? ` (ataque ${atk.total})` : ""}`,
+    kind: "resultado", res: critico ? "critico" : semAlvo || !atk ? "dano" : "acerto",
+    label: `${tr(a.name)}${semAlvo && atk ? ` (ataque ${atk.total})` : ""}`,
     sub: partes.length > 1 ? partes.map((x) => `${x.total} ${x.rotulo}`).join(" + ") : `${partes[0].total} ${partes[0].rotulo}`,
     total, cura,
   });

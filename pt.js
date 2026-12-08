@@ -107,7 +107,9 @@ const NOMES = {
   "book": "Livro", "parchment": "Pergaminho", "bag of sand": "Saco de Areia", "crowbar": "Pé de Cabra", "hammer": "Martelo",
   "piton": "Pitão", "piton (10)": "Pitões (10)", "lantern": "Lanterna", "oil": "Óleo", "flask of oil": "Frasco de Óleo",
   "helm of comprehending languages": "Elmo de Compreender Idiomas", "cloak of protection": "Capa de Proteção",
-  "talisman of closing wounds": "Talismã de Fechar Feridas", "potion of healing": "Poção de Cura", "gold": "Ouro",
+  "talisman of closing wounds": "Talismã de Fechar Feridas", "bonus attack": "ataque bônus", "bonus action": "ação bônus",
+  "off-hand": "mão inábil", "offhand": "mão inábil", "off hand": "mão inábil", "two-handed": "duas mãos", "versatile": "versátil",
+  "thrown": "arremessada", "melee": "corpo a corpo", "ranged": "à distância", "potion of healing": "Poção de Cura", "gold": "Ouro",
 };
 
 const norm = (s) => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
@@ -137,7 +139,10 @@ export function tr(nome) {
   if (m) return `Dados de Vida (${m[1]})`;
   // "Longsword +1", "Scimitar (Revenant Blade)": traduz a parte conhecida
   m = orig.match(/^(.+?)(\s*(?:\+\d+|\(.*\)))$/);
-  if (m && NOMES[norm(m[1])]) return NOMES[norm(m[1])] + m[2];
+  if (m && NOMES[norm(m[1])]) {
+    const dentro = m[2].match(/^(\s*)\((.*)\)$/);
+    return NOMES[norm(m[1])] + (dentro ? `${dentro[1]}(${NOMES[norm(dentro[2])] || dentro[2]})` : m[2]);
+  }
   return orig;
 }
 
