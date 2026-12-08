@@ -1,5 +1,5 @@
 // Lê uma ficha de monstro colada como texto (do livro em PDF, D&D Beyond, 5etools...), em português ou inglês.
-import { ATRS, norm, novaChave } from "./comum.js?v=2.1.35";
+import { ATRS, norm, novaChave } from "./comum.js?v=2.1.36";
 
 const ATR_PALAVRA = {
   str: "FOR", strength: "FOR", for: "FOR", forca: "FOR",
