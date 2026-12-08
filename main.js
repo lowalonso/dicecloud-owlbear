@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.32";
-import { createSync } from "./ddp.js?v=2.1.32";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.32";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.32";
+} from "./dicecloud.js?v=2.1.33";
+import { createSync } from "./ddp.js?v=2.1.33";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.33";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.33";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -534,8 +534,11 @@ function mirarArea(pedido) {
   return new Promise((resolve) => {
     let feito = false;
     const fim = (v) => { if (feito) return; feito = true; desliga?.(); clearTimeout(t); resolve(v); };
-    const desliga = OBR.broadcast.onMessage("dicecloud-roller/mira", (ev) => { if ("resultado" in (ev.data || {})) fim(ev.data.resultado); });
-    const t = setTimeout(() => fim(null), 90000);
+    let t = setTimeout(() => fim(null), 2500); // se a mira não começar logo (ferramenta indisponível), segue sem ela
+    const desliga = OBR.broadcast.onMessage("dicecloud-roller/mira", (ev) => {
+      if (ev.data?.iniciada) { clearTimeout(t); t = setTimeout(() => fim(null), 90000); }
+      if ("resultado" in (ev.data || {})) fim(ev.data.resultado);
+    });
     const m = Math.round(pedido.pes * 0.3 * 10) / 10;
     setStatus(`${pedido.nome}: mova o mouse no mapa e clique ${pedido.forma === "circulo" ? `no centro da área (${m} m de raio)` : pedido.forma === "cone" ? `na direção do cone (${m} m)` : `do lado onde sai o cubo (${m} m)`}. Esc cancela.`);
     OBR.broadcast.sendMessage("dicecloud-roller/mira", { pedir: pedido }, { destination: "LOCAL" }).catch(() => fim(null));

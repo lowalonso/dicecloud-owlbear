@@ -9,9 +9,9 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha,
-} from "./comum.js?v=2.1.32";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.32";
-import { tamanhoToken } from "../embers.js?v=2.1.32";
+} from "./comum.js?v=2.1.33";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.33";
+import { tamanhoToken } from "../embers.js?v=2.1.33";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -111,7 +111,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.1.32"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.1.33"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
