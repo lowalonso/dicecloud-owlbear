@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>diag</title>
+<pre id="o">carregando…</pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const id = q.get("id"), filtro = new RegExp(q.get("f") || ".", "i");
+const r = await fetch(`https://dicecloud.com/api/creature/${id}`);
+const d = await r.json();
+const ps = d.creatureProperties.filter((p) => !p.removed);
+const byId = new Map(ps.map((p) => [p._id, p]));
+const calc = (f) => (f && typeof f === "object" ? `${f.calculation ?? ""}=>${JSON.stringify(f.value)}${f.effects ? " eff" + JSON.stringify(f.effects.map((e) => [e.operation, e.amount?.value])) : ""}` : f);
+const linha = (p) => [p.type, p.attributeType || p.skillType || p.actionType || "", JSON.stringify(p.name || ""), p.variableName || "", p.inactive ? "INATIVO" : "", p.deactivatedByToggle ? "toggleOff" : "",
+  p.attackRoll && "atk:" + calc(p.attackRoll), p.amount && "amt:" + calc(p.amount), p.damageType || "", p.operation || "", p.stats ? "stats:" + p.stats.join(",") : "",
+  p.level != null && p.type === "spell" ? "lv" + p.level : "", p.total != null ? `tot:${p.total}/val:${p.value}` : "", p.uses && "uses:" + calc(p.uses),
+  p.resources?.attributesConsumed?.length ? "consome:" + JSON.stringify(p.resources.attributesConsumed.map((c) => [c.variableName, calc(c.quantity)])) : "",
+  p.parentId ? "pai:" + (byId.get(p.parentId)?.name || p.parentId) : "", p.condition && "cond:" + calc(p.condition), p.spellSlotLevel && "slot:" + calc(p.spellSlotLevel)].filter(Boolean).join(" | ");
+const out = ps.filter((p) => filtro.test(`${p.type} ${p.name} ${p.attributeType || ""} ${byId.get(p.parentId)?.name || ""}`)).map(linha);
+document.getElementById("o").textContent = `${out.length} de ${ps.length}\n` + out.join("\n");
+</script>
