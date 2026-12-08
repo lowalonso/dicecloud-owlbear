@@ -346,3 +346,10 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .card.smite { display: grid; gap: 6px; margin-top: 8px; }
 .card.smite .linha { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .card.smite.armada { border-color: #e8c547; box-shadow: 0 0 0 1px #e8c54755; }
+.sheet-overlay.alvos { z-index: 20; display: flex; flex-direction: column; gap: 8px; }
+.alvo-opcao { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.alvo-opcao img { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
+.alvo-opcao.ativo { border-color: #e8c547; box-shadow: 0 0 0 1px #e8c547; background: color-mix(in srgb, #e8c547 14%, var(--surface)); }
+.alvo-opcao.ativo::after { content: "✓"; margin-left: auto; color: #e8c547; font-weight: 700; }
+.alvos-rodape { display: flex; justify-content: space-between; align-items: center; position: sticky; bottom: 0; background: var(--bg); padding-top: 8px; }
+.alvos .list { display: grid; gap: 6px; }

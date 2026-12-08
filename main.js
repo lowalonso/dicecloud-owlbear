@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.6";
-import { createSync } from "./ddp.js?v=1.3.6";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.6";
+} from "./dicecloud.js?v=1.3.7";
+import { createSync } from "./ddp.js?v=1.3.7";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.7";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -597,6 +597,53 @@ function buffsCard() {
       el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { buffsAtivos = buffsAtivos.filter((y) => y !== x); render(); } }))));
 }
 
+// ---------- Escolher alvos (lista dos tokens da cena) ----------
+// Abre por cima do painel: marca até `max` tokens (já vem marcado o que estiver selecionado no mapa).
+// Ao confirmar, seleciona esses tokens no mapa, e o resto do fluxo (efeitos, alvos) usa essa seleção.
+async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "" }) {
+  if (!OBR.isAvailable) return [];
+  const [todos, sel] = await Promise.all([
+    OBR.scene.items.getItems((i) => i.layer === "CHARACTER" && i.visible !== false),
+    OBR.player.getSelection().then((x) => x || []),
+  ]);
+  const eu = await meuToken([]);
+  const nomeDe = (i) => (i.text?.plainText || "").trim() || i.name || "Token";
+  const lista = todos.filter((i) => incluirEu || !eu || i.id !== eu.id)
+    .sort((a, b) => (eu && b.id === eu.id) - (eu && a.id === eu.id) || nomeDe(a).localeCompare(nomeDe(b)));
+  const marcados = new Set(sel.filter((id) => lista.some((i) => i.id === id)).slice(0, max));
+  return new Promise((resolve) => {
+    const caixa = el("section", { class: "sheet-overlay alvos" });
+    const fechar = (valor) => { caixa.remove(); resolve(valor); };
+    const contador = el("span", { class: "desc" });
+    const ok = el("button", { class: "use-btn", text: "Confirmar", onclick: async () => {
+      const ids = [...marcados];
+      await OBR.player.select(ids, true).catch(() => {});
+      fechar(lista.filter((i) => marcados.has(i.id)));
+    } });
+    const atualizar = () => {
+      contador.textContent = `${marcados.size}/${max} escolhido${max > 1 ? "s" : ""}`;
+      ok.disabled = !marcados.size;
+      for (const b of caixa.querySelectorAll(".alvo-opcao")) b.classList.toggle("ativo", marcados.has(b.dataset.id));
+    };
+    caixa.append(
+      el("div", { class: "overlay-head" }, el("h2", { text: titulo }), el("button", { class: "chip-btn", text: "Cancelar", onclick: () => fechar(null) })),
+      dica && el("p", { class: "desc", text: dica }),
+      lista.length
+        ? el("div", { class: "list" }, lista.map((i) => el("button", {
+            class: "alvo-opcao", "data-id": i.id,
+            onclick: () => {
+              if (marcados.has(i.id)) marcados.delete(i.id);
+              else { if (max === 1) marcados.clear(); if (marcados.size < max) marcados.add(i.id); }
+              atualizar();
+            },
+          }, i.image?.url ? el("img", { src: i.image.url, alt: "" }) : null, el("span", { text: nomeDe(i) + (eu && i.id === eu.id ? " (você)" : "") }))))
+        : el("p", { class: "desc", text: "Nenhum token de personagem na cena." }),
+      el("div", { class: "linha alvos-rodape" }, contador, ok));
+    document.body.append(caixa);
+    atualizar();
+  });
+}
+
 /** Acertou? 1 natural erra, 20 natural acerta; com CA do alvo pela Mesa do Mestre compara; sem CA conta como acerto. */
 async function acertou(r, critico) {
   if (!r || r.nat === 1) return false;
@@ -707,6 +754,12 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
 const useAction = async (a) => {
   const sd = SALVA_DIVINA.find((x) => x.re.test(a.name));
   const b = buffDe(a.name);
+  if ((b?.vantagem || sd) && OBR.isAvailable) {
+    const alvos = await escolherAlvos(b?.vantagem
+      ? { titulo: `${b.nome}: contra quem?`, max: 1, incluirEu: false }
+      : { titulo: `${sd.nome}: quais alvos?`, max: sd.max || 12, incluirEu: false, dica: "Marque as criaturas que podem ver e ouvir você no alcance. O mestre rola a resistência delas." });
+    if (!alvos) return;
+  }
   if (b?.vantagem) {
     const alvo = (await alvosAtuais())[0];
     if (!alvo) return setStatus(`${b.nome}: selecione no mapa a criatura do voto antes de usar.`, true);
@@ -722,6 +775,10 @@ const castSpell = async (sp) => {
   if (RE_SMITE.test(sp.name) && sp.attackBonus == null && sp.level > 0) return armarPelaMagia(sp);
   const b = buffDe(sp.name);
   if (!b) return useAndRoll0(sp);
+  if (b.alvos && OBR.isAvailable) {
+    const alvos = await escolherAlvos({ titulo: `Quem recebe a ${b.nome}?`, max: b.alvos, incluirEu: true, dica: `Marque até ${b.alvos} criaturas (você pode se incluir).` });
+    if (!alvos) return; // cancelou: não conjura
+  }
   // Favor Divino, Marca do Caçador…: o dano vem nos acertos, não na hora de conjurar.
   await useAndRoll0(b.dano ? { ...sp, damages: [] } : sp);
   if (b.alvos) await concederBuff(b);
