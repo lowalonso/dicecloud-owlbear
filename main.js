@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.10";
-import { createSync } from "./ddp.js?v=1.3.10";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.10";
+} from "./dicecloud.js?v=1.3.11";
+import { createSync } from "./ddp.js?v=1.3.11";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.11";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -868,15 +868,16 @@ function armarPelaMagia(sp) {
   render();
 }
 const useAndRoll0 = (sp) => useAndRoll(
-  sp, `conjura ${sp.name}`,
-  [sp.level === 0 ? "Truque" : `${sp.level}º círculo`, sp.range, sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
+  sp, `conjura ${sp.name}${sp.comoRitual ? " como ritual" : ""}`,
+  [sp.level === 0 ? "Truque" : sp.comoRitual ? "Ritual (+10 min, sem espaço)" : `${sp.level}º círculo`, sp.range, sp.concentration && "Concentração", sp.dc != null && sp.attackBonus == null && `CD ${sp.dc}`],
   sp.summary || sp.description, true);
 const shareBtn = (verb, name, text) =>
   el("button", { class: "chip-btn", text: "Mostrar a todos", onclick: () => announce(`${verb} ${name}`, [], text) });
 
 function spellCard(sp) {
   const slot = sheet.spellSlots.find((x) => x.level === sp.level);
-  const noSlot = !!(sp.level > 0 && !sp.noSlot && slot && poolValue(slot) === 0);
+  const semEspaco = !!(sp.level > 0 && !sp.noSlot && slot && poolValue(slot) === 0);
+  const noSlot = semEspaco && !sp.ritual;
   const meta = [
     ["Tempo", CAST_PT[sp.castingTime] || sp.castingTime],
     ["Alcance", sp.range],
@@ -890,10 +891,10 @@ function spellCard(sp) {
     tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp)],
     sub: rollSummary(sp) || [CAST_PT[sp.castingTime] || sp.castingTime, sp.range].filter(Boolean).join(" · "),
     use: el("button", {
-      class: "use-btn", text: "Conjurar",
+      class: "use-btn", text: semEspaco && sp.ritual ? "Ritual" : "Conjurar",
       title: noSlot ? "Sem espaços deste círculo" : "",
       disabled: noSlot,
-      onclick: () => castSpell(sp),
+      onclick: () => castSpell(semEspaco && sp.ritual ? { ...sp, noSlot: true, name: sp.name, comoRitual: true } : sp),
     }),
     body: [
       el("dl", { class: "meta" }, meta.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])),
@@ -907,7 +908,18 @@ function spellCard(sp) {
 function tabMagias(s) {
   const out = [];
   const lists = s.spellLists.filter((l) => l.dc != null || typeof l.attackBonus === "number");
-  for (const l of lists) {
+  // Listas com a mesma CD e ataque (ex.: Paladino + magias do Juramento) viram uma linha só.
+  const mesma = lists.length > 1 && lists.every((l) => l.dc === lists[0].dc && l.attackBonus === lists[0].attackBonus);
+  if (mesma) {
+    const prep = lists.find((l) => l.maxPrepared != null);
+    const outras = lists.filter((l) => l !== prep).map((l) => l.name);
+    out.push(el("div", { class: "spell-stats" },
+      el("div", { class: "stat" }, el("b", { text: lists[0].dc != null ? String(lists[0].dc) : "—" }), el("span", { text: "CD" })),
+      el("div", { class: "stat" }, el("b", { text: typeof lists[0].attackBonus === "number" ? fmtMod(lists[0].attackBonus) : "—" }), el("span", { text: "Ataque" })),
+      el("div", { class: "stat" }, el("b", { text: prep ? String(prep.maxPrepared) : "—" }), el("span", { text: "Preparadas" }))));
+    if (outras.length) out.push(el("p", { class: "note small", text: `${outras.join(", ")}: sempre preparadas, não contam no limite.` }));
+  }
+  for (const l of mesma ? [] : lists) {
     out.push(el("div", { class: "spell-stats" },
       el("div", { class: "stat" }, el("b", { text: l.dc != null ? String(l.dc) : "—" }), el("span", { text: "CD" })),
       el("div", { class: "stat" }, el("b", { text: typeof l.attackBonus === "number" ? fmtMod(l.attackBonus) : "—" }), el("span", { text: "Ataque" })),
@@ -925,6 +937,7 @@ function tabMagias(s) {
       el("button", { class: onlyPrepared ? "active" : "", role: "radio", "aria-checked": String(onlyPrepared), text: "Preparadas", onclick: () => { onlyPrepared = true; render(); } }),
       el("button", { class: onlyPrepared ? "" : "active", role: "radio", "aria-checked": String(!onlyPrepared), text: "Todas", onclick: () => { onlyPrepared = false; render(); } }));
     out.push(sectionTitle(label, filter || null, slot ? counterFor(slot, `espaço de ${label}`) : null));
+    if (slot && poolValue(slot) === 0) out.push(el("p", { class: "note small", text: "Espaços deste círculo gastos. Voltam no Descanso longo (aba Ficha) ou clicando nas bolinhas. Rituais ainda podem ser conjurados." }));
     const spells = visible.filter((x) => x.level === level);
     out.push(spells.length
       ? el("div", { class: "list" }, spells.map(spellCard))
