@@ -353,3 +353,4 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .alvo-opcao.ativo::after { content: "✓"; margin-left: auto; color: #e8c547; font-weight: 700; }
 .alvos-rodape { display: flex; justify-content: space-between; align-items: center; position: sticky; bottom: 0; background: var(--bg); padding-top: 8px; }
 .alvos .list { display: grid; gap: 6px; }
+.token-status { margin: 6px 2px 0; } .token-status.aviso { color: var(--warn, #e0a030); }

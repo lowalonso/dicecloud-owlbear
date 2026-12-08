@@ -2,9 +2,9 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip,
-} from "./dicecloud.js?v=1.3.7";
-import { createSync } from "./ddp.js?v=1.3.7";
-import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.7";
+} from "./dicecloud.js?v=1.3.8";
+import { createSync } from "./ddp.js?v=1.3.8";
+import { infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=1.3.8";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -333,7 +333,7 @@ function abilityCards(s) {
         save && el("button", {
           class: `save${save.proficiency > 0 ? " prof" : ""}`,
           title: `Resistência de ${a.name}`,
-          onclick: () => { const b = buffsValidos().filter((x) => x.dado && x.salva); return rollCheck(`Resistência de ${a.name}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`, save.mod, save.advantage, b.map((x) => x.dado).join("+")); },
+          onclick: () => { const b = buffsValidos().filter((x) => x.dado && x.salva); return rollCheck(`Resistência de ${a.name}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`, save.mod, save.advantage, b.map((x) => "+" + x.dado).join("")); },
           text: `Resist. ${fmtMod(save.mod)}`,
         }));
     })),
@@ -411,7 +411,7 @@ function tabAcoes(s) {
   const isAttack = (a) => a.actionType === "attack" || a.attackBonus != null;
   const weapons = s.actions.filter(isAttack);
   const others = s.actions.filter((a) => !isAttack(a));
-  const out = [hpCard()];
+  const out = [hpCard(), tokenStatusLinha()];
   if (temSmite(s)) out.push(smiteCard());
   const loh = lohCard(s);
   if (loh) out.push(loh);
@@ -549,7 +549,8 @@ const BUFFS = [
   { re: /divine favou?r|favor divino/i, nome: "Favor Divino", min: 1, conc: false, dano: () => ({ notation: "1d4", damageType: "radiant" }) },
   { re: /hunter'?s mark|marca do ca[cç]ador/i, nome: "Marca do Caçador", min: 60, conc: true, dano: () => ({ notation: "1d6", damageType: "force" }) },
   { re: /sacred weapon|arma sagrada|arma consagrada/i, nome: "Arma Sagrada", min: 10, conc: false, ataque: () => Math.max(1, modCar()) },
-  { re: /^bless$|^b[eê]n[cç][aã]o$/i, nome: "Bênção", min: 1, conc: true, dado: "1d4", salva: true, alvos: 3 },
+  { re: /^bless$|^b[eê]n[cç][aã]o$/i, nome: "Bênção", min: 1, conc: true, status: "bênção", alvos: 3 },
+  { re: /^bane$|^perdi[cç][aã]o$/i, nome: "Perdição", min: 1, conc: true, status: "perdição", alvos: 3, inimigos: true },
   { re: /vow of enmity|voto de inimizade|juramento de inimizade/i, nome: "Voto de Inimizade", min: 1, conc: false, vantagem: true },
 ];
 let buffsAtivos = []; // { nome, ate, conc, dano?, ataque?, dado? }
@@ -565,20 +566,19 @@ function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
 
 // Bênção e afins em aliados: quem conjura seleciona até 3 tokens; a extensão de cada jogador ativa o efeito no próprio personagem.
 const CANAL_BUFF = "dicecloud-roller/buff";
+const CANAL_STATUS = "dicecloud-roller/status";
 async function concederBuff(b) {
   const selecao = OBR.isAvailable ? await itensSelecionados() : [];
-  const eu = await meuToken(selecao);
-  let alvos = selecao.filter((i) => i.layer === "CHARACTER");
-  if (!alvos.length) { ativarBuff(b); return; } // nada selecionado: só em quem conjurou
-  if (alvos.length > b.alvos) { setStatus(`${b.nome}: só ${b.alvos} alvos. Usei os ${b.alvos} primeiros selecionados.`, true); alvos = alvos.slice(0, b.alvos); }
-  const ate = Date.now() + b.min * 60000;
-  if (eu && alvos.some((i) => i.id === eu.id)) {
-    ativarBuff(b, { ate });
-    if (embersAtivo()) enviar(instrucoes(receitaPara(infoDe({ nome: b.nome, danos: [], ataque: false, magia: true, alcance: "", texto: "" })), null, [eu]), b.nome).catch(() => {});
-  }
-  const outros = alvos.filter((i) => !eu || i.id !== eu.id);
-  if (outros.length) await OBR.broadcast.sendMessage(CANAL_BUFF, { nome: b.nome, ids: outros.map((i) => i.id), ate, de: sheet?.name || "" }, { destination: "REMOTE" });
-  await announce(`abençoa ${alvos.map((i) => i.text?.plainText?.trim() || i.name).join(", ")}`, [b.nome, `+${b.dado} em ataques e resistências`], "");
+  const alvos = selecao.filter((i) => i.layer === "CHARACTER").slice(0, typeof b.alvos === "function" ? b.alvos() : b.alvos);
+  if (!alvos.length) return setStatus(`${b.nome}: nenhum alvo escolhido.`, true);
+  // O status vai para o token (o mestre aplica); a ficha de cada um lê o status do próprio token e soma o dado.
+  await OBR.broadcast.sendMessage(CANAL_STATUS, { add: b.status, ids: alvos.map((i) => i.id), de: sheet?.name || "", magia: b.nome }, { destination: "ALL" });
+  const eu = await meuToken([]);
+  if (eu && alvos.some((i) => i.id === eu.id) && embersAtivo()) enviar(instrucoes(receitaPara(infoDe({ nome: b.nome, danos: [], ataque: false, magia: true, alcance: "", texto: "" })), null, [eu]), b.nome).catch(() => {});
+  const nomes = alvos.map((i) => i.text?.plainText?.trim() || i.name).join(", ");
+  const efeito = { "perdição": "−1d4 em ataques e resistências", "bênção": "+1d4 em ataques e resistências", vigilante: "vantagem em resistências de INT, SAB e CAR" }[b.status] || "";
+  await announce(`${b.inimigos ? "amaldiçoa" : b.status === "bênção" ? "abençoa" : "fortalece"} ${nomes}`, [b.nome, efeito], "");
+  setStatus(`${b.nome} em ${nomes}. O status aparece no token e entra nas rolagens; o mestre tira quando acabar.`);
 }
 async function receberBuff({ nome, ids, ate, de }) {
   const b = BUFFS.find((x) => x.nome === nome);
@@ -644,6 +644,18 @@ async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "" }) {
   });
 }
 
+/** Linha na aba Combate: qual token é o seu e quais status dele entram nas rolagens. */
+function tokenStatusLinha() {
+  const linha = el("p", { class: "desc token-status" });
+  if (!OBR.isAvailable) return linha;
+  meuToken([]).then((t) => {
+    if (!t) { linha.textContent = "⚠ Não achei o seu token: dê ao token o nome do personagem ou vincule em Opções. Sem isso, os status (Bênção…) não entram nas rolagens."; linha.classList.add("aviso"); return; }
+    const st = (t.metadata?.["mesa-do-mestre/ficha"]?.cond || []).map((c) => STATUS_DADOS.find((x) => x.cond === c)).filter(Boolean);
+    linha.textContent = `Seu token: ${(t.text?.plainText || "").trim() || t.name}${st.length ? ` · ${st.map((x) => x.dado ? `${x.nome} (${x.dado})` : `${x.nome} (vantagem em resist. de INT, SAB e CAR)`).join(", ")}` : ""}`;
+  }).catch(() => {});
+  return linha;
+}
+
 /** Acertou? 1 natural erra, 20 natural acerta; com CA do alvo pela Mesa do Mestre compara; sem CA conta como acerto. */
 async function acertou(r, critico) {
   if (!r || r.nat === 1) return false;
@@ -673,6 +685,7 @@ const SALVA_DIVINA = [
   { re: /turn the unholy|expulsar (o )?profano|expulsar profanos/i, nome: "Expulsar o Profano", atr: ["SAB"], cond: "amedrontado", tipos: "corruptor|demônio|diabo|ínfero|morto-vivo|fiend|undead" },
   { re: /turn the faithless|expulsar (os )?infi[eé]is/i, nome: "Expulsar os Infiéis", atr: ["SAB"], cond: "amedrontado", tipos: "fada|corruptor|demônio|diabo|ínfero|fey|fiend" },
   { re: /nature'?s wrath|ira da natureza/i, nome: "Ira da Natureza", atr: ["FOR", "DES"], cond: "contido" },
+  { re: /abjure the extraplanar|abjurar (os )?extraplanares/i, nome: "Abjurar os Extraplanares", atr: ["SAB"], cond: "amedrontado", tipos: "aberração|celestial|elemental|fada|corruptor|demônio|diabo|ínfero|aberration|fey|fiend" },
   { re: /abjure enemy|abjurar inimigo/i, nome: "Abjurar Inimigo", atr: ["SAB"], cond: "amedrontado", desvTipos: "corruptor|demônio|diabo|ínfero|morto-vivo|fiend|undead", max: 1 },
 ];
 const cdMagia = () => sheet?.spellLists.find((l) => typeof l.dc === "number")?.dc ?? 8 + (sheet?.level >= 5 ? 3 : 2) + modCar();
@@ -724,7 +737,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const ativos = arma ? buffsValidos() : [];
       const selAlvo = ativos.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
       const bonus = ativos.reduce((t, x) => t + (x.ataque || 0), 0);
-      const dados = ativos.filter((x) => x.dado).map((x) => x.dado).join("+");
+      const dados = ativos.filter((x) => x.dado).map((x) => "+" + x.dado).join("");
       const nomes = ativos.filter((x) => x.ataque || x.dado || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
       const vant = ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
@@ -751,7 +764,18 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
   }
 }
 
+// Ações que põem status em aliados escolhidos (Vontade do Vigilante: até CAR criaturas, 1 min).
+const ACOES_STATUS = [
+  { re: /watcher'?s will|vontade do vigilante/i, nome: "Vontade do Vigilante", status: "vigilante", alvos: () => Math.max(1, modCar()) },
+];
 const useAction = async (a) => {
+  const as = ACOES_STATUS.find((x) => x.re.test(a.name));
+  if (as) {
+    const max = as.alvos();
+    if (OBR.isAvailable && !(await escolherAlvos({ titulo: `${as.nome}: quem recebe?`, max, incluirEu: true, dica: `Marque até ${max} criaturas a até 9 m (você pode se incluir).` }))) return;
+    await useAndRoll(a, `usa ${a.name}`, [ACTION_TYPES[a.actionType]], a.summary || a.description);
+    return concederBuff(as);
+  }
   const sd = SALVA_DIVINA.find((x) => x.re.test(a.name));
   const b = buffDe(a.name);
   if ((b?.vantagem || sd) && OBR.isAvailable) {
@@ -776,12 +800,14 @@ const castSpell = async (sp) => {
   const b = buffDe(sp.name);
   if (!b) return useAndRoll0(sp);
   if (b.alvos && OBR.isAvailable) {
-    const alvos = await escolherAlvos({ titulo: `Quem recebe a ${b.nome}?`, max: b.alvos, incluirEu: true, dica: `Marque até ${b.alvos} criaturas (você pode se incluir).` });
+    const alvos = await escolherAlvos(b.inimigos
+      ? { titulo: `${b.nome}: em quem?`, max: b.alvos, incluirEu: false, dica: `Marque até ${b.alvos} criaturas. Elas fazem resistência de Carisma; tire o status de quem passar.` }
+      : { titulo: `Quem recebe a ${b.nome}?`, max: b.alvos, incluirEu: true, dica: `Marque até ${b.alvos} criaturas (você pode se incluir).` });
     if (!alvos) return; // cancelou: não conjura
   }
   // Favor Divino, Marca do Caçador…: o dano vem nos acertos, não na hora de conjurar.
   await useAndRoll0(b.dano ? { ...sp, damages: [] } : sp);
-  if (b.alvos) await concederBuff(b);
+  if (b.status) await concederBuff(b);
   else ativarBuff(b);
 };
 function armarPelaMagia(sp) {
@@ -1035,7 +1061,7 @@ async function onDicePlusResult(data) {
     const kept = d20s.find((d) => d.kept)?.value ?? (typeof result.totalValue === "number" ? result.totalValue - p.mod : values[0]);
     outcome = d20Result(values.length ? values : [kept], kept, p.mod);
     if (p.extraDados && typeof result.totalValue === "number") {
-      outcome.detail += ` + ${p.extraDados} [${result.totalValue - outcome.total}]`;
+      outcome.detail += ` ${p.extraDados} [${result.totalValue - outcome.total}]`;
       outcome.total = result.totalValue;
     }
   } else {
@@ -1073,17 +1099,40 @@ async function useDicePlus() {
 }
 
 /** d20 + modificador. Vantagem: o seletor manda; em "Normal" vale o que a ficha define. */
+// Status no token (aplicados pelo mestre no menu do token ou pela Bênção conjurada): somam dados nas rolagens.
+const STATUS_DADOS = [
+  { cond: "bênção", nome: "Bênção", dado: "+1d4", em: ["ataque", "resistencia"] },
+  { cond: "perdição", nome: "Perdição", dado: "-1d4", em: ["ataque", "resistencia"] },
+  { cond: "orientação", nome: "Orientação", dado: "+1d4", em: ["teste"] },
+  { cond: "vigilante", nome: "Vontade do Vigilante", dado: "", em: [], vantagemResist: /int|wis|sab|cha|car/i },
+];
+async function statusDoToken() {
+  if (!OBR.isAvailable) return [];
+  const t = await meuToken([]).catch(() => null);
+  return t?.metadata?.["mesa-do-mestre/ficha"]?.cond || [];
+}
+const tipoDaRolagem = (label) => /\(ataque/.test(label) ? "ataque" : /^Resist/.test(label) ? "resistencia" : /^Iniciativa/.test(label) ? "iniciativa" : "teste";
+
 async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "") {
+  const tipo = tipoDaRolagem(label);
+  const conds = await statusDoToken();
+  const vig = tipo === "resistencia" && conds.map((c) => STATUS_DADOS.find((x) => x.cond === c)).find((x) => x?.vantagemResist?.test(label));
+  if (vig) { sheetAdvantage = sheetAdvantage < 0 ? 0 : 1; label += ` + ${vig.nome}`; }
+  const st = conds.map((c) => STATUS_DADOS.find((x) => x.cond === c && x.em.includes(tipo))).filter(Boolean);
+  if (st.length) {
+    extraDados += st.map((x) => x.dado).join("");
+    label += ` + ${st.map((x) => x.nome).join(", ")}`;
+  }
   const effective = mode !== "normal" ? mode : sheetAdvantage > 0 ? "adv" : sheetAdvantage < 0 ? "dis" : "normal";
   const fullLabel = label + (effective === "adv" ? " (vantagem)" : effective === "dis" ? " (desvantagem)" : "");
   if (await useDicePlus()) {
     const dice = effective === "adv" ? "2d20kh1" : effective === "dis" ? "2d20kl1" : "1d20";
-    return sendToDicePlus(`${dice}${extraDados ? "+" + extraDados : ""}${mod >= 0 ? "+" : "-"}${Math.abs(mod)}`, { label: fullLabel, mod, kind: "d20", extraDados });
+    return sendToDicePlus(`${dice}${extraDados}${mod >= 0 ? "+" : "-"}${Math.abs(mod)}`, { label: fullLabel, mod, kind: "d20", extraDados });
   }
   const outcome = rollD20(mod, effective);
   if (extraDados) {
     const ex = rollNotation(extraDados);
-    if (ex) { outcome.total += ex.total; outcome.detail += ` + ${extraDados} [${ex.total}]`; }
+    if (ex) { outcome.total += ex.total; outcome.detail += ` ${extraDados} [${ex.total}]`; }
   }
   await publish({ label: fullLabel, ...outcome });
   return outcome;
@@ -1271,6 +1320,12 @@ if (OBR.isAvailable) {
     OBR.theme.onChange(applyTheme);
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
     OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
+    let assinaturaStatus = "";
+    OBR.scene.items.onChange(async () => {
+      if (!sheet) return;
+      const sig = JSON.stringify(await statusDoToken());
+      if (sig !== assinaturaStatus) { assinaturaStatus = sig; if (tab === "acoes") render(); }
+    });
     OBR.broadcast.onMessage(`${SOURCE}/roll-result`, (event) => onDicePlusResult(event.data));
     OBR.broadcast.onMessage(`${SOURCE}/roll-error`, (event) => {
       const p = pending.get(event.data?.rollId);

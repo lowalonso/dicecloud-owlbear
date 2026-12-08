@@ -60,6 +60,8 @@ const RECEITAS = [
   [/hold (person|monster)|imobilizar|paralisar pessoa|paralisar monstro/, { kind: "area", id: "generic.marker.stun.1", size: "alvo" }],
   [/hunter'?s mark|marca do cacador/, { kind: "area", id: "hunters_mark.pulse", size: "alvo" }],
   [/\bhex\b|bruxaria|^maldicao$|rogar praga/, { kind: "area", id: "generic.marker.horror.2", size: "alvo" }],
+  [/watcher'?s will|vontade do vigilante/, { kind: "area", id: "generic.marker.simple.blue.complete", size: "alvo", selfIfAlone: true }],
+  [/abjure the extraplanar|abjurar (os )?extraplanares/, { kind: "area", id: "divine_smite.caster", radius: 30, soEmMim: true }],
   [/divine favou?r|favor divino/, { kind: "area", id: "divine_smite.caster", size: "alvo", soEmMim: true }],
   [/sacred weapon|arma sagrada|arma consagrada/, { kind: "area", id: "divine_smite.caster", size: "alvo", soEmMim: true }],
   [/vow of enmity|voto de inimizade|juramento de inimizade/, { kind: "area", id: "generic.marker.simple.red.complete", size: "alvo" }],
