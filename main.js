@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.39";
-import { createSync } from "./ddp.js?v=2.1.39";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.39";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.39";
+} from "./dicecloud.js?v=2.1.40";
+import { createSync } from "./ddp.js?v=2.1.40";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.40";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.40";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -477,7 +477,7 @@ function actionCard(a, prefix) {
   return entryCard({
     key: `${prefix}:${a.id}`,
     title: a.name,
-    tags: [usesTag(a)],
+    tags: [usesTag(a), maestriaDe(a) && { text: MAESTRIAS[maestriaDe(a)][0], cls: "accent" }],
     sub: (buffDe(a.name)?.fixo ? "ação bônus · +proficiência de dano e crítico com 19 no alvo amaldiçoado" : RE_LAMENTOS.test(a.name) && nivelLadino(sheet) ? `${Math.ceil(Math.ceil(nivelLadino(sheet) / 2) / 2)}d6 necrótico em outra criatura, depois do Ataque Furtivo` : rollSummary(a)) || ACTION_TYPES[a.actionType] || "",
     use: el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
     body: [rollChips(a), a.summary && paragrafoPt(a.summary), a.description && paragrafoPt(a.description)],
@@ -496,6 +496,8 @@ function tabAcoes(s) {
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
   if (mc) out.push(mc);
+  const ma = maestriaCard(s);
+  if (ma) out.push(ma);
   const cdc = cdCard(s);
   if (cdc) out.push(cdc);
   const loh = lohCard(s);
@@ -667,6 +669,133 @@ function furtivoCard(s) {
     el("button", { class: furtivoArmado ? "chip-btn" : "use-btn", text: furtivoArmado ? "Cancelar" : "Armar", onclick: () => { furtivoArmado = !furtivoArmado; render(); } }));
 }
 const RE_LAMENTOS = /wails from the grave$|lamentos da tumba/i;
+
+// ---------- Maestria em armas (regra de 2024, usada na mesa) ----------
+const MAESTRIAS = {
+  cleave: ["Trespassar", "No acerto: pode fazer outro ataque com a arma contra outra criatura a até 1,5 m do alvo (sem somar o modificador no dano). 1 vez por turno."],
+  graze: ["Raspão", "No erro: o alvo leva dano igual ao seu modificador de atributo, do mesmo tipo da arma."],
+  nick: ["Ágil", "O ataque extra da arma leve sai junto da ação de Ataque, sem gastar a ação bônus. 1 vez por turno."],
+  push: ["Empurrar", "No acerto: empurra o alvo (Grande ou menor) 3 m para longe de você."],
+  sap: ["Enfraquecer", "No acerto: o alvo tem desvantagem na próxima jogada de ataque antes do seu próximo turno."],
+  slow: ["Lentidão", "No acerto com dano: o deslocamento do alvo cai 3 m até o começo do seu próximo turno."],
+  topple: ["Derrubar", "No acerto: o alvo faz resistência de Constituição ou cai Caído."],
+  vex: ["Irritar", "No acerto com dano: você tem vantagem no próximo ataque contra esse alvo até o fim do seu próximo turno."],
+};
+// Arma → maestria (Livro do Jogador 2024). Ordem importa: "hand crossbow" antes de "crossbow".
+const ARMA_MAESTRIA = [
+  [/hand crossbow|besta de m[aã]o/i, "vex"], [/light crossbow|besta leve/i, "slow"], [/heavy crossbow|besta pesada/i, "push"],
+  [/longbow|arco longo/i, "slow"], [/shortbow|arco curto/i, "vex"], [/blowgun|zarabatana/i, "vex"], [/sling|funda/i, "slow"], [/dart|dardo/i, "vex"],
+  [/greatclub|clava grande/i, "push"], [/club|clava/i, "slow"], [/dagger|adaga/i, "nick"], [/handaxe|machadinha/i, "vex"], [/javelin|azagaia|dardo de arremesso/i, "slow"],
+  [/light hammer|martelo leve/i, "nick"], [/mace|ma[cç]a/i, "sap"], [/quarterstaff|bord[aã]o|cajado/i, "topple"], [/sickle|foice curta|foicinha/i, "nick"], [/spear|lan[cç]a(?! de)/i, "sap"],
+  [/battleaxe|machado de batalha/i, "topple"], [/flail|mangual/i, "sap"], [/glaive|glaive/i, "graze"], [/greataxe|machado grande/i, "cleave"], [/greatsword|espada grande|montante/i, "graze"],
+  [/halberd|alabarda/i, "cleave"], [/lance|lan[cç]a de montaria/i, "topple"], [/longsword|espada longa/i, "sap"], [/maul|malho/i, "topple"], [/morningstar|estrela da manh[aã]/i, "sap"],
+  [/pike|pique/i, "push"], [/rapier|rapieira|florete/i, "vex"], [/double.?bladed scimitar|cimitarra de l[aâ]mina dupla/i, "graze"], [/scimitar|cimitarra/i, "nick"],
+  [/shortsword|espada curta/i, "vex"], [/trident|tridente/i, "topple"], [/warhammer|martelo de guerra/i, "push"], [/war ?pick|picareta de guerra/i, "sap"], [/whip|chicote/i, "slow"],
+  [/musket|mosquete/i, "slow"], [/pistol|pistola/i, "vex"],
+];
+const MAESTRIA_KEY = "dicecloud-roller/maestria"; // { [idDaFicha]: [armas escolhidas] }
+const baseArma = (nome) => String(nome || "").replace(/^.*? - /, "").replace(/\(.*?\)|\+\d+/g, "").trim();
+const maestriaDaArma = (nome) => ARMA_MAESTRIA.find(([re]) => re.test(baseArma(nome)))?.[1] || null;
+/** Quantas maestrias a classe dá (2024): Guerreiro 3/4/5/6, Bárbaro 2/3/4, Paladino, Patrulheiro e Ladino 2. */
+function qtdMaestrias(s) {
+  let n = 0;
+  for (const c of s?.classes || []) {
+    const l = c.level || 0;
+    if (/fighter|guerreiro/i.test(c.name)) n += l >= 16 ? 6 : l >= 10 ? 5 : l >= 4 ? 4 : 3;
+    else if (/barbarian|b[aá]rbaro/i.test(c.name)) n += l >= 10 ? 4 : l >= 4 ? 3 : 2;
+    else if (/paladin|ranger|patrulheiro|rogue|ladino/i.test(c.name)) n += 2;
+  }
+  return n;
+}
+/** Armas que o personagem tem (equipadas primeiro), uma por nome. */
+function armasComMaestria(s) {
+  const vistas = new Map();
+  for (const a of [...s.actions, ...s.items.flatMap((i) => i.actions)]) {
+    if (a.attackBonus == null) continue;
+    const b = baseArma(a.name);
+    if (b && maestriaDaArma(a.name) && !vistas.has(b.toLowerCase())) vistas.set(b.toLowerCase(), b);
+  }
+  return [...vistas.values()];
+}
+let maestriaSala = {};
+function maestriasEscolhidas(s) {
+  const n = qtdMaestrias(s);
+  if (!n) return [];
+  const salvas = maestriaSala[extractCreatureId(config.link)] || store.get(MAESTRIA_KEY, {})[extractCreatureId(config.link)];
+  const armas = armasComMaestria(s);
+  return (salvas || armas).filter((x) => armas.some((a) => a.toLowerCase() === x.toLowerCase())).slice(0, n);
+}
+async function salvarMaestrias(lista) {
+  const ficha = extractCreatureId(config.link);
+  maestriaSala = { ...maestriaSala, [ficha]: lista };
+  store.set(MAESTRIA_KEY, { ...store.get(MAESTRIA_KEY, {}), [ficha]: lista });
+  render();
+  if (OBR.isAvailable) {
+    const atual = (await OBR.room.getMetadata())[MAESTRIA_KEY] || {};
+    await OBR.room.setMetadata({ [MAESTRIA_KEY]: { ...atual, [ficha]: lista } });
+  }
+}
+const maestriaDe = (a) => {
+  if (!sheet || a.attackBonus == null) return null;
+  const b = baseArma(a.name).toLowerCase();
+  return maestriasEscolhidas(sheet).some((x) => x.toLowerCase() === b) ? maestriaDaArma(a.name) : null;
+};
+let editandoMaestria = false;
+function maestriaCard(s) {
+  const n = qtdMaestrias(s);
+  if (!n) return null;
+  const esc = maestriasEscolhidas(s);
+  const armas = armasComMaestria(s);
+  const rot = (arma) => { const m = maestriaDaArma(arma); return `${tr(arma)}: ${MAESTRIAS[m][0]} (${m[0].toUpperCase() + m.slice(1)})`; };
+  return el("div", { class: "card smite" },
+    el("b", { text: `⚔️ Maestria em armas (${esc.length}/${n})` }),
+    ...(editandoMaestria
+      ? [el("p", { class: "desc", text: `Escolha até ${n}. Pode trocar uma arma a cada descanso longo.` }),
+        ...armas.map((arma) => {
+          const on = esc.some((x) => x.toLowerCase() === arma.toLowerCase());
+          return el("div", { class: "linha" }, el("span", { class: "desc", text: rot(arma) }),
+            el("button", { class: on ? "chip-btn heal" : "chip-btn", text: on ? "✓ escolhida" : "Escolher", disabled: !on && esc.length >= n,
+              onclick: () => salvarMaestrias(on ? esc.filter((x) => x.toLowerCase() !== arma.toLowerCase()) : [...esc, arma]) }));
+        }),
+        el("button", { class: "use-btn", text: "Pronto", onclick: () => { editandoMaestria = false; render(); } })]
+      : [...esc.map((arma) => el("p", { class: "desc", text: `${rot(arma)} · ${MAESTRIAS[maestriaDaArma(arma)][1]}` })),
+        el("button", { class: "chip-btn", text: "Trocar armas", onclick: () => { editandoMaestria = true; render(); } })]));
+}
+/** Mod. de atributo da arma: à distância usa Des; acuidade, o maior entre For e Des; senão For. */
+function modDaArma(a) {
+  const mod = (re) => sheet.abilities.find((x) => re.test(x.key || x.name))?.mod ?? 0;
+  const forc = mod(/^str|^for/i), des = mod(/^dex|^des/i);
+  const nome = baseArma(a.name);
+  if (/bow|crossbow|sling|blowgun|dart|arco|besta|funda|zarabatana|dardo/i.test(nome)) return des;
+  if (/rapier|dagger|scimitar|shortsword|whip|rapieira|adaga|cimitarra|espada curta|chicote/i.test(nome)) return Math.max(forc, des);
+  return forc;
+}
+async function aplicarMaestria(a, acertou) {
+  const m = maestriaDe(a);
+  if (!m) return;
+  const [nome, regra] = MAESTRIAS[m];
+  const prof = sheet.modifiers.find((x) => /proficiency/i.test(x.key || x.name))?.value || 2;
+  const alvo = (await alvosAtuais())[0];
+  const nomeAlvo = alvo?.text?.plainText?.trim() || alvo?.name || "";
+  if (!acertou) {
+    if (m !== "graze") return;
+    const dano = modDaArma(a);
+    if (dano <= 0) return;
+    const tipo = a.damages.find((d) => d.damageType && d.damageType !== "healing")?.damageType || "";
+    setStatus(`Maestria ${nome}: mesmo errando, ${dano} de dano ${damagePt(tipo)}.`);
+    return publish({ kind: "resultado", res: "dano", label: `${tr(a.name)}: ${nome} (maestria, errou)`, sub: `${dano} ${damagePt(tipo)}`, total: dano, cura: false });
+  }
+  if (m === "graze" || m === "nick") return;
+  let texto = regra.replace(/^No acerto( com dano)?: /, "");
+  if (m === "topple") texto = `${nomeAlvo || "O alvo"} faz resistência de Constituição CD ${8 + modDaArma(a) + prof} ou cai Caído.`;
+  if (m === "vex") {
+    buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Irritar");
+    buffsAtivos.push({ nome: "Irritar", ate: Date.now() + 6 * 60000, vantagem: true, umaVez: true, qualquerAtaque: true, alvo: alvo ? { id: alvo.id, nome: nomeAlvo } : null });
+    render();
+  }
+  setStatus(`Maestria ${nome}: ${texto}`);
+  await announce(`${nome} (maestria)`, [tr(a.name), nomeAlvo && `em ${nomeAlvo}`], texto);
+}
 
 // ---------- Munição: flechas, virotes e balas; cada disparo gasta 1 da munição escolhida ----------
 const MUN_KEY = "dicecloud-roller/municao"; // { [tipo]: id do item escolhido }
@@ -1097,8 +1226,8 @@ function pendenteCard() {
   const fim = async (acertouMesmo) => {
     ataquePendente = null;
     render();
-    if (acertouMesmo) await rolarDanos(p.a, p);
-    else await publish({ kind: "resultado", res: "erro", label: tr(p.a.name), sub: `ataque ${p.atk.total}`, total: p.atk.total });
+    if (acertouMesmo) { await rolarDanos(p.a, p); if (!p.isSpell) await aplicarMaestria(p.a, true).catch(() => {}); }
+    else { await publish({ kind: "resultado", res: "erro", label: tr(p.a.name), sub: `ataque ${p.atk.total}`, total: p.atk.total }); if (!p.isSpell) aplicarMaestria(p.a, false).catch(() => {}); }
   };
   return el("div", { class: "card smite armada pendente" },
     el("b", { text: `🎯 ${tr(p.a.name)}: ataque ${p.atk.total}${p.critico ? " (crítico)" : ""}` }),
@@ -1262,6 +1391,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     if (!atk) { await rolarDanos(a, { critico, isSpell, fx, magMun }); return; }
     const res = await resultadoAtaque(atk, critico);
     if (res === "erro") {
+      aplicarMaestria(a, false).catch(() => {});
       if (laminaArmada && !isSpell) { setStatus(`Errou: ${laminaArmada.nome} se perdeu.`); laminaArmada = null; render(); }
       await publish({ kind: "resultado", res: "erro", label: tr(a.name), sub: atk.nat === 1 ? "1 natural" : `ataque ${atk.total}`, total: atk.total });
       if (smite) setStatus(`Errou: ${smite.nome} continua armada.`);
@@ -1275,6 +1405,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       return;
     }
     await rolarDanos(a, { critico, isSpell, fx, atk, magMun, semAlvo: res === "semAlvo" });
+    if (!isSpell) await aplicarMaestria(a, true).catch(() => {});
   } finally {
     busy = false;
     if (warning) setStatus(warning, true);
@@ -2031,7 +2162,8 @@ if (OBR.isAvailable) {
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
     OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
     aplicarFichaDoMestre(await OBR.room.getMetadata()).catch(() => {});
-    OBR.room.onMetadataChange((m) => { aplicarFichaDoMestre(m).catch(() => {}); aplicarMoedasDaSala(m).catch(() => {}); });
+    OBR.room.onMetadataChange((m) => { aplicarFichaDoMestre(m).catch(() => {}); aplicarMoedasDaSala(m).catch(() => {}); maestriaSala = m[MAESTRIA_KEY] || {}; });
+    OBR.room.getMetadata().then((m) => { maestriaSala = m[MAESTRIA_KEY] || {}; render(); }).catch(() => {});
     OBR.party.onChange(async () => { if ((await OBR.player.getRole()) === "GM") desenharFichasDoMestre((await OBR.room.getMetadata())[FICHAS_KEY] || {}); });
     let assinaturaStatus = "";
     OBR.scene.items.onChange(async () => {
