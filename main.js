@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.38";
-import { createSync } from "./ddp.js?v=2.1.38";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.38";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.38";
+} from "./dicecloud.js?v=2.1.39";
+import { createSync } from "./ddp.js?v=2.1.39";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.39";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.39";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -152,6 +152,7 @@ function counter(id, base) {
 function setCounter(id, field, base, value) {
   overrides[id] = { v: value, base };
   store.set(OVR_KEY, overrides);
+  salvarNaSala();
   render();
   if (!config.token || id.startsWith("local-")) return;
   clearTimeout(writeTimers.get(id));
@@ -172,7 +173,7 @@ const allActions = (s) => [...s.actions, ...s.spells, ...s.items.flatMap((i) => 
 
 /** Depois de recarregar a ficha: descarta ajustes locais que o DiceCloud já superou. */
 function pruneOverrides(s) {
-  const bases = new Map([...allPools(s).map((p) => [p.id, p.damage]), ...allActions(s).map((a) => [a.id, a.usesUsed])]);
+  const bases = new Map([...allPools(s).map((p) => [p.id, p.damage]), ...allActions(s).map((a) => [a.id, a.usesUsed]), ...s.items.filter((i) => i.id).map((i) => [i.id, i.quantity])]);
   for (const [id, o] of Object.entries(overrides)) {
     if (!bases.has(id)) delete overrides[id];
     else if (o.base !== bases.get(id)) {
@@ -423,7 +424,7 @@ function poolsCard(s) {
         el("button", { class: "btn", text: "Descanso longo", onclick: () => rest("long") })),
       el("div", { class: `sync-note${config.token ? " on" : ""}`, text: config.token
         ? "Alterações salvas na ficha do DiceCloud"
-        : "Alterações só neste navegador (entre no DiceCloud em Opções para salvar)" })),
+        : OBR.isAvailable ? "Alterações salvas na sala do Owlbear (entre no DiceCloud em Opções para gravar na ficha)" : "Alterações só neste navegador (entre no DiceCloud em Opções para salvar)" })),
   ];
 }
 
@@ -1465,9 +1466,67 @@ function tabMagias(s) {
   return out;
 }
 
+// ---------- Moedas: pôr e tirar, salvo na sala do Owlbear (vale em qualquer aparelho) e no DiceCloud se entrou ----------
+const MOEDAS = [["platinum", "PL", 10], ["gold", "PO", 1], ["electrum", "PE", 0.5], ["silver", "PP", 0.1], ["copper", "PC", 0.01]];
+const MOEDAS_KEY = "dicecloud-roller/salvo"; // { [idDaFicha]: { [idDaPropriedade]: { v, base } } }
+const moedaDe = (i) => MOEDAS.find(([k]) => new RegExp(`^${k} (pieces?|coins?)$|^${k}$`, "i").test((i.nomeBase || i.name || "").trim()));
+const moedas = (s) => (s?.items || []).filter((i) => i.id && moedaDe(i));
+// O que não vai para o DiceCloud (jogador não entrou) fica salvo na sala: vida, espaços, usos, flechas, moedas.
+// Vale em qualquer aparelho e sobrevive a fechar o navegador.
+let salvarTimer;
+function salvarNaSala() {
+  if (!OBR.isAvailable || !sheet || config.token) return;
+  clearTimeout(salvarTimer);
+  salvarTimer = setTimeout(async () => {
+    try {
+      const ficha = extractCreatureId(config.link);
+      if (!ficha) return;
+      const atual = (await OBR.room.getMetadata())[MOEDAS_KEY] || {};
+      await OBR.room.setMetadata({ [MOEDAS_KEY]: { ...atual, [ficha]: { ...overrides } } });
+    } catch (err) { console.warn("[sala]", err); }
+  }, 600);
+}
+async function aplicarMoedasDaSala(meta) {
+  if (!OBR.isAvailable || !sheet || config.token) return;
+  const sala = (meta || (await OBR.room.getMetadata()))[MOEDAS_KEY]?.[extractCreatureId(config.link)] || {};
+  const bases = new Map([...allPools(sheet).map((p) => [p.id, p.damage]), ...allActions(sheet).map((a) => [a.id, a.usesUsed]), ...sheet.items.filter((i) => i.id).map((i) => [i.id, i.quantity])]);
+  let mudou = false;
+  for (const [id, o] of Object.entries(sala)) {
+    if (!bases.has(id) || o.base !== bases.get(id)) continue; // a ficha mudou no DiceCloud depois: vale a ficha
+    if (overrides[id]?.v !== o.v) { overrides[id] = { ...o }; mudou = true; }
+  }
+  if (mudou) { store.set(OVR_KEY, overrides); render(); }
+}
+let moedaQtd = 1;
+function moedasCard(s) {
+  const ms = moedas(s);
+  if (!ms.length) return null;
+  const total = ms.reduce((t, m) => t + qtd(m) * moedaDe(m)[2], 0);
+  const mexer = async (m, sinal) => {
+    const n = Math.max(1, Math.floor(Number(moedaQtd) || 1));
+    const antes = qtd(m);
+    const depois = Math.max(0, antes + sinal * n);
+    if (depois === antes) return setStatus(`Sem ${moedaDe(m)[1]} para tirar.`, true);
+    setCounter(m.id, "quantity", m.quantity, depois);
+    await announce(`${sinal > 0 ? "recebe" : "gasta"} ${Math.abs(depois - antes)} ${moedaDe(m)[1]}`, [`agora ${depois} ${moedaDe(m)[1]}`], "");
+  };
+  return el("div", { class: "card smite" },
+    el("b", { text: `💰 Moedas · total ${Number(total.toFixed(2)).toLocaleString("pt-BR")} PO` }),
+    el("div", { class: "linha" },
+      el("span", { class: "desc", text: "Quantidade:" }),
+      el("input", { type: "number", min: "1", value: String(moedaQtd), class: "moeda-qtd", style: "width:5em", oninput: (e) => { moedaQtd = e.target.value; } })),
+    ms.map((m) => el("div", { class: "linha" },
+      el("span", { class: "desc", text: `${moedaDe(m)[1]}: ${qtd(m)}` }),
+      el("button", { class: "chip-btn", text: "− tirar", onclick: () => mexer(m, -1) }),
+      el("button", { class: "chip-btn heal", text: "+ pôr", onclick: () => mexer(m, 1) }))),
+    el("p", { class: "note small", text: config.token ? "Salvo na sala e no DiceCloud." : "Salvo na sala do Owlbear (vale em qualquer aparelho). Entre no DiceCloud em Opções para gravar na ficha." }));
+}
+
 function tabItens(s) {
   if (!s.items.length) return [el("div", { class: "empty" }, el("b", { text: "Inventário vazio" }))];
   const out = [];
+  const mc = moedasCard(s);
+  if (mc) out.push(mc);
   const groups = new Map();
   for (const it of s.items) groups.set(it.container, [...(groups.get(it.container) || []), it]);
   for (const [container, items] of groups) {
@@ -1789,6 +1848,7 @@ async function loadSheet({ silent = false } = {}) {
     gravarCaNoToken().catch(() => {});
     lastText = text;
     pruneOverrides(sheet);
+    aplicarMoedasDaSala().catch(() => {});
     render();
     if (!silent) setStatus("");
   } catch (err) {
@@ -1971,7 +2031,7 @@ if (OBR.isAvailable) {
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
     OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
     aplicarFichaDoMestre(await OBR.room.getMetadata()).catch(() => {});
-    OBR.room.onMetadataChange((m) => aplicarFichaDoMestre(m).catch(() => {}));
+    OBR.room.onMetadataChange((m) => { aplicarFichaDoMestre(m).catch(() => {}); aplicarMoedasDaSala(m).catch(() => {}); });
     OBR.party.onChange(async () => { if ((await OBR.player.getRole()) === "GM") desenharFichasDoMestre((await OBR.room.getMetadata())[FICHAS_KEY] || {}); });
     let assinaturaStatus = "";
     OBR.scene.items.onChange(async () => {
