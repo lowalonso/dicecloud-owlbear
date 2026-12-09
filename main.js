@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.37";
-import { createSync } from "./ddp.js?v=2.1.37";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.37";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.37";
+} from "./dicecloud.js?v=2.1.38";
+import { createSync } from "./ddp.js?v=2.1.38";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.38";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.38";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -493,6 +493,8 @@ function tabAcoes(s) {
   if (fc) out.push(fc);
   const ta = tiroArcanoCard(s);
   if (ta) out.push(...ta);
+  const mc = municaoCard(s);
+  if (mc) out.push(mc);
   const cdc = cdCard(s);
   if (cdc) out.push(cdc);
   const loh = lohCard(s);
@@ -664,6 +666,47 @@ function furtivoCard(s) {
     el("button", { class: furtivoArmado ? "chip-btn" : "use-btn", text: furtivoArmado ? "Cancelar" : "Armar", onclick: () => { furtivoArmado = !furtivoArmado; render(); } }));
 }
 const RE_LAMENTOS = /wails from the grave$|lamentos da tumba/i;
+
+// ---------- Munição: flechas, virotes e balas; cada disparo gasta 1 da munição escolhida ----------
+const MUN_KEY = "dicecloud-roller/municao"; // { [tipo]: id do item escolhido }
+let municaoSel = store.get(MUN_KEY, {});
+const tipoMunicao = (nome) => /arrow|flecha/i.test(nome) ? "flecha" : /bolt|virote/i.test(nome) ? "virote" : /bullet|bala/i.test(nome) ? "bala" : /needle|agulha/i.test(nome) ? "agulha" : "";
+const tipoDaArma = (nome) => /throw|arremess/i.test(nome) ? "" : /crossbow|besta/i.test(nome) ? "virote" : /bow|arco/i.test(nome) ? "flecha" : /sling|funda/i.test(nome) ? "bala" : /blowgun|zarabatana/i.test(nome) ? "agulha" : "";
+const municoes = (s) => (s?.items || []).filter((i) => i.id && tipoMunicao(i.nomeBase || i.name) && !/quiver|aljava|case|estojo|pouch|bolsa/i.test(i.nomeBase || i.name));
+const qtd = (i) => counter(i.id, i.quantity);
+const bonusMunicao = (i) => Number((i?.nomeBase || i?.name || "").match(/\+(\d)/)?.[1] || 0);
+function municaoDe(tipo) {
+  const ops = municoes(sheet).filter((i) => tipoMunicao(i.nomeBase || i.name) === tipo);
+  return ops.find((i) => i.id === municaoSel[tipo]) || ops.find((i) => !bonusMunicao(i) && qtd(i) > 0) || ops.find((i) => qtd(i) > 0) || ops[0] || null;
+}
+function municaoCard(s) {
+  const ops = municoes(s);
+  const temArma = s.actions.some((a) => tipoDaArma(a.name));
+  if (!ops.length && !temArma) return null;
+  return el("div", { class: "card smite" },
+    el("b", { text: "🏹 Munição" }),
+    ops.length ? null : el("p", { class: "desc", text: "Nenhuma flecha ou virote no inventário do DiceCloud." }),
+    ops.map((i) => {
+      const tipo = tipoMunicao(i.nomeBase || i.name);
+      const usando = municaoDe(tipo) === i;
+      const varias = ops.filter((o) => tipoMunicao(o.nomeBase || o.name) === tipo).length > 1;
+      return el("div", { class: "linha" },
+        el("span", { class: "desc", text: `${tr(i.nomeBase || i.name)}: ${qtd(i)}${usando && varias ? " · usando" : ""}` }),
+        varias && !usando && el("button", { class: "chip-btn", text: "Usar estas", onclick: () => { municaoSel[tipo] = i.id; store.set(MUN_KEY, municaoSel); render(); } }),
+        el("button", { class: "chip-btn", text: "−1", onclick: () => setCounter(i.id, "quantity", i.quantity, Math.max(0, qtd(i) - 1)) }),
+        el("button", { class: "chip-btn heal", text: "+1", onclick: () => setCounter(i.id, "quantity", i.quantity, qtd(i) + 1) }));
+    }));
+}
+/** Disparo com arco/besta/funda: gasta 1 da munição escolhida. Devolve o bônus mágico dela (+1 etc.). */
+function gastarMunicao(a) {
+  const tipo = tipoDaArma(a.name);
+  if (!tipo) return 0;
+  const m = municaoDe(tipo);
+  if (!m) return 0;
+  if (qtd(m) <= 0) { setTimeout(() => setStatus(`Sem ${tr(m.nomeBase || m.name)}! Ajuste a contagem na aba Combate.`, true), 3500); return 0; }
+  setCounter(m.id, "quantity", m.quantity, qtd(m) - 1);
+  return bonusMunicao(m);
+}
 
 // ---------- Tiro Arcano (Arqueiro Arcano): arma a opção, ela entra no próximo acerto com arco ----------
 const ehTiroArcano = (a) => a.consumes?.some((c) => /arcaneshot/i.test(c.key));
@@ -1065,7 +1108,7 @@ function pendenteCard() {
 }
 
 /** Rola todos os danos do acerto (arma, Favor Divino, Marca, destruição) e publica a soma para a mesa. */
-async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk = null, semAlvo = false } = {}) {
+async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk = null, semAlvo = false, magMun = 0 } = {}) {
   const partes = [];
   const anota = (o, rotulo) => { if (o && typeof o.total === "number") partes.push({ total: o.total, rotulo }); };
   let cura = false;
@@ -1086,6 +1129,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     const alvo = cand.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
     const porAcerto = cand.filter((x) => valeContra(x, alvo));
     if (porAcerto.length && fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
+    if (magMun) partes.push({ total: magMun, rotulo: "(munição mágica)" });
     for (const x of porAcerto) {
       if (x.fixo) { partes.push({ total: x.fixo, rotulo: `(${x.nome})` }); continue; }
       const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
@@ -1194,6 +1238,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     const fx = await efeitoDe(a, isSpell);
     let critico = false;
     let atk = null;
+    const magMun = isSpell ? 0 : gastarMunicao(a); // flecha +1: soma no ataque e no dano
     if (a.attackBonus != null) {
       const arma = !isSpell;
       const todos = buffsValidos().filter((x) => arma || x.qualquerAtaque);
@@ -1206,14 +1251,14 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
       const usados = ativos.filter((x) => x.umaVez && x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id));
       if (usados.length) { buffsAtivos = buffsAtivos.filter((x) => !usados.includes(x)); }
-      const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""})`, a.attackBonus + bonus, vant, dados);
+      const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""}${magMun ? ` + munição +${magMun}` : ""})`, a.attackBonus + bonus + magMun, vant, dados);
       const crit19 = ativos.some((x) => x.crit19);
       if (crit19 && r && r.natural === 19 && r.nat !== 20) r.nat = 20; // Maldição do Hexblade: crítico com 19
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
       atk = r;
     }
-    if (!atk) { await rolarDanos(a, { critico, isSpell, fx }); return; }
+    if (!atk) { await rolarDanos(a, { critico, isSpell, fx, magMun }); return; }
     const res = await resultadoAtaque(atk, critico);
     if (res === "erro") {
       if (laminaArmada && !isSpell) { setStatus(`Errou: ${laminaArmada.nome} se perdeu.`); laminaArmada = null; render(); }
@@ -1223,12 +1268,12 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     }
     if (res === "?") {
       // Sem alvo com CA conhecida: o jogador (ou o mestre) confirma e só então rola o dano.
-      ataquePendente = { a, critico, isSpell, fx, atk, em: Date.now() };
+      ataquePendente = { a, critico, isSpell, fx, atk, magMun, em: Date.now() };
       setStatus(`Ataque ${atk.total}: o alvo não tem CA na Mesa. Confirme se acertou para rolar o dano.`);
       render();
       return;
     }
-    await rolarDanos(a, { critico, isSpell, fx, atk, semAlvo: res === "semAlvo" });
+    await rolarDanos(a, { critico, isSpell, fx, atk, magMun, semAlvo: res === "semAlvo" });
   } finally {
     busy = false;
     if (warning) setStatus(warning, true);

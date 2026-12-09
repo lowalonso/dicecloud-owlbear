@@ -245,7 +245,9 @@ export function parseCreature(data) {
     .map((p) => {
       const quantity = num(p.quantity, 1);
       return {
+        id: p._id,
         name: (quantity !== 1 && p.plural) || p.name || "Item",
+        nomeBase: p.name || "",
         quantity,
         equipped: !!p.equipped,
         attuned: !!p.attuned,
