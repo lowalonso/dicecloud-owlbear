@@ -8,10 +8,10 @@ import OBR, { buildShape, buildText } from "https://esm.sh/@owlbear-rodeo/sdk@3"
 import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
-  K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha,
-} from "./comum.js?v=2.1.47";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.47";
-import { tamanhoToken } from "../embers.js?v=2.1.47";
+  K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha, tirarFichaDeMonstro,
+} from "./comum.js?v=2.1.48";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.48";
+import { tamanhoToken } from "../embers.js?v=2.1.48";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -124,7 +124,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.1.47"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.1.48"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -206,7 +206,7 @@ async function desfazerLigacoesErradas(itens) {
   });
   if (!errados.length) return;
   // Tira só a ficha de monstro; condições que o token tinha continuam.
-  await setFicha(errados.map((i) => i.id), (f) => (f.cond?.length ? { cond: f.cond } : null));
+  await tirarFichaDeMonstro(errados);
   OBR.notification.show(`Ficha de monstro tirada de: ${errados.map((i) => i.name).join(", ")} (tinha sido ligada pelo "(Owlbear)" do nome).`, "INFO");
 }
 async function vincularAutomatico(itens) {

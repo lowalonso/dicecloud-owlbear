@@ -35,7 +35,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=2.1.47", import.meta.url)).then((r) => r.json());
+  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=2.1.48", import.meta.url)).then((r) => r.json());
   return srd;
 }
 export function meusMonstros() {
@@ -107,6 +107,17 @@ export async function mudarCombate(fn) {
   const novo = fn(c) || c;
   await gravarCombate(novo);
   return novo;
+}
+
+/** Tira a ficha de monstro dos tokens (as condições ficam) e, no combate, a linha volta a ter o nome do token e a ser de jogador. */
+export async function tirarFichaDeMonstro(itens) {
+  if (!itens.length) return;
+  await setFicha(itens.map((i) => i.id), (f) => (f.cond?.length ? { cond: f.cond } : null));
+  const nomes = new Map(itens.map((i) => [i.id, nomeDoItem(i)]));
+  const c = await lerCombate();
+  if (c.ordem.some((e) => nomes.has(e.itemId))) {
+    await mudarCombate((x) => { for (const e of x.ordem) if (nomes.has(e.itemId)) { e.nome = nomes.get(e.itemId); e.jog = true; } return x; });
+  }
 }
 
 /** Ordem de iniciativa: maior primeiro; desempate pela Destreza; sem iniciativa vai para o fim. */

@@ -1,6 +1,6 @@
 // Menu de contexto do token (mestre): vida rápida e condições, direto no clique com o botão direito.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=2.1.47";
+import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem, tirarFichaDeMonstro } from "./comum.js?v=2.1.48";
 
 const raiz = document.getElementById("menu");
 let ids = [];
@@ -34,7 +34,7 @@ async function desenhar() {
   };
   valor.addEventListener("keydown", (e) => { if (e.key === "Enter") aplicar(1); });
   const condAtivas = new Set(itens.flatMap((i) => fichaDe(i)?.cond || []));
-  raiz.replaceChildren(
+  raiz.replaceChildren(...[
     el("div", { class: "menu-topo" }, el("b", { text: titulo })),
     comFicha.length
       ? el("div", { class: "linha" }, valor,
@@ -43,7 +43,7 @@ async function desenhar() {
       : el("p", { class: "nota pequena", text: "Sem ficha: vincule pelo Bestiário para controlar a vida." }),
     comFicha.some((i) => fichaDe(i)?.m)
       ? el("button", { class: "mini", title: "Desliga a ficha de monstro deste token (as condições ficam)", onclick: async () => {
-          await setFicha(comFicha.filter((i) => fichaDe(i)?.m).map((i) => i.id), (f) => (f.cond?.length ? { cond: f.cond } : null));
+          await tirarFichaDeMonstro(comFicha.filter((i) => fichaDe(i)?.m));
           OBR.notification.show("Ficha de monstro tirada do token.", "INFO");
         } }, "Tirar ficha de monstro")
       : null,
@@ -58,7 +58,7 @@ async function desenhar() {
         });
       },
     }, emoji))),
-  );
+  ].filter(Boolean));
 }
 
 OBR.onReady(async () => {
