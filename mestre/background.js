@@ -9,13 +9,25 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha,
-} from "./comum.js?v=2.1.45";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.45";
-import { tamanhoToken } from "../embers.js?v=2.1.45";
+} from "./comum.js?v=2.1.46";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.46";
+import { tamanhoToken } from "../embers.js?v=2.1.46";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
 let papel = "PLAYER";
+/**
+ * Com o mestre aberto em mais de uma aba (ou dois mestres), cada aba recebe o mesmo pedido.
+ * Só a conexão de mestre com o menor id responde, para não rolar a mesma resistência 2 ou 3 vezes.
+ */
+async function souOMestreDaVez() {
+  if (papel !== "GM") return false;
+  try {
+    const [minha, outros] = await Promise.all([OBR.player.getConnectionId(), OBR.party.getPlayers()]);
+    const ids = [minha, ...outros.filter((p) => p.role === "GM").map((p) => p.connectionId)].filter(Boolean).sort();
+    return ids[0] === minha;
+  } catch { return true; }
+}
 let eu = "";
 let ultimoAtual = null;
 let timer = null;
@@ -92,6 +104,7 @@ async function aoMudarCombate(meta) {
 
 async function iniciativaDoDiceCloud(entry) {
   if (papel !== "GM" || !entry || !/^iniciativa/i.test(entry.label || "") || typeof entry.total !== "number") return;
+  if (!(await souOMestreDaVez())) return;
   const quem = norm(entry.character);
   if (!quem) return;
   await mudarCombate((c) => {
@@ -111,7 +124,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.1.45"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.1.46"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -202,6 +215,7 @@ const CANAL_RESISTENCIA = "dicecloud-roller/resistencia";
 const NOME_ATR = { FOR: "Força", DES: "Destreza", CON: "Constituição", INT: "Inteligência", SAB: "Sabedoria", CAR: "Carisma" };
 async function pedidoResistencia({ acao, cd, atr = ["SAB"], cond, tipos, desvTipos, ids = [], de }) {
   if (papel !== "GM" || !ids.length || typeof cd !== "number") return;
+  if (!(await souOMestreDaVez())) return;
   const itens = await OBR.scene.items.getItems(ids);
   const linhas = [];
   for (const it of itens) {
@@ -245,6 +259,7 @@ OBR.onReady(async () => {
   OBR.broadcast.onMessage("dicecloud-roller/status", async (e) => {
     const { add, remove, ids = [], de, magia, silencioso } = e.data || {};
     if (papel !== "GM" || !(add || remove) || !ids.length) return;
+    if (!(await souOMestreDaVez())) return;
     // Tokens de jogador sem ficha da Mesa ainda: setFicha cria o metadado só com as condições.
     if (remove) {
       await setFicha(ids, (x) => ({ ...x, cond: (x.cond || []).filter((c) => c !== remove) }));

@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.45";
-import { createSync } from "./ddp.js?v=2.1.45";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.45";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.45";
+} from "./dicecloud.js?v=2.1.46";
+import { createSync } from "./ddp.js?v=2.1.46";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.46";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.46";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -2257,6 +2257,7 @@ function addToLog(entry) {
 
 // ---------- Carregamento ----------
 
+let fichaCarregada = null;
 async function loadSheet({ silent = false } = {}) {
   const id = extractCreatureId(config.link);
   if (!id) {
@@ -2274,6 +2275,12 @@ async function loadSheet({ silent = false } = {}) {
     catch (err) { await new Promise((r) => setTimeout(r, 1500)); if (minha !== cargaAtual) return; text = await fetchCreatureText(id, config); }
     if (minha !== cargaAtual) return;
     if (text === lastText && sheet) return;
+    // Trocou de ficha: efeitos e golpes armados da anterior (Irritar, Bênção, Destruição…) não passam para esta.
+    if (fichaCarregada && fichaCarregada !== id) {
+      buffsAtivos = []; smite = null; furtivoArmado = false; arcanoArmado = null; arcanoPendente = null;
+      laminaArmada = null; laminaPendente = null; ataquePendente = null; editandoMaestria = false;
+    }
+    fichaCarregada = id;
     sheet = parseCreature(JSON.parse(text));
     if (!sheet.healthBars.some((p) => p.ignoreUpper)) {
       // A ficha não tem barra de vida temporária: usa um contador local (não vai para o DiceCloud).

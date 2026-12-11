@@ -1,10 +1,10 @@
 // Roda em segundo plano para todo mundo na sala: mostra cada rolagem ou uso como um
 // cartão no topo da tela e guarda o histórico, mesmo com o painel da extensão fechado.
 import OBR, { buildShape, buildCurve } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.1.45";
+import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.1.46";
 
 const TOAST_MS = 7000;
-const TOAST_URL = new URL("./toast.html?v=2.1.45", location.href).href;
+const TOAST_URL = new URL("./toast.html?v=2.1.46", location.href).href;
 let recent = [];
 let closeTimer;
 

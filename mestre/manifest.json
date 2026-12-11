@@ -1,6 +1,6 @@
 {
   "name": "Mesa do Mestre (D&D 5e)",
-  "version": "2.1.45",
+  "version": "2.1.46",
   "manifest_version": 1,
   "author": "lowalonso",
   "description": "Painel do mestre D&D 5e: iniciativa, bestiário, ataques no Dice+, efeitos do Embers e marcadores no mapa.",
@@ -8,9 +8,9 @@
   "action": {
     "title": "Mesa do Mestre",
     "icon": "/dicecloud-owlbear/mestre/icon.svg",
-    "popover": "/dicecloud-owlbear/mestre/index.html?v=2.1.45",
+    "popover": "/dicecloud-owlbear/mestre/index.html?v=2.1.46",
     "height": 820,
     "width": 480
   },
-  "background_url": "/dicecloud-owlbear/mestre/background.html?v=2.1.45"
+  "background_url": "/dicecloud-owlbear/mestre/background.html?v=2.1.46"
 }
