@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.50";
-import { createSync } from "./ddp.js?v=2.1.50";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.50";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.50";
+} from "./dicecloud.js?v=2.1.51";
+import { createSync } from "./ddp.js?v=2.1.51";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.51";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.51";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -808,7 +808,7 @@ async function aplicarMaestria(a, acertou) {
   if (m === "topple") texto = `${nomeAlvo || "O alvo"} faz resistência de Constituição CD ${8 + modDaArma(a) + prof} ou cai Caído.`;
   if (m === "vex") {
     buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Irritar");
-    buffsAtivos.push({ nome: "Irritar", ate: Date.now() + 6 * 60000, vantagem: true, umaVez: true, qualquerAtaque: true, alvo: alvo ? { id: alvo.id, nome: nomeAlvo } : null });
+    buffsAtivos.push({ nome: "Irritar", ...prazo(6), vantagem: true, umaVez: true, qualquerAtaque: true, alvo: alvo ? { id: alvo.id, nome: nomeAlvo } : null });
     render();
   }
   setStatus(`Maestria ${nome}: ${texto}`);
@@ -907,7 +907,7 @@ const eb = () => (barb[extractCreatureId(config.link) || "?"] ||= { furia: 0, de
 const salvarBarb = () => store.set(BARB_KEY, barb);
 // Teste de crítico: simula Fúria + Descuidado com Frenesi e Atacante Selvagem livres, sem mexer no estado da ficha.
 let modoTeste = false;
-const furiaAtiva = () => nivelBarbaro(sheet) > 0 && (modoTeste || eb().furia > Date.now());
+const furiaAtiva = () => nivelBarbaro(sheet) > 0 && (modoTeste || vivo(eb().furiaP));
 const descuidadoAtivo = () => nivelBarbaro(sheet) > 0 && (modoTeste || eb().descuidado > Date.now());
 /** Rola o dano de um acerto crítico da 1ª arma de Força, como se estivesse em Fúria com Ataque Descuidado. Tudo sai marcado como TESTE. */
 async function testarCritico(s) {
@@ -920,6 +920,24 @@ async function testarCritico(s) {
   } finally { modoTeste = false; busy = false; render(); }
 }
 let emCombate = false;
+// ---------- Tempo de jogo: em combate as durações contam em rodadas (1 rodada = 6 s, então 1 min = 10 rodadas) ----------
+const SEG_RODADA = 6;
+let rodadaMesa = 0;
+/** Prazo de um efeito que dura `seg` segundos de jogo. Em combate guarda a rodada em que ele acaba. */
+// Fora de combate não há rodadas: o relógio vale, com pelo menos 1 minuto para dar tempo de rolar.
+const prazo = (seg) => ({ ate: Date.now() + Math.max(seg, 60) * 1000, rod: emCombate ? rodadaMesa + Math.max(1, Math.ceil(seg / SEG_RODADA)) : null });
+const vivo = (p) => !!p && (emCombate && p.rod != null ? rodadaMesa < p.rod : p.ate > Date.now());
+const textoPrazo = (p) => !p ? "" : emCombate && p.rod != null ? (p.rod - rodadaMesa <= 1 ? "acaba nesta rodada" : `mais ${p.rod - rodadaMesa} rodadas`) : `até ${hora(p.ate)}`;
+/** Entrou no combate: o que falta no relógio vira rodadas. Saiu: as rodadas que faltam voltam para o relógio (6 s cada). */
+function ajustarPrazos(entrou) {
+  const conv = (p) => {
+    if (!p) return;
+    if (entrou && p.rod == null && p.ate > Date.now()) p.rod = rodadaMesa + Math.max(1, Math.ceil((p.ate - Date.now()) / (SEG_RODADA * 1000)));
+    else if (!entrou && p.rod != null) { p.ate = Date.now() + Math.max(0, p.rod - rodadaMesa) * SEG_RODADA * 1000; p.rod = null; }
+  };
+  buffsAtivos.forEach(conv);
+  if (sheet && nivelBarbaro(sheet)) { conv(eb().furiaP); salvarBarb(); }
+}
 // Em combate: vale do começo do meu turno; se a Mesa não reconhecer o turno, ao menos zera a cada rodada nova.
 const usadoNoTurno = (k) => { if (modoTeste) return false; const t = eb().turno[k] || 0; return emCombate ? t > Math.max(eb().inicioTurno || 0, eb().inicioRodada || 0) : Date.now() - t < 20000; };
 const marcarTurno = (k) => { if (modoTeste) return; eb().turno[k] = Date.now(); salvarBarb(); };
@@ -941,14 +959,14 @@ async function entrarEmFuria(a) {
   if (r && poolValue(r) <= 0) return setStatus("Sem usos de Fúria: voltam no descanso longo (1 volta no curto).", true);
   const b = bonusFuria(sheet);
   await useAndRoll(a, "entra em Fúria", ["Ação bônus", `+${b} de dano com Força`, "resistência a contundente, perfurante e cortante"], "");
-  eb().furia = Date.now() + 10 * 60000;
+  eb().furiaP = prazo(600); // até 10 minutos de jogo = 100 rodadas (na regra de 2024, mantida a cada turno)
   salvarBarb();
   if (concAtual()) encerrarConcentracao("entrou em Fúria");
   setStatus(`Fúria ativa: +${b} de dano nos ataques com Força, metade do dano contundente, perfurante e cortante, vantagem em Força.`);
   render();
 }
 function encerrarFuria(motivo = "") {
-  eb().furia = 0;
+  eb().furiaP = null;
   salvarBarb();
   announce("sai da Fúria", [motivo], "").catch(() => {});
   render();
@@ -982,8 +1000,13 @@ function mesmoPersonagem(nome) {
 }
 async function aoMudarCombateMesa(meta) {
   const c = meta?.["mesa-do-mestre/combate"];
-  const antes = emCombate;
-  emCombate = !!c?.ativo;
+  const antes = emCombate, rodAntes = rodadaMesa;
+  const agora = !!c?.ativo;
+  if (antes && !agora) ajustarPrazos(false); // usa a rodada em que o combate acabou
+  emCombate = agora;
+  rodadaMesa = agora ? Number(c.rodada) || 1 : 0;
+  if (!antes && agora) ajustarPrazos(true);
+  if (sheet && (antes !== agora || rodAntes !== rodadaMesa)) render();
   if (!emCombate || !sheet || !nivelBarbaro(sheet)) return;
   const e = eb();
   const rodada = `${c.rodada}`;
@@ -1014,7 +1037,7 @@ function barbaroCard(s) {
   const linhas = [];
   linhas.push(el("div", { class: "linha" },
     el("span", { class: "desc", text: furia
-      ? `🔥 Em Fúria até ${hora(eb().furia)}: +${b} de dano com Força, ½ dano contundente/perfurante/cortante, vantagem em Força.`
+      ? `🔥 Em Fúria (${textoPrazo(eb().furiaP)}): +${b} de dano com Força, ½ dano contundente/perfurante/cortante, vantagem em Força.`
       : `🔥 Fúria${r ? ` (${poolValue(r)}/${r.total})` : ""}: ação bônus. +${b} de dano com Força e resistência física.` }),
     furia ? el("button", { class: "chip-btn", text: "Encerrar", onclick: () => encerrarFuria() })
       : rageAcao && el("button", { class: "use-btn", text: "Entrar", disabled: !!(r && poolValue(r) <= 0), onclick: () => entrarEmFuria(rageAcao) })));
@@ -1296,13 +1319,13 @@ const BUFFS = [
 const valeContra = (x, alvo) => !x.alvo || !alvo || x.alvo.id === alvo.id;
 let buffsAtivos = []; // { nome, ate, conc, dano?, ataque?, dado? }
 const buffDe = (nome) => BUFFS.find((b) => b.re.test(String(nome || "").trim()));
-function ativarBuff(b, { ate = Date.now() + b.min * 60000, de = "" } = {}) {
+function ativarBuff(b, { p = prazo(b.min * 60), de = "" } = {}) {
   // Concentração: só um por vez (a não ser que tenha vindo de outro conjurador, como a Bênção de um aliado).
   if (b.conc && !de) buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   buffsAtivos = buffsAtivos.filter((x) => x.nome !== b.nome);
-  buffsAtivos.push({ nome: b.nome, ate, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null,
+  buffsAtivos.push({ nome: b.nome, ate: p.ate, rod: p.rod, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null,
     fixo: b.fixo?.(), crit19: b.crit19, umaVez: b.umaVez, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null, defesa: b.defesa || "" });
-  if (b.defesa) { setStatus(`${b.nome} ativo${b.conc ? " (concentração)" : ""}: ${b.defesa}. Dura ${b.min >= 60 ? "1 hora" : `${b.min} min`}.`); return render(); }
+  if (b.defesa) { setStatus(`${b.nome} ativo${b.conc ? " (concentração)" : ""}: ${b.defesa}. Dura ${b.min >= 60 ? "1 hora" : `${b.min} min`}${emCombate ? ` (${b.min * 10} rodadas)` : ""}.`); return render(); }
   setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo${b.marcado ? ` contra ${b.marcado.nome}` : ""}: entra nos ataques${b.qualquerAtaque ? "" : " com arma"}${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
 }
@@ -1328,16 +1351,16 @@ async function receberBuff({ nome, ids, ate, de }) {
   const b = BUFFS.find((x) => x.nome === nome);
   if (!b || !sheet || ate < Date.now()) return;
   const eu = await meuToken([]);
-  if (eu && ids.includes(eu.id)) ativarBuff(b, { ate, de });
+  if (eu && ids.includes(eu.id)) ativarBuff(b, { p: { ate, rod: emCombate ? rodadaMesa + Math.max(1, Math.ceil((ate - Date.now()) / (SEG_RODADA * 1000))) : null }, de });
 }
-const buffsValidos = () => (buffsAtivos = buffsAtivos.filter((x) => x.ate > Date.now()));
+const buffsValidos = () => (buffsAtivos = buffsAtivos.filter((x) => vivo(x)));
 function buffsCard() {
   const lista = buffsValidos();
   if (!lista.length) return null;
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || (/voto/i.test(x.nome) ? "o alvo do voto" : "o mesmo alvo")}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || (/voto/i.test(x.nome) ? "o alvo do voto" : "o mesmo alvo")}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · ${textoPrazo(x)}` }),
       x.marca && OBR.isAvailable && el("button", { class: "chip-btn", text: "Mudar alvo", title: "Bruxaria: quando o alvo cai, passe para outro com uma ação bônus", onclick: async () => {
         const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
         if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }

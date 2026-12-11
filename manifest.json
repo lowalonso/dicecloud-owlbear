@@ -1,14 +1,14 @@
 {
   "name": "DiceCloud Roller",
-  "version": "2.1.50",
+  "version": "2.1.51",
   "manifest_version": 1,
   "description": "Sua ficha do DiceCloud (D&D 5e) dentro do Owlbear: vida, ações, magias, itens e rolagens.",
   "action": {
     "title": "DiceCloud Roller",
     "icon": "/dicecloud-owlbear/icon.svg",
-    "popover": "/dicecloud-owlbear/index.html?v=2.1.50",
+    "popover": "/dicecloud-owlbear/index.html?v=2.1.51",
     "height": 720,
     "width": 420
   },
-  "background_url": "/dicecloud-owlbear/background.html?v=2.1.50"
+  "background_url": "/dicecloud-owlbear/background.html?v=2.1.51"
 }
