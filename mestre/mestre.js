@@ -7,12 +7,12 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.1.44";
-import { paragrafoPt } from "../pt.js?v=2.1.44";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.1.44";
-import { lerFicha } from "./parser.js?v=2.1.44";
-import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=2.1.44";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.1.44";
+} from "./comum.js?v=2.1.45";
+import { paragrafoPt } from "../pt.js?v=2.1.45";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.1.45";
+import { lerFicha } from "./parser.js?v=2.1.45";
+import { EXCLUSIVOS_TUMBA } from "./exclusivos.js?v=2.1.45";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.1.45";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -636,7 +636,22 @@ function abrirImportar(nome) {
     if (nome) ta.value = `${nome}\n`;
     const previa = el("div", { class: "previa" });
     let lido = null;
+    let lista = null; // JSON colado aqui (lista de fichas ou uma ficha só)
     const ler = () => {
+      lista = null;
+      const bruto = ta.value.trim();
+      if (bruto.startsWith("[") || bruto.startsWith("{")) {
+        lido = null;
+        try {
+          const j = JSON.parse(bruto);
+          const fichas = (Array.isArray(j) ? j : [j]).filter((m) => m && m.n && m.ca && m.pv);
+          if (!fichas.length) throw new Error("O JSON não tem nenhuma ficha com n, ca e pv.");
+          lista = fichas;
+          trocar(previa, el("b", { text: `JSON com ${fichas.length} ficha${fichas.length > 1 ? "s" : ""}:` }),
+            el("ul", {}, fichas.map((m) => el("li", { text: `${m.n}: CA ${m.ca}, PV ${m.pv}, ND ${ndTexto(m.nd)}` }))));
+        } catch (err) { previa.textContent = `JSON inválido: ${err.message}`; }
+        return;
+      }
       try {
         lido = lerFicha(ta.value);
         trocar(previa, el("b", { text: `${lido.n}: CA ${lido.ca}, PV ${lido.pv}, ND ${ndTexto(lido.nd)}` }),
@@ -645,11 +660,18 @@ function abrirImportar(nome) {
     };
     ta.addEventListener("input", ler);
     return el("div", {},
-      el("p", { class: "nota", text: "Copie a ficha do livro (PDF), D&D Beyond ou 5etools e cole abaixo. Funciona em português e em inglês." }),
+      el("p", { class: "nota", text: "Copie a ficha do livro (PDF), D&D Beyond ou 5etools e cole abaixo. Funciona em português e em inglês. Também aceita JSON (uma ficha ou uma lista)." }),
       ta, previa,
       el("div", { class: "linha" },
         btn("Salvar em Meus", () => {
           ler();
+          if (lista) {
+            const fichas = lista.map((m) => ({ ...m, id: m.id || `meu-${novaChave()}`, toa: m.toa ?? 1 }));
+            aviso(importarListaMonstros(fichas));
+            fechar();
+            if (fichas.length === 1) { aberto = { monstro: { ...fichas[0], meu: 1 }, itemId: null }; aba = "bestiario"; render(); }
+            return;
+          }
           if (!lido) return;
           lido.toa = 1; // aparece no filtro "Tumba"
           salvarMeus([...meusMonstros(), lido]);
