@@ -91,6 +91,10 @@ const RECEITAS = [
   [/dimension door|porta dimensional/, { kind: "self", id: "generic.portals.horizontal" }],
   [/detect magic|detectar magia/, { kind: "self", id: "detect_magic.circle", radius: 30 }],
   [/whirlwind|redemoinho/, { kind: "self", id: "whirlwind", radius: 7.5 }],
+  // Bárbaro: entrar em Fúria (explosão laranja em volta), Ataque Descuidado (marcador vermelho), Rede (teia no alvo)
+  [/^(rage|furia)$/, { kind: "self", id: "generic.explosion.orange1", radius: 5 }],
+  [/^(reckless attack|ataque descuidado)$/, { kind: "self", id: "generic.marker.simple.red.complete" }],
+  [/^net$|^rede\b|rede de lacar/, { kind: "area", id: "web.transparent.simple", size: "alvo" }],
   [/frightful presence|presenca aterradora/, { kind: "self", id: "generic.marker.fear.1", radius: 10 }],
   [/flurry of blows|rajada de golpes/, { kind: "area", id: "generic.unarmed_attacks.flurry_of_blows.physical", size: "alvo" }],
   [/unarmed|desarmad|punch|soco/, { kind: "area", id: "generic.unarmed_attacks.unarmed_strikes.physical.1", size: "alvo" }],
@@ -99,7 +103,7 @@ const RECEITAS = [
 // Armas corpo a corpo -> golpe do Embers
 const MELEE = [
   [/greatsword|espada grande|montante|espada de duas maos/, "great_sword"], [/greataxe|machado grande/, "great_axe"],
-  [/greatclub|clava grande|clava pesada/, "great_club"], [/battleaxe|machado de batalha|handaxe|machadinha|axe|machado/, "hand_axe"],
+  [/greatclub|clava grande|clava pesada/, "great_club"], [/battleaxe|machado de batalha|handaxe|machadinha|machete|axe|machado/, "hand_axe"],
   [/warhammer|martelo de guerra/, "warhammer"], [/maul|malho/, "maul"], [/hammer|martelo/, "hammer"], [/glaive/, "glaive"],
   [/halberd|alabarda/, "halberd"], [/rapier|rapieira|florete/, "rapier"], [/scimitar|cimitarra/, "scimitar"],
   [/shortsword|espada curta/, "shortsword"], [/falchion|falcione/, "falchion"], [/quarterstaff|bordao|cajado/, "quarterstaff"],
@@ -310,6 +314,8 @@ const FX_ACERTO = {
   "Ataque Furtivo": { id: () => "sneak_attack", em: "alvo", escala: 1 },
   "Bruxaria": { id: () => "generic.marker.skull.1", em: "alvo", escala: 1 },
   "Maldição do Hexblade": { id: () => "generic.marker.horror.2", em: "alvo", escala: 1 },
+  "Frenesi": { id: () => "generic.impact.fire", em: "alvo", escala: 1.5 },
+  "Atacante Selvagem": { id: () => "generic.impact.orange.1", em: "alvo", escala: 1.8 },
 };
 export function instrucoesBuff(nome, caster, alvo, delay = 500) {
   const fx = FX_ACERTO[nome];

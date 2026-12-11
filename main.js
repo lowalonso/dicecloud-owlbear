@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.41";
-import { createSync } from "./ddp.js?v=2.1.41";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.41";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.41";
+} from "./dicecloud.js?v=2.1.42";
+import { createSync } from "./ddp.js?v=2.1.42";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.42";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.42";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -865,6 +865,7 @@ async function ativarDescuidado(a) {
   eb().descuidado = Date.now() + (emCombate ? 30 * 60000 : 60000); // em combate, acaba no começo do seu próximo turno
   eb().turno.frenesi = 0; eb().turno.selvagem = 0; // Descuidado só se usa no começo do turno: zera o "1 vez por turno"
   salvarBarb();
+  efeitoDe(a, false).catch(() => {});
   await announce("ataca de forma descuidada", ["Ataque Descuidado", "vantagem nos ataques com Força", "ataques contra ela com vantagem"], "");
   setStatus(`Ataque Descuidado: vantagem nos ataques com Força neste turno${furiaAtiva() && temFrenesi(sheet) ? `; o 1º acerto soma Frenesi (+${bonusFuria(sheet)}d6)` : ""}.`);
   render();
@@ -1438,6 +1439,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     let o = await rolar(atacanteSelvagem ? " · Atacante Selvagem 1ª" : "");
     if (atacanteSelvagem) {
       marcarTurno("selvagem");
+      if (fx) enviar(instrucoesBuff("Atacante Selvagem", fx.caster, fx.alvo, 250), "atacante selvagem").catch(() => {});
       const o2 = await rolar(" · Atacante Selvagem 2ª");
       if (o2 && typeof o2.total === "number" && (!o || typeof o.total !== "number" || o2.total > o.total)) o = o2;
       if (o && typeof o.total === "number") setStatus(`Atacante Selvagem: fica o maior, ${o.total}.`);
@@ -1457,6 +1459,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
       // Frenesi (Berserker): em Fúria e com Ataque Descuidado, o 1º acerto com Força do turno soma Xd6 (X = dano da Fúria).
       if (temFrenesi(sheet) && descuidadoAtivo() && !usadoNoTurno("frenesi")) {
         marcarTurno("frenesi");
+        if (fx) enviar(instrucoesBuff("Frenesi", fx.caster, fx.alvo, 300), "frenesi").catch(() => {});
         const tipo = a.damages.find((d) => d.notation && d.damageType !== "healing")?.damageType || "";
         const n = `${bonusFuria(sheet)}d6`;
         const o = await rollDice(`Frenesi (dano${tipo ? " " + damagePt(tipo) : ""})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(n) : n);

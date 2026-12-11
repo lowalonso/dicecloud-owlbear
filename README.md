@@ -90,6 +90,7 @@ Na aba Combate, o cartão **🪓 Bárbaro** junta tudo:
 - **Ataque Descuidado**: vantagem nos ataques com Força até o começo do seu próximo turno.
 - **Frenesi** (Berserker): com Fúria e Descuidado, o 1º acerto com Força do turno soma 2d6 sozinho.
 - **Atacante Selvagem** (talento): no 1º acerto com arma do turno, o dano rola 2 vezes e fica o maior.
+- **Embers:** explosão laranja ao entrar em Fúria, marcador vermelho no Ataque Descuidado, fogo no alvo no Frenesi, impacto no Atacante Selvagem e teia no alvo da Rede.
 - **Rede**: pede a resistência de Destreza (CD 8 + Des + proficiência) ao mestre; quem falha fica Contido.
 - "1 vez por turno" zera quando começa o seu turno no combate da Mesa do Mestre (fora de combate, depois de 20 s).
 
