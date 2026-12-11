@@ -81,6 +81,24 @@ Bola de Fogo, Mãos Flamejantes, Mísseis Mágicos, Curar Ferimentos, Raio Guia.
 virotes, e, para o resto, um efeito escolhido pelo tipo de dano e pela área. Crítico e falha crítica ganham um marcador.
 Em **Opções → Efeitos visuais** dá para desligar e para vincular o seu token (senão vale o token com o nome do personagem).
 
+## Bárbaro (regra de 2024)
+
+Na aba Combate, o cartão **🪓 Bárbaro** junta tudo:
+- **Fúria** (Entrar/Encerrar): gasta 1 uso, soma o dano da Fúria (+2) nos ataques com Força, dá vantagem em testes e
+  resistências de Força e, na barra de vida, aparece **🔥 Levei [n] Físico (½)** para o dano contundente, perfurante e cortante.
+  Com **Conhecimento Primitivo**, Acrobacia, Intimidação, Percepção, Furtividade e Sobrevivência viram teste de Força (com vantagem).
+- **Ataque Descuidado**: vantagem nos ataques com Força até o começo do seu próximo turno.
+- **Frenesi** (Berserker): com Fúria e Descuidado, o 1º acerto com Força do turno soma 2d6 sozinho.
+- **Atacante Selvagem** (talento): no 1º acerto com arma do turno, o dano rola 2 vezes e fica o maior.
+- **Rede**: pede a resistência de Destreza (CD 8 + Des + proficiência) ao mestre; quem falha fica Contido.
+- "1 vez por turno" zera quando começa o seu turno no combate da Mesa do Mestre (fora de combate, depois de 20 s).
+
+## Mão inábil
+
+Armas leves (adaga, espada curta, cimitarra, machadinha, clava, foice, martelo leve, besta de mão) ganham o botão
+**Mão inábil**: ataque de ação bônus sem somar o modificador no dano (com o estilo Combate com Duas Armas, soma).
+Se a ficha já tem a versão "segunda mão" da arma, vale a da ficha.
+
 ## Mesa do Mestre
 
 A pasta [`mestre/`](mestre/README.md) tem a extensão do mestre (iniciativa, bestiário, combate dos monstros com Dice+

@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.40";
-import { createSync } from "./ddp.js?v=2.1.40";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.40";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.40";
+} from "./dicecloud.js?v=2.1.41";
+import { createSync } from "./ddp.js?v=2.1.41";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.41";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.41";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -351,7 +351,8 @@ function hpCard() {
         text: n < 0 ? `−${-n}` : `+${n}`,
         "aria-label": `${n < 0 ? "Tirar" : "Somar"} ${Math.abs(n)} ${onTemp ? "de vida temporária" : "de vida"}`,
         onclick: () => apply(n),
-      }))));
+      }))),
+    !onTemp && danoNaFuriaLinha());
 }
 
 function abilityCards(s) {
@@ -380,14 +381,19 @@ function skillList(s) {
   const dot = (p) => (p >= 2 ? "expert" : p >= 1 ? "full" : p > 0 ? "half" : "");
   return [
     sectionTitle("Perícias"),
-    el("div", { class: "skills" }, s.skills.map((k) => el("button", {
-      class: `skill${k.advantage > 0 ? " adv" : k.advantage < 0 ? " dis" : ""}`,
-      title: k.advantage > 0 ? "Vantagem pela ficha" : k.advantage < 0 ? "Desvantagem pela ficha" : `Rolar ${tr(k.name)}`,
-      onclick: () => rollCheck(tr(k.name), k.mod, k.advantage),
+    el("div", { class: "skills" }, s.skills.map((k) => {
+      // Conhecimento Primitivo (bárbaro 2024): em Fúria, estas perícias viram teste de Força (e ganham a vantagem da Fúria).
+      const pk = conhecimentoPrimitivo(k);
+      const mod = pk ? pk.mod : k.mod, adv = pk ? (k.advantage < 0 ? 0 : 1) : k.advantage;
+      return el("button", {
+      class: `skill${adv > 0 ? " adv" : adv < 0 ? " dis" : ""}`,
+      title: pk ? "Em Fúria: teste de Força com vantagem (Conhecimento Primitivo)" : k.advantage > 0 ? "Vantagem pela ficha" : k.advantage < 0 ? "Desvantagem pela ficha" : `Rolar ${tr(k.name)}`,
+      onclick: () => rollCheck(pk ? `${tr(k.name)} (Força, Conhecimento Primitivo + Fúria)` : tr(k.name), mod, adv),
     },
       el("span", { class: `dot ${dot(k.proficiency)}` }),
-      el("span", { class: "name" }, tr(k.name), ABILITY_ABBR[k.ability] && el("small", { text: ABILITY_ABBR[k.ability] })),
-      el("span", { class: "mod", text: fmtMod(k.mod) })))),
+      el("span", { class: "name" }, tr(k.name), (pk || ABILITY_ABBR[k.ability]) && el("small", { text: pk ? "FOR" : ABILITY_ABBR[k.ability] })),
+      el("span", { class: "mod", text: fmtMod(mod) }));
+    })),
   ];
 }
 
@@ -479,7 +485,11 @@ function actionCard(a, prefix) {
     title: a.name,
     tags: [usesTag(a), maestriaDe(a) && { text: MAESTRIAS[maestriaDe(a)][0], cls: "accent" }],
     sub: (buffDe(a.name)?.fixo ? "ação bônus · +proficiência de dano e crítico com 19 no alvo amaldiçoado" : RE_LAMENTOS.test(a.name) && nivelLadino(sheet) ? `${Math.ceil(Math.ceil(nivelLadino(sheet) / 2) / 2)}d6 necrótico em outra criatura, depois do Ataque Furtivo` : rollSummary(a)) || ACTION_TYPES[a.actionType] || "",
-    use: el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
+    use: podeMaoInabil(a)
+      ? el("div", { class: "actions" },
+        el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
+        el("button", { class: "chip-btn", text: "Mão inábil", title: maestriaDe(a) === "nick" ? "Ágil: o ataque extra sai junto da ação de Ataque, sem gastar a ação bônus. Sem o modificador no dano." : "Ação bônus, depois de atacar com outra arma leve. Sem o modificador no dano (a não ser com o estilo Combate com Duas Armas).", onclick: () => useAction(ataqueMaoInabil(a)) }))
+      : el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
     body: [rollChips(a), a.summary && paragrafoPt(a.summary), a.description && paragrafoPt(a.description)],
   });
 }
@@ -496,6 +506,8 @@ function tabAcoes(s) {
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
   if (mc) out.push(mc);
+  const bc = barbaroCard(s);
+  if (bc) out.push(bc);
   const ma = maestriaCard(s);
   if (ma) out.push(ma);
   const cdc = cdCard(s);
@@ -685,7 +697,7 @@ const MAESTRIAS = {
 const ARMA_MAESTRIA = [
   [/hand crossbow|besta de m[aã]o/i, "vex"], [/light crossbow|besta leve/i, "slow"], [/heavy crossbow|besta pesada/i, "push"],
   [/longbow|arco longo/i, "slow"], [/shortbow|arco curto/i, "vex"], [/blowgun|zarabatana/i, "vex"], [/sling|funda/i, "slow"], [/dart|dardo/i, "vex"],
-  [/greatclub|clava grande/i, "push"], [/club|clava/i, "slow"], [/dagger|adaga/i, "nick"], [/handaxe|machadinha/i, "vex"], [/javelin|azagaia|dardo de arremesso/i, "slow"],
+  [/greatclub|clava grande/i, "push"], [/club|clava/i, "slow"], [/dagger|adaga/i, "nick"], [/handaxe|machadinha|machete/i, "vex"], [/javelin|azagaia|dardo de arremesso/i, "slow"],
   [/light hammer|martelo leve/i, "nick"], [/mace|ma[cç]a/i, "sap"], [/quarterstaff|bord[aã]o|cajado/i, "topple"], [/sickle|foice curta|foicinha/i, "nick"], [/spear|lan[cç]a(?! de)/i, "sap"],
   [/battleaxe|machado de batalha/i, "topple"], [/flail|mangual/i, "sap"], [/glaive|glaive/i, "graze"], [/greataxe|machado grande/i, "cleave"], [/greatsword|espada grande|montante/i, "graze"],
   [/halberd|alabarda/i, "cleave"], [/lance|lan[cç]a de montaria/i, "topple"], [/longsword|espada longa/i, "sap"], [/maul|malho/i, "topple"], [/morningstar|estrela da manh[aã]/i, "sap"],
@@ -795,6 +807,177 @@ async function aplicarMaestria(a, acertou) {
   }
   setStatus(`Maestria ${nome}: ${texto}`);
   await announce(`${nome} (maestria)`, [tr(a.name), nomeAlvo && `em ${nomeAlvo}`], texto);
+}
+
+// ---------- Bárbaro (regra de 2024): Fúria, Ataque Descuidado, Frenesi (Berserker), Atacante Selvagem, Rede ----------
+// O estado fica salvo no navegador (fechar o painel não apaga a Fúria). "Uma vez por turno" zera quando começa o seu
+// turno no combate da Mesa do Mestre; fora de combate, vale por 20 segundos.
+const BARB_KEY = "dicecloud-roller/barbaro"; // { [idDaFicha]: { furia, descuidado, inicioTurno, chaveTurno, turno: { frenesi, selvagem } } }
+const RE_FURIA = /^(rage|f[uú]ria)$/i;
+const RE_DESCUIDADO = /^(reckless attack|ataque descuidado|ataque imprudente)$/i;
+const RE_REDE = /^(net|rede)\b|\brede de la[cç]ar\b/i;
+const RE_DESARMADO = /unarmed|desarmad|\bsoco\b|punch/i;
+const nivelBarbaro = (s) => s?.classes.find((c) => /barbarian|b[aá]rbaro/i.test(c.name))?.level || 0;
+const bonusFuria = (s) => { const n = nivelBarbaro(s); return n >= 16 ? 4 : n >= 9 ? 3 : n ? 2 : 0; };
+const temTraco = (s, re) => !!s?.features.some((f) => re.test(String(f.name || "").trim()));
+const temFrenesi = (s) => temTraco(s, /^(frenzy|frenesi)$/i);
+const temSelvagem = (s) => temTraco(s, /^(savage attacker|atacante selvagem)$/i);
+const temBriguento = (s) => temTraco(s, /^(tavern brawler|briguento de taverna)$/i);
+const recursoFuria = (s) => s?.resources.find((r) => /rage/i.test(r.key || "") || /^(rages?|f[uú]rias?)$/i.test(r.name));
+let barb = store.get(BARB_KEY, {});
+const eb = () => (barb[extractCreatureId(config.link) || "?"] ||= { furia: 0, descuidado: 0, inicioTurno: 0, chaveTurno: "", turno: {} });
+const salvarBarb = () => store.set(BARB_KEY, barb);
+const furiaAtiva = () => nivelBarbaro(sheet) > 0 && eb().furia > Date.now();
+const descuidadoAtivo = () => nivelBarbaro(sheet) > 0 && eb().descuidado > Date.now();
+let emCombate = false;
+const usadoNoTurno = (k) => { const t = eb().turno[k] || 0; return emCombate ? t > (eb().inicioTurno || 0) : Date.now() - t < 20000; };
+const marcarTurno = (k) => { eb().turno[k] = Date.now(); salvarBarb(); };
+const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/** O ataque usa Força? (corpo a corpo sem acuidade, arremesso de arma de Força, soco; acuidade quando a Força é maior) */
+function usaForca(a) {
+  if (!sheet || a.attackBonus == null && !a.damages?.length) return false;
+  if (RE_DESARMADO.test(a.name)) return true;
+  if (/bow|crossbow|sling|blowgun|dart|arco|besta|funda|zarabatana|dardo/i.test(baseArma(a.name))) return false;
+  const forc = sheet.abilities.find((x) => /^str|^for/i.test(x.key || x.name))?.mod ?? 0;
+  return modDaArma(a) === forc;
+}
+
+async function entrarEmFuria(a) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  if (furiaAtiva()) return setStatus("Você já está em Fúria.");
+  const r = recursoFuria(sheet);
+  if (r && poolValue(r) <= 0) return setStatus("Sem usos de Fúria: voltam no descanso longo (1 volta no curto).", true);
+  const b = bonusFuria(sheet);
+  await useAndRoll(a, "entra em Fúria", ["Ação bônus", `+${b} de dano com Força`, "resistência a contundente, perfurante e cortante"], "");
+  eb().furia = Date.now() + 10 * 60000;
+  salvarBarb();
+  setStatus(`Fúria ativa: +${b} de dano nos ataques com Força, metade do dano contundente, perfurante e cortante, vantagem em Força.`);
+  render();
+}
+function encerrarFuria(motivo = "") {
+  eb().furia = 0;
+  salvarBarb();
+  announce("sai da Fúria", [motivo], "").catch(() => {});
+  render();
+}
+async function ativarDescuidado(a) {
+  eb().descuidado = Date.now() + (emCombate ? 30 * 60000 : 60000); // em combate, acaba no começo do seu próximo turno
+  eb().turno.frenesi = 0; eb().turno.selvagem = 0; // Descuidado só se usa no começo do turno: zera o "1 vez por turno"
+  salvarBarb();
+  await announce("ataca de forma descuidada", ["Ataque Descuidado", "vantagem nos ataques com Força", "ataques contra ela com vantagem"], "");
+  setStatus(`Ataque Descuidado: vantagem nos ataques com Força neste turno${furiaAtiva() && temFrenesi(sheet) ? `; o 1º acerto soma Frenesi (+${bonusFuria(sheet)}d6)` : ""}.`);
+  render();
+}
+function comecoDoMeuTurno() {
+  const e = eb();
+  e.inicioTurno = Date.now();
+  const avisos = [];
+  if (e.descuidado) { e.descuidado = 0; avisos.push("Ataque Descuidado acabou"); }
+  salvarBarb();
+  if (furiaAtiva()) avisos.push("Fúria: ataque, force uma resistência ou use uma ação bônus neste turno para mantê-la");
+  if (avisos.length) setStatus(`Seu turno. ${avisos.join(". ")}.`);
+  render();
+}
+/** Combate da Mesa do Mestre: descobre quando começa o turno deste personagem. */
+function aoMudarCombateMesa(meta) {
+  const c = meta?.["mesa-do-mestre/combate"];
+  emCombate = !!c?.ativo;
+  if (!emCombate || !sheet || !nivelBarbaro(sheet)) return;
+  const atual = c.ordem?.find((x) => x.k === c.atual);
+  const igual = (x, y) => String(x || "").trim().toLowerCase() === String(y || "").trim().toLowerCase();
+  const meu = atual && (igual(atual.nome, sheet.name) || (config.tokenId && atual.itemId === config.tokenId));
+  const chave = `${c.rodada}:${c.atual}`;
+  if (!meu || eb().chaveTurno === chave) return;
+  eb().chaveTurno = chave;
+  comecoDoMeuTurno();
+}
+
+function barbaroCard(s) {
+  const nb = nivelBarbaro(s);
+  if (!nb) return null;
+  const b = bonusFuria(s);
+  const rageAcao = s.actions.find((x) => RE_FURIA.test(x.name));
+  const descAcao = s.actions.find((x) => RE_DESCUIDADO.test(x.name));
+  const r = recursoFuria(s);
+  const furia = furiaAtiva(), desc = descuidadoAtivo();
+  const linhas = [];
+  linhas.push(el("div", { class: "linha" },
+    el("span", { class: "desc", text: furia
+      ? `🔥 Em Fúria até ${hora(eb().furia)}: +${b} de dano com Força, ½ dano contundente/perfurante/cortante, vantagem em Força.`
+      : `🔥 Fúria${r ? ` (${poolValue(r)}/${r.total})` : ""}: ação bônus. +${b} de dano com Força e resistência física.` }),
+    furia ? el("button", { class: "chip-btn", text: "Encerrar", onclick: () => encerrarFuria() })
+      : rageAcao && el("button", { class: "use-btn", text: "Entrar", disabled: !!(r && poolValue(r) <= 0), onclick: () => entrarEmFuria(rageAcao) })));
+  if (descAcao) linhas.push(el("div", { class: "linha" },
+    el("span", { class: "desc", text: desc
+      ? "😤 Descuidado: vantagem nos ataques com Força; quem ataca você também tem vantagem (até o seu próximo turno)."
+      : "😤 Ataque Descuidado: no 1º ataque do turno, vantagem nos ataques com Força." }),
+    desc ? el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { eb().descuidado = 0; salvarBarb(); render(); } })
+      : el("button", { class: "use-btn", text: "Usar", onclick: () => ativarDescuidado(descAcao) })));
+  if (temFrenesi(s)) linhas.push(el("p", { class: "desc", text: usadoNoTurno("frenesi")
+    ? `⚡ Frenesi: já usado neste turno.`
+    : furia && desc ? `⚡ Frenesi pronto: +${b}d6 no 1º acerto com Força deste turno (entra sozinho).` : `⚡ Frenesi (+${b}d6 no 1º acerto com Força): precisa de Fúria + Ataque Descuidado.` }));
+  if (temSelvagem(s)) linhas.push(el("p", { class: "desc", text: usadoNoTurno("selvagem")
+    ? "🎲 Atacante Selvagem: já usado neste turno."
+    : "🎲 Atacante Selvagem: no 1º acerto com arma do turno, o dano rola 2 vezes e fica o maior (entra sozinho)." }));
+  return el("div", { class: `card smite${furia ? " armada" : ""}` }, el("b", { text: `🪓 Bárbaro (${nb}º nível)` }), ...linhas);
+}
+
+const RE_PRIMITIVO = /^(acrobatics|intimidation|perception|stealth|survival)$/i;
+function conhecimentoPrimitivo(k) {
+  if (!furiaAtiva() || !RE_PRIMITIVO.test(k.key || "") || !temTraco(sheet, /^(primal knowledge|conhecimento primitivo)$/i)) return null;
+  const modDe = (key) => sheet.abilities.find((x) => x.key === key)?.mod ?? 0;
+  return { mod: modDe("strength") + (k.mod - modDe(k.ability)) };
+}
+
+// ---------- Mão inábil (luta com duas armas): ataque de ação bônus com arma leve, sem o modificador no dano ----------
+const ARMA_LEVE = /club|clava|dagger|adaga|handaxe|machadinha|machete|light hammer|martelo leve|sickle|foice|scimitar|cimitarra|shortsword|espada curta|hand crossbow|besta de m[aã]o/i;
+const RE_MAO_INABIL = /off.?hand|two.?weapon|segunda m[aã]o|m[aã]o in[aá]bil|duas armas/i;
+const temEstiloDuasArmas = (s) => temTraco(s, /(two.?weapon fighting|combate com duas armas)$/i);
+function podeMaoInabil(a) {
+  if (!sheet || a.attackBonus == null || a.actionType === "bonus" || RE_MAO_INABIL.test(a.name)) return false;
+  const b = baseArma(a.name);
+  if (!ARMA_LEVE.test(b) || /greatclub|clava grande|double/i.test(b)) return false;
+  // Se a ficha já tem a versão de segunda mão desta arma, usa a da ficha.
+  return !sheet.actions.some((x) => x !== a && RE_MAO_INABIL.test(x.name) && baseArma(x.name).toLowerCase() === b.toLowerCase());
+}
+function ataqueMaoInabil(a) {
+  const mod = modDaArma(a);
+  const tirar = mod > 0 && !temEstiloDuasArmas(sheet);
+  const i0 = a.damages.findIndex((d) => d.notation && d.damageType !== "healing");
+  const damages = a.damages.map((d, i) => i === i0 && tirar ? { ...d, notation: String(d.notation).replace(/\s+/g, "").replace(new RegExp(`\\+${mod}(?!\\d)`), "") } : d);
+  return { ...a, name: `${a.name} (mão inábil)`, actionType: "bonus", damages };
+}
+
+/** Dano recebido em Fúria: o físico cai pela metade. */
+function danoNaFuriaLinha() {
+  if (!furiaAtiva()) return null;
+  const campo = el("input", { type: "number", min: "0", class: "moeda-qtd", placeholder: "dano", style: "width:4.5em" });
+  const valor = () => Math.max(0, Math.floor(Number(campo.value) || 0));
+  const levar = (n, txt) => { if (!n) return; hurt(n); setStatus(txt); campo.value = ""; };
+  return el("div", { class: "linha furia-dano" }, el("span", { class: "desc", text: "🔥 Levei" }), campo,
+    el("button", { class: "chip-btn hurt", text: "Físico (½)", title: "Contundente, perfurante ou cortante: metade, arredondando para baixo",
+      onclick: () => { const n = valor(); levar(Math.floor(n / 2), `Fúria: ${n} de dano físico vira ${Math.floor(n / 2)}.`); } }),
+    el("button", { class: "chip-btn hurt", text: "Outro", onclick: () => { const n = valor(); levar(n, `${n} de dano.`); } }));
+}
+
+/** Rede (2024): substitui um ataque; o alvo faz resistência de Destreza (CD 8 + Des + proficiência) ou fica Contido. */
+async function usarRede(a) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  let alvo = (await alvosAtuais())[0];
+  if (!alvo && OBR.isAvailable) alvo = (await escolherAlvos({ titulo: `${tr(a.name)}: em quem?`, max: 1, incluirEu: false, dica: "Uma criatura Grande ou menor a até 4,5 m." }))?.[0];
+  if (!alvo && OBR.isAvailable) return setStatus(`${tr(a.name)}: selecione o alvo no mapa.`, true);
+  const des = sheet.abilities.find((x) => /^dex|^des/i.test(x.key || x.name))?.mod ?? 0;
+  const prof = sheet.modifiers.find((x) => /proficiency/i.test(x.key || x.name))?.value || 2;
+  const cd = 8 + des + prof;
+  const nome = alvo ? alvo.text?.plainText?.trim() || alvo.name : "";
+  await announce(`lança ${tr(a.name)}${nome ? ` em ${nome}` : ""}`, ["substitui 1 ataque", `resistência de Destreza CD ${cd}`, "falhou: Contido"],
+    "Contido até se soltar: ação com Atletismo (Força) CD 10, ou a rede levar 5 de dano cortante (CA 10). Só Grande ou menor.");
+  efeitoDe(a, false).catch(() => {});
+  if (alvo && OBR.isAvailable) {
+    await OBR.broadcast.sendMessage(CANAL_RESISTENCIA, { acao: tr(a.name), cd, atr: ["DES"], cond: "contido", ids: [alvo.id], de: sheet?.name || "" }, { destination: "ALL" });
+    setStatus(`${tr(a.name)}: CD ${cd} de Destreza. O mestre rola a resistência de ${nome}; se falhar, fica Contido (⛓️).`);
+  } else setStatus(`${tr(a.name)}: o alvo faz resistência de Destreza CD ${cd} ou fica Contido.`);
 }
 
 // ---------- Munição: flechas, virotes e balas; cada disparo gasta 1 da munição escolhida ----------
@@ -1041,7 +1224,7 @@ function buffsCard() {
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || "o alvo do voto"}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || (/voto/i.test(x.nome) ? "o alvo do voto" : "o mesmo alvo")}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · até ${new Date(x.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }),
       x.marca && OBR.isAvailable && el("button", { class: "chip-btn", text: "Mudar alvo", title: "Bruxaria: quando o alvo cai, passe para outro com uma ação bônus", onclick: async () => {
         const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
         if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }
@@ -1249,7 +1432,16 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     // Ataques Selvagens: no crítico com arma corpo a corpo, mais um dado da arma (só no primeiro dano).
     const selvagem = critico && !ehCura && !isSpell && sheet?.savageAttacks && d === a.damages.find((x) => x.notation)
       && !/bow|crossbow|sling|dart|thrown|throwing|arremess|arco|besta|funda|dardo/i.test(a.name) ? (d.notation.match(/d\d+/) || [""])[0] : "";
-    const o = critico && !ehCura ? await rollDice(`${dmgLabel(a, d)} · CRÍTICO${selvagem ? " + Ataques Selvagens" : ""}`, dobrarDados(d.notation) + (selvagem ? `+1${selvagem}` : "")) : await rollDice(dmgLabel(a, d), d.notation);
+    const rolar = (extra = "") => critico && !ehCura ? rollDice(`${dmgLabel(a, d)} · CRÍTICO${selvagem ? " + Ataques Selvagens" : ""}${extra}`, dobrarDados(d.notation) + (selvagem ? `+1${selvagem}` : "")) : rollDice(dmgLabel(a, d) + extra, d.notation);
+    // Atacante Selvagem (talento de 2024): 1 vez por turno, no acerto com arma, rola os dados de dano 2 vezes e fica o maior.
+    const atacanteSelvagem = !ehCura && !isSpell && temSelvagem(sheet) && d === a.damages.find((x) => x.notation) && !usadoNoTurno("selvagem");
+    let o = await rolar(atacanteSelvagem ? " · Atacante Selvagem 1ª" : "");
+    if (atacanteSelvagem) {
+      marcarTurno("selvagem");
+      const o2 = await rolar(" · Atacante Selvagem 2ª");
+      if (o2 && typeof o2.total === "number" && (!o || typeof o.total !== "number" || o2.total > o.total)) o = o2;
+      if (o && typeof o.total === "number") setStatus(`Atacante Selvagem: fica o maior, ${o.total}.`);
+    }
     anota(o, d.damageType === "healing" ? "cura" : damagePt(d.damageType) || "dano");
   }
   // Ataque de arma sem jogada de ataque na ficha (ex.: ataque extra de ação bônus só com dano): rolar o dano = acertou.
@@ -1260,6 +1452,22 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     const porAcerto = cand.filter((x) => valeContra(x, alvo));
     if (porAcerto.length && fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
     if (magMun) partes.push({ total: magMun, rotulo: "(munição mágica)" });
+    if (!isSpell && furiaAtiva() && usaForca(a)) {
+      partes.push({ total: bonusFuria(sheet), rotulo: "(Fúria)" });
+      // Frenesi (Berserker): em Fúria e com Ataque Descuidado, o 1º acerto com Força do turno soma Xd6 (X = dano da Fúria).
+      if (temFrenesi(sheet) && descuidadoAtivo() && !usadoNoTurno("frenesi")) {
+        marcarTurno("frenesi");
+        const tipo = a.damages.find((d) => d.notation && d.damageType !== "healing")?.damageType || "";
+        const n = `${bonusFuria(sheet)}d6`;
+        const o = await rollDice(`Frenesi (dano${tipo ? " " + damagePt(tipo) : ""})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(n) : n);
+        anota(o, `${damagePt(tipo) || "dano"} (Frenesi)`);
+        render();
+      }
+    }
+    if (!isSpell && temBriguento(sheet) && RE_DESARMADO.test(a.name) && !usadoNoTurno("empurrao")) {
+      marcarTurno("empurrao");
+      setTimeout(() => setStatus("Briguento de Taverna: pode empurrar o alvo 1,5 m para longe (1 vez por turno)."), 3800);
+    }
     for (const x of porAcerto) {
       if (x.fixo) { partes.push({ total: x.fixo, rotulo: `(${x.nome})` }); continue; }
       const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
@@ -1377,7 +1585,9 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const bonus = ativos.reduce((t, x) => t + (x.ataque || 0), 0);
       const dados = ativos.filter((x) => x.dado).map((x) => "+" + x.dado).join("");
       const nomes = ativos.filter((x) => x.ataque || x.dado || x.crit19 || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
-      const vant = ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
+      const descuidado = arma && descuidadoAtivo() && usaForca(a);
+      if (descuidado) nomes.push("Ataque Descuidado");
+      const vant = descuidado || ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
       const usados = ativos.filter((x) => x.umaVez && x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id));
       if (usados.length) { buffsAtivos = buffsAtivos.filter((x) => !usados.includes(x)); }
@@ -1417,6 +1627,9 @@ const ACOES_STATUS = [
   { re: /watcher'?s will|vontade do vigilante/i, nome: "Vontade do Vigilante", status: "vigilante", alvos: () => Math.max(1, modCar()) },
 ];
 const useAction = async (a) => {
+  if (nivelBarbaro(sheet) && RE_FURIA.test(a.name)) return entrarEmFuria(a);
+  if (nivelBarbaro(sheet) && RE_DESCUIDADO.test(a.name)) return ativarDescuidado(a);
+  if (a.attackBonus == null && !a.damages.length && RE_REDE.test(a.name)) return usarRede(a);
   if (ehTiroArcano(a)) { arcanoArmado = a; setStatus(`${tr(a.name)} armada: entra no próximo acerto com arco.`); return render(); }
   if (/hood up|levantar (o )?capuz/i.test(a.name)) { capuzLocal = true; render(); }
   if (/hood down|abaixar (o )?capuz/i.test(a.name)) { capuzLocal = false; render(); }
@@ -1899,6 +2112,8 @@ const tipoDaRolagem = (label) => /\(ataque/.test(label) ? "ataque" : /^Resist/.t
 
 async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "") {
   const tipo = tipoDaRolagem(label);
+  // Fúria: vantagem em testes e resistências de Força (Atletismo incluso).
+  if (tipo !== "ataque" && furiaAtiva() && /^(teste|resist[eê]ncia) de for[cç]a|^atletismo|^strength|^athletics/i.test(label)) { sheetAdvantage = sheetAdvantage < 0 ? 0 : 1; label += " + Fúria"; }
   const conds = await statusDoToken();
   const vig = tipo === "resistencia" && conds.map((c) => STATUS_DADOS.find((x) => x.cond === c)).find((x) => x?.vantagemResist?.test(label));
   if (vig) { sheetAdvantage = sheetAdvantage < 0 ? 0 : 1; label += ` + ${vig.nome}`; }
@@ -2165,6 +2380,10 @@ if (OBR.isAvailable) {
     OBR.room.onMetadataChange((m) => { aplicarFichaDoMestre(m).catch(() => {}); aplicarMoedasDaSala(m).catch(() => {}); maestriaSala = m[MAESTRIA_KEY] || {}; });
     OBR.room.getMetadata().then((m) => { maestriaSala = m[MAESTRIA_KEY] || {}; render(); }).catch(() => {});
     OBR.party.onChange(async () => { if ((await OBR.player.getRole()) === "GM") desenharFichasDoMestre((await OBR.room.getMetadata())[FICHAS_KEY] || {}); });
+    const lerCombate = () => OBR.scene.getMetadata().then(aoMudarCombateMesa).catch(() => {});
+    OBR.scene.onReadyChange((pronta) => { if (pronta) lerCombate(); });
+    OBR.scene.isReady().then((pronta) => { if (pronta) lerCombate(); }).catch(() => {});
+    OBR.scene.onMetadataChange((m) => aoMudarCombateMesa(m));
     let assinaturaStatus = "";
     OBR.scene.items.onChange(async () => {
       if (!sheet) return;

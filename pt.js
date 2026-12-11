@@ -17,6 +17,11 @@ const NOMES = {
   "steady aim": "Mira Firme", "uncanny dodge": "Esquiva Sobrenatural", "expertise": "Especialização", "thieves' cant": "Gíria de Ladrão",
   "fey ancestry": "Ancestralidade Feérica", "mask of the wild": "Máscara da Natureza", "trance": "Transe", "two-weapon fighting": "Combate com Duas Armas",
   "weapons equipped": "Armas empunhadas",
+  // Bárbaro (2024), Berserker, Briguento de Taverna
+  "rages": "Fúrias", "reckless attack": "Ataque Descuidado", "frenzy": "Frenesi", "danger sense": "Sentido de Perigo",
+  "primal knowledge": "Conhecimento Primitivo", "weapon mastery": "Maestria em Armas",
+  "savage attacker": "Atacante Selvagem", "tavern brawler": "Briguento de Taverna", "enhanced unarmed strike": "Soco (Briguento)",
+  "push": "Empurrão (Briguento)", "resourceful": "Engenhoso",
   // --- Truques ---
   "acid splash": "Respingo Ácido", "blade ward": "Proteção contra Lâminas", "chill touch": "Toque Arrepiante",
   "dancing lights": "Globos de Luz", "druidcraft": "Arte Druídica", "eldritch blast": "Rajada Mística",
