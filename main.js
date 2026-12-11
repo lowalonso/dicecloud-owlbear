@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.43";
-import { createSync } from "./ddp.js?v=2.1.43";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.43";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.43";
+} from "./dicecloud.js?v=2.1.44";
+import { createSync } from "./ddp.js?v=2.1.44";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.44";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.44";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -834,7 +834,7 @@ function iniciarConcentracao(sp) {
   // Efeitos de concentração de outra magia (Bênção, Marca do Caçador…) acabam junto.
   const novo = buffDe(sp.name)?.nome;
   buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de || x.nome === novo);
-  salvarConc({ nome, desde: Date.now() });
+  salvarConc({ nome, orig: sp.name, desde: Date.now() });
   statusNoMeuToken("add", "concentrando");
   render();
 }
@@ -844,6 +844,9 @@ function encerrarConcentracao(motivo = "", { semStatus = false } = {}) {
   salvarConc(null);
   buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
   if (!semStatus) statusNoMeuToken("remove", "concentrando");
+  // Área desenhada no mapa por essa magia (Escuridão, Teia, Névoa…): apaga.
+  if (OBR.isAvailable && c.orig) OBR.scene.items.getItems((i) => i.metadata?.["dicecloud-roller/area"]?.nome === c.orig && i.metadata["dicecloud-roller/area"].de === (sheet?.name || ""))
+    .then((its) => its.length && OBR.scene.items.deleteItems(its.map((i) => i.id))).catch(() => {});
   // Status que essa magia pôs em outros tokens (Bênção, Perdição): tira também.
   if (c.status && c.ids?.length && OBR.isAvailable) OBR.broadcast.sendMessage(CANAL_STATUS, { remove: c.status, ids: c.ids, de: sheet?.name || "", magia: c.nome }, { destination: "ALL" }).catch(() => {});
   announce(`perde a concentração em ${c.nome}`, [motivo], "").catch(() => {});
@@ -1611,11 +1614,12 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
 async function aplicarSmite(r, critico, jaAcertou = false) {
   if (!jaAcertou && !(await acertou(r, critico))) { setStatus(`Errou: ${smite.nome} continua armada.`); return []; }
   const saidas = [];
-  const { nivel, extra, nome, nomeOrig, danos, texto } = smite;
+  const { nivel, extra, nome, nomeOrig, danos, texto, conc } = smite;
   const slot = sheet.spellSlots.find((x) => x.level === nivel && poolValue(x) > 0) || sheet.spellSlots.find((x) => x.level >= nivel && poolValue(x) > 0);
   if (!slot) { smite = null; render(); setStatus(`Sem espaço de magia para ${nome}.`, true); return []; }
   changePool(slot, -1);
   smite = null;
+  if (conc) iniciarConcentracao(conc); // Golpe Abrasador, Destruição Colérica… (2014) são de concentração
   // Efeito visual da destruição no alvo, depois do golpe da espada.
   await efeitoDe({ name: nomeOrig || nome, damages: danos || [{ damageType: "radiant", notation: "2d8" }], attackBonus: null, range: "", summary: "", description: "" }, true);
   if (danos) {
@@ -1803,7 +1807,7 @@ function armarPelaMagia(sp) {
   const nivel = livres.find((l) => l >= sp.level);
   if (!nivel) return setStatus(`Sem espaço de ${sp.level}º círculo ou maior para ${tr(sp.name)}.`, true);
   const divina = RE_DIVINA.test(sp.name);
-  smite = divina ? { nivel, extra: /fiend|undead|corruptor|morto/i.test(sp.name), nome: "Destruição Divina" } : { nivel, extra: false, nome: tr(sp.name), nomeOrig: sp.name, danos: sp.damages, texto: sp.summary || sp.description };
+  smite = divina ? { nivel, extra: /fiend|undead|corruptor|morto/i.test(sp.name), nome: "Destruição Divina" } : { nivel, extra: false, nome: tr(sp.name), nomeOrig: sp.name, danos: sp.damages, texto: sp.summary || sp.description, conc: sp.concentration ? sp : null };
   setStatus(`${smite.nome} armada: entra no próximo ataque com arma que acertar.`);
   render();
 }

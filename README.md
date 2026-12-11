@@ -99,7 +99,9 @@ Na aba Combate, o cartão **🪓 Bárbaro** junta tudo:
 Toda magia de concentração conjurada pelo painel vira a concentração atual, com o cartão **🔮 Concentrando em…** (Combate e
 Magias) e o status 🔮 no token. Conjurar outra encerra a anterior (e os efeitos dela, como Bênção e Marca do Caçador).
 Dano tirado na barra de vida pede sozinho a resistência de Constituição (CD 10 ou metade do dano, até 30; os cliques
-seguidos contam como um dano só). Falhar, cair a 0 PV ou entrar em Fúria encerra. Conjurador de Guerra dá vantagem.
+seguidos contam como um dano só). Falhar, cair a 0 PV ou entrar em Fúria encerra. Conjurador de Guerra dá vantagem. Ao acabar, a área que a magia
+desenhou no mapa (Escuridão, Teia…) é apagada. As magias de destruição de 2014 (Golpe Abrasador…) entram na concentração
+quando acertam. A Maldição do Hexblade não é de concentração: fica junto com a Bruxaria.
 
 ## Mão inábil
 
