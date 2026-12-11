@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.49";
-import { createSync } from "./ddp.js?v=2.1.49";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.49";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.49";
+} from "./dicecloud.js?v=2.1.50";
+import { createSync } from "./ddp.js?v=2.1.50";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.50";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.50";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -905,12 +905,24 @@ const recursoFuria = (s) => s?.resources.find((r) => /rage/i.test(r.key || "") |
 let barb = store.get(BARB_KEY, {});
 const eb = () => (barb[extractCreatureId(config.link) || "?"] ||= { furia: 0, descuidado: 0, inicioTurno: 0, chaveTurno: "", turno: {} });
 const salvarBarb = () => store.set(BARB_KEY, barb);
-const furiaAtiva = () => nivelBarbaro(sheet) > 0 && eb().furia > Date.now();
-const descuidadoAtivo = () => nivelBarbaro(sheet) > 0 && eb().descuidado > Date.now();
+// Teste de crítico: simula Fúria + Descuidado com Frenesi e Atacante Selvagem livres, sem mexer no estado da ficha.
+let modoTeste = false;
+const furiaAtiva = () => nivelBarbaro(sheet) > 0 && (modoTeste || eb().furia > Date.now());
+const descuidadoAtivo = () => nivelBarbaro(sheet) > 0 && (modoTeste || eb().descuidado > Date.now());
+/** Rola o dano de um acerto crítico da 1ª arma de Força, como se estivesse em Fúria com Ataque Descuidado. Tudo sai marcado como TESTE. */
+async function testarCritico(s) {
+  const a = s.actions.find((x) => x.attackBonus != null && x.damages?.some((d) => d.notation) && usaForca(x) && !/segunda m[aã]o|off.?hand/i.test(x.name));
+  if (!a || busy) return setStatus("Nenhuma arma de Força para testar.", true);
+  busy = true; modoTeste = true;
+  try {
+    await publish({ label: `🧪 TESTE de crítico: ${tr(a.name)} em Fúria + Ataque Descuidado (não gasta nada, não aplica dano)`, total: 20, detail: "20 natural simulado", nat: 20 });
+    await rolarDanos(a, { critico: true, semAlvo: true });
+  } finally { modoTeste = false; busy = false; render(); }
+}
 let emCombate = false;
 // Em combate: vale do começo do meu turno; se a Mesa não reconhecer o turno, ao menos zera a cada rodada nova.
-const usadoNoTurno = (k) => { const t = eb().turno[k] || 0; return emCombate ? t > Math.max(eb().inicioTurno || 0, eb().inicioRodada || 0) : Date.now() - t < 20000; };
-const marcarTurno = (k) => { eb().turno[k] = Date.now(); salvarBarb(); };
+const usadoNoTurno = (k) => { if (modoTeste) return false; const t = eb().turno[k] || 0; return emCombate ? t > Math.max(eb().inicioTurno || 0, eb().inicioRodada || 0) : Date.now() - t < 20000; };
+const marcarTurno = (k) => { if (modoTeste) return; eb().turno[k] = Date.now(); salvarBarb(); };
 const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 /** O ataque usa Força? (corpo a corpo sem acuidade, arremesso de arma de Força, soco; acuidade quando a Força é maior) */
@@ -1018,6 +1030,8 @@ function barbaroCard(s) {
   if (temSelvagem(s)) linhas.push(el("p", { class: "desc", text: usadoNoTurno("selvagem")
     ? "🎲 Atacante Selvagem: já usado neste turno."
     : "🎲 Atacante Selvagem: no 1º acerto com arma do turno, o dano rola 2 vezes e fica o maior (entra sozinho)." }));
+  linhas.push(el("div", { class: "linha" }, el("span", { class: "desc", text: "🧪 Teste: rola um crítico simulado (Frenesi, Fúria, Atacante Selvagem) sem gastar nada." }),
+    el("button", { class: "chip-btn", text: "Testar crítico", onclick: () => testarCritico(s) })));
   return el("div", { class: `card smite${furia ? " armada" : ""}` }, el("b", { text: `🪓 Bárbaro (${nb}º nível)` }), ...linhas);
 }
 
@@ -2186,6 +2200,7 @@ async function publish(partial) {
     at: Date.now(),
     ...partial,
   };
+  if (modoTeste && entry.label && !/^🧪/.test(entry.label)) entry.label = `🧪 TESTE · ${entry.label}`;
   if (OBR.isAvailable) await OBR.broadcast.sendMessage(CHANNEL, entry, { destination: "ALL" });
   else addToLog(entry); // modo de teste fora do Owlbear
 }

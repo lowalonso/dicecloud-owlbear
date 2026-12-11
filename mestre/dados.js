@@ -1,7 +1,7 @@
 // Rolagens do mestre: pelo Dice+ (dados 3D, igual à ficha do DiceCloud) e, sem ele, sorteio interno.
 // Rolagem aberta vai para o cartão de rolagens da mesa; rolagem secreta só aparece para o mestre.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CANAL_ROLAGENS } from "./comum.js?v=2.1.49";
+import { CANAL_ROLAGENS } from "./comum.js?v=2.1.50";
 
 const SOURCE = "mesa-do-mestre";
 const pendentes = new Map();
