@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.42";
-import { createSync } from "./ddp.js?v=2.1.42";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.42";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.42";
+} from "./dicecloud.js?v=2.1.43";
+import { createSync } from "./ddp.js?v=2.1.43";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.43";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.43";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -275,6 +275,10 @@ function hurt(amount) {
   }
   const hp = mainHp();
   if (left > 0 && hp) changePool(hp, -left);
+  if (concAtual()) {
+    if (hp && poolValue(hp) <= 0) { clearTimeout(timerConc); danoConc = 0; encerrarConcentracao("caiu a 0 PV"); }
+    else danoNaConcentracao(amount);
+  }
 }
 
 /** Bolinhas clicáveis: cheia = disponível. Clicar gasta ou recupera até aquela. */
@@ -506,6 +510,8 @@ function tabAcoes(s) {
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
   if (mc) out.push(mc);
+  const cc = concentracaoCard();
+  if (cc) out.push(cc);
   const bc = barbaroCard(s);
   if (bc) out.push(bc);
   const ma = maestriaCard(s);
@@ -809,6 +815,75 @@ async function aplicarMaestria(a, acertou) {
   await announce(`${nome} (maestria)`, [tr(a.name), nomeAlvo && `em ${nomeAlvo}`], texto);
 }
 
+// ---------- Concentração ----------
+// Qualquer magia de concentração conjurada aqui vira a concentração atual (a anterior acaba). Dano na vida pede
+// o teste de Constituição sozinho (CD 10 ou metade do dano, até 30); falhar, cair a 0 PV ou entrar em Fúria encerra.
+const CONC_KEY = "dicecloud-roller/concentracao"; // { [idDaFicha]: { nome, desde, status?, ids? } }
+let concTodas = store.get(CONC_KEY, {});
+const concAtual = () => concTodas[extractCreatureId(config.link) || "?"] || null;
+const salvarConc = (v) => { concTodas = { ...concTodas, [extractCreatureId(config.link) || "?"]: v }; store.set(CONC_KEY, concTodas); };
+async function statusNoMeuToken(acao, status) {
+  if (!OBR.isAvailable) return;
+  const eu = await meuToken([]).catch(() => null);
+  if (eu) await OBR.broadcast.sendMessage(CANAL_STATUS, { [acao]: status, ids: [eu.id], de: sheet?.name || "", magia: "Concentração", silencioso: true }, { destination: "ALL" }).catch(() => {});
+}
+function iniciarConcentracao(sp) {
+  const nome = tr(sp.name);
+  const antes = concAtual();
+  if (antes && antes.nome !== nome) encerrarConcentracao(`trocou por ${nome}`, { semStatus: true });
+  // Efeitos de concentração de outra magia (Bênção, Marca do Caçador…) acabam junto.
+  const novo = buffDe(sp.name)?.nome;
+  buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de || x.nome === novo);
+  salvarConc({ nome, desde: Date.now() });
+  statusNoMeuToken("add", "concentrando");
+  render();
+}
+function encerrarConcentracao(motivo = "", { semStatus = false } = {}) {
+  const c = concAtual();
+  if (!c) return;
+  salvarConc(null);
+  buffsAtivos = buffsAtivos.filter((x) => !x.conc || x.de);
+  if (!semStatus) statusNoMeuToken("remove", "concentrando");
+  // Status que essa magia pôs em outros tokens (Bênção, Perdição): tira também.
+  if (c.status && c.ids?.length && OBR.isAvailable) OBR.broadcast.sendMessage(CANAL_STATUS, { remove: c.status, ids: c.ids, de: sheet?.name || "", magia: c.nome }, { destination: "ALL" }).catch(() => {});
+  announce(`perde a concentração em ${c.nome}`, [motivo], "").catch(() => {});
+  setStatus(`Concentração em ${c.nome} acabou${motivo ? `: ${motivo}` : ""}.`);
+  render();
+}
+let danoConc = 0, timerConc = null;
+/** Junta o dano dos cliques (−1, −5…) e, 2 s depois do último, rola o teste de concentração. */
+function danoNaConcentracao(n) {
+  if (!concAtual() || n <= 0) return;
+  danoConc += n;
+  clearTimeout(timerConc);
+  setStatus(`Concentração em ${concAtual().nome}: teste de Constituição em instantes (dano ${danoConc}).`);
+  timerConc = setTimeout(testeConcentracao, 2000);
+}
+async function testeConcentracao() {
+  const c = concAtual();
+  const dano = danoConc;
+  danoConc = 0;
+  if (!c || !dano) return;
+  if (busy) { danoConc = dano; timerConc = setTimeout(testeConcentracao, 1500); return; }
+  const cd = Math.min(30, Math.max(10, Math.floor(dano / 2)));
+  const save = sheet.saves.find((x) => /^con/i.test(x.key || x.name));
+  const conjGuerra = temTraco(sheet, /war caster|conjurador de guerra/i);
+  const b = buffsValidos().filter((x) => x.dado && x.salva);
+  const r = await rollCheck(`Resistência de Constituição (concentração em ${c.nome}, CD ${cd})${conjGuerra ? " + Conjurador de Guerra" : ""}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`,
+    save?.mod ?? 0, conjGuerra ? 1 : save?.advantage || 0, b.map((x) => "+" + x.dado).join(""));
+  if (!r || typeof r.total !== "number") return;
+  if (r.total >= cd) setStatus(`Manteve a concentração em ${c.nome} (${r.total} contra CD ${cd}).`);
+  else encerrarConcentracao(`falhou no teste (${r.total} contra CD ${cd})`);
+}
+function concentracaoCard() {
+  const c = concAtual();
+  if (!c) return null;
+  return el("div", { class: "card smite armada" },
+    el("div", { class: "linha" },
+      el("span", { class: "desc", text: `🔮 Concentrando em ${c.nome} desde ${new Date(c.desde).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Dano pede teste de Constituição sozinho.` }),
+      el("button", { class: "chip-btn", text: "Encerrar", onclick: () => encerrarConcentracao("encerrou") })));
+}
+
 // ---------- Bárbaro (regra de 2024): Fúria, Ataque Descuidado, Frenesi (Berserker), Atacante Selvagem, Rede ----------
 // O estado fica salvo no navegador (fechar o painel não apaga a Fúria). "Uma vez por turno" zera quando começa o seu
 // turno no combate da Mesa do Mestre; fora de combate, vale por 20 segundos.
@@ -852,6 +927,7 @@ async function entrarEmFuria(a) {
   await useAndRoll(a, "entra em Fúria", ["Ação bônus", `+${b} de dano com Força`, "resistência a contundente, perfurante e cortante"], "");
   eb().furia = Date.now() + 10 * 60000;
   salvarBarb();
+  if (concAtual()) encerrarConcentracao("entrou em Fúria");
   setStatus(`Fúria ativa: +${b} de dano nos ataques com Força, metade do dano contundente, perfurante e cortante, vantagem em Força.`);
   render();
 }
@@ -1205,6 +1281,7 @@ async function concederBuff(b) {
   if (!alvos.length) return setStatus(`${b.nome}: nenhum alvo escolhido.`, true);
   // O status vai para o token (o mestre aplica); a ficha de cada um lê o status do próprio token e soma o dado.
   await OBR.broadcast.sendMessage(CANAL_STATUS, { add: b.status, ids: alvos.map((i) => i.id), de: sheet?.name || "", magia: b.nome }, { destination: "ALL" });
+  if (b.conc && concAtual()) salvarConc({ ...concAtual(), status: b.status, ids: alvos.map((i) => i.id) });
   const eu = await meuToken([]);
   if (eu && alvos.some((i) => i.id === eu.id) && embersAtivo()) enviar(instrucoes(receitaPara(infoDe({ nome: b.nome, danos: [], ataque: false, magia: true, alcance: "", texto: "" })), null, [eu]), b.nome).catch(() => {});
   const nomes = alvos.map((i) => i.text?.plainText?.trim() || i.name).join(", ");
@@ -1237,7 +1314,10 @@ function buffsCard() {
         await announce(`recupera ${x.curaNaMorte} PV`, [x.nome, "o alvo amaldiçoado morreu"], "");
         render();
       } }),
-      el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { buffsAtivos = buffsAtivos.filter((y) => y !== x); render(); } }))));
+      el("button", { class: "chip-btn", text: "Encerrar", onclick: () => {
+        if (x.conc && !x.de && concAtual()) return encerrarConcentracao("encerrou");
+        buffsAtivos = buffsAtivos.filter((y) => y !== x); render();
+      } }))));
 }
 
 // ---------- Escolher alvos (lista dos tokens da cena) ----------
@@ -1574,6 +1654,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
   }
   busy = true;
   const warning = spendFor(a);
+  if (isSpell && a.concentration) iniciarConcentracao(a);
   try {
     await announce(label, [...sub, a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
     const fx = await efeitoDe(a, isSpell);
@@ -1772,6 +1853,8 @@ function spellCard(sp) {
 
 function tabMagias(s) {
   const out = [];
+  const cc = concentracaoCard();
+  if (cc) out.push(cc);
   const bf = buffsCard(); // concentração e efeitos ativos também aparecem aqui
   if (bf) out.push(bf);
   const lists = s.spellLists.filter((l) => l.dc != null || typeof l.attackBonus === "number");

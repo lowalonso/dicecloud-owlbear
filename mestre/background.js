@@ -9,9 +9,9 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha,
-} from "./comum.js?v=2.1.42";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.42";
-import { tamanhoToken } from "../embers.js?v=2.1.42";
+} from "./comum.js?v=2.1.43";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.43";
+import { tamanhoToken } from "../embers.js?v=2.1.43";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -111,7 +111,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.1.42"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.1.43"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -243,10 +243,16 @@ OBR.onReady(async () => {
   OBR.broadcast.onMessage(CANAL_ROLAGENS, (e) => iniciativaDoDiceCloud(e.data));
   iniciarDados();
   OBR.broadcast.onMessage("dicecloud-roller/status", async (e) => {
-    const { add, ids = [], de, magia } = e.data || {};
-    if (papel !== "GM" || !add || !ids.length) return;
+    const { add, remove, ids = [], de, magia, silencioso } = e.data || {};
+    if (papel !== "GM" || !(add || remove) || !ids.length) return;
+    // Tokens de jogador sem ficha da Mesa ainda: setFicha cria o metadado só com as condições.
+    if (remove) {
+      await setFicha(ids, (x) => ({ ...x, cond: (x.cond || []).filter((c) => c !== remove) }));
+      if (!silencioso) OBR.notification.show(`${magia || remove}${de ? ` de ${de}` : ""} acabou: status "${remove}" retirado.`, "INFO");
+      return;
+    }
     await setFicha(ids, (x) => ({ ...x, cond: [...new Set([...(x.cond || []), add])] }));
-    OBR.notification.show(`${magia || add}${de ? ` de ${de}` : ""}: status "${add}" em ${ids.length} token${ids.length > 1 ? "s" : ""}. Tire pelo menu do token quando acabar.`, "INFO");
+    if (!silencioso) OBR.notification.show(`${magia || add}${de ? ` de ${de}` : ""}: status "${add}" em ${ids.length} token${ids.length > 1 ? "s" : ""}. Tire pelo menu do token quando acabar.`, "INFO");
   });
   OBR.broadcast.onMessage(CANAL_RESISTENCIA, (e) => pedidoResistencia(e.data || {}).catch((err) => console.warn("[Mesa] resistência", err)));
   OBR.broadcast.onMessage(CANAL_AVISO, (e) => {

@@ -94,6 +94,13 @@ Na aba Combate, o cartão **🪓 Bárbaro** junta tudo:
 - **Rede**: pede a resistência de Destreza (CD 8 + Des + proficiência) ao mestre; quem falha fica Contido.
 - "1 vez por turno" zera quando começa o seu turno no combate da Mesa do Mestre (fora de combate, depois de 20 s).
 
+## Concentração
+
+Toda magia de concentração conjurada pelo painel vira a concentração atual, com o cartão **🔮 Concentrando em…** (Combate e
+Magias) e o status 🔮 no token. Conjurar outra encerra a anterior (e os efeitos dela, como Bênção e Marca do Caçador).
+Dano tirado na barra de vida pede sozinho a resistência de Constituição (CD 10 ou metade do dano, até 30; os cliques
+seguidos contam como um dano só). Falhar, cair a 0 PV ou entrar em Fúria encerra. Conjurador de Guerra dá vantagem.
+
 ## Mão inábil
 
 Armas leves (adaga, espada curta, cimitarra, machadinha, clava, foice, martelo leve, besta de mão) ganham o botão
