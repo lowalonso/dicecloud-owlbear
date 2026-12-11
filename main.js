@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.48";
-import { createSync } from "./ddp.js?v=2.1.48";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.48";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.48";
+} from "./dicecloud.js?v=2.1.49";
+import { createSync } from "./ddp.js?v=2.1.49";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.49";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.49";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -908,7 +908,8 @@ const salvarBarb = () => store.set(BARB_KEY, barb);
 const furiaAtiva = () => nivelBarbaro(sheet) > 0 && eb().furia > Date.now();
 const descuidadoAtivo = () => nivelBarbaro(sheet) > 0 && eb().descuidado > Date.now();
 let emCombate = false;
-const usadoNoTurno = (k) => { const t = eb().turno[k] || 0; return emCombate ? t > (eb().inicioTurno || 0) : Date.now() - t < 20000; };
+// Em combate: vale do começo do meu turno; se a Mesa não reconhecer o turno, ao menos zera a cada rodada nova.
+const usadoNoTurno = (k) => { const t = eb().turno[k] || 0; return emCombate ? t > Math.max(eb().inicioTurno || 0, eb().inicioRodada || 0) : Date.now() - t < 20000; };
 const marcarTurno = (k) => { eb().turno[k] = Date.now(); salvarBarb(); };
 const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
@@ -960,14 +961,31 @@ function comecoDoMeuTurno() {
   render();
 }
 /** Combate da Mesa do Mestre: descobre quando começa o turno deste personagem. */
-function aoMudarCombateMesa(meta) {
+const normNome = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+/** "Thalira", "Thalira Corda-De-Aço (Owlbear)" e "Thalira Corda-de-Aço" são a mesma: compara sem acento, parênteses e pelo primeiro nome. */
+function mesmoPersonagem(nome) {
+  const a = normNome(nome), b = normNome(sheet?.name);
+  if (!a || !b) return false;
+  return a === b || a.startsWith(b) || b.startsWith(a) || a.split(" ")[0] === b.split(" ")[0];
+}
+async function aoMudarCombateMesa(meta) {
   const c = meta?.["mesa-do-mestre/combate"];
+  const antes = emCombate;
   emCombate = !!c?.ativo;
   if (!emCombate || !sheet || !nivelBarbaro(sheet)) return;
+  const e = eb();
+  const rodada = `${c.rodada}`;
+  if (!antes || e.rodadaVista !== rodada) { e.rodadaVista = rodada; e.inicioRodada = Date.now(); salvarBarb(); }
   const atual = c.ordem?.find((x) => x.k === c.atual);
-  const igual = (x, y) => String(x || "").trim().toLowerCase() === String(y || "").trim().toLowerCase();
-  const meu = atual && (igual(atual.nome, sheet.name) || (config.tokenId && atual.itemId === config.tokenId));
+  if (!atual) return;
   const chave = `${c.rodada}:${c.atual}`;
+  if (e.chaveTurno === chave) return;
+  let meu = (config.tokenId && atual.itemId === config.tokenId) || mesmoPersonagem(atual.nome);
+  if (!meu && atual.itemId && OBR.isAvailable) {
+    // A linha do combate pode ter outro nome (ex.: ficha de monstro ligada por engano): confere o nome do token.
+    const [it] = await OBR.scene.items.getItems([atual.itemId]).catch(() => []);
+    meu = !!it && (mesmoPersonagem(it.name) || mesmoPersonagem(it.text?.plainText));
+  }
   if (!meu || eb().chaveTurno === chave) return;
   eb().chaveTurno = chave;
   comecoDoMeuTurno();
