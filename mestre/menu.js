@@ -1,6 +1,6 @@
 // Menu de contexto do token (mestre): vida rápida e condições, direto no clique com o botão direito.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=2.1.46";
+import { CONDICOES, fichaDe, setFicha, aplicarPV, nomeDoItem } from "./comum.js?v=2.1.47";
 
 const raiz = document.getElementById("menu");
 let ids = [];
@@ -41,6 +41,12 @@ async function desenhar() {
           el("button", { class: "mini perigo", onclick: () => aplicar(1) }, "Dano"),
           el("button", { class: "mini bom", onclick: () => aplicar(-1) }, "Cura"))
       : el("p", { class: "nota pequena", text: "Sem ficha: vincule pelo Bestiário para controlar a vida." }),
+    comFicha.some((i) => fichaDe(i)?.m)
+      ? el("button", { class: "mini", title: "Desliga a ficha de monstro deste token (as condições ficam)", onclick: async () => {
+          await setFicha(comFicha.filter((i) => fichaDe(i)?.m).map((i) => i.id), (f) => (f.cond?.length ? { cond: f.cond } : null));
+          OBR.notification.show("Ficha de monstro tirada do token.", "INFO");
+        } }, "Tirar ficha de monstro")
+      : null,
     el("div", { class: "conds" }, CONDICOES.map(([c, emoji]) => el("button", {
       class: `cond ${condAtivas.has(c) ? "ativo" : ""}`, title: c,
       onclick: async () => {
