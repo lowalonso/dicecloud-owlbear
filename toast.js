@@ -1,6 +1,6 @@
 // Cartão de notificação: mostra as últimas rolagens/usos recebidos pela URL.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { TOAST_ID } from "./dicecloud.js?v=2.1.51";
+import { TOAST_ID } from "./dicecloud.js?v=2.1.52";
 
 let entries = [];
 try { entries = JSON.parse(new URLSearchParams(location.search).get("d")) || []; } catch { /* sem dados */ }
@@ -33,7 +33,7 @@ for (const entry of entries) {
     const name = document.createElement("b");
     name.textContent = entry.character || "";
     who.append(name, entry.player ? ` · ${entry.player}` : "");
-    const titulo = erro ? "ERROU" : entry.res === "critico" ? "CRÍTICO!" : entry.res === "acerto" ? "ACERTOU" : "DANO";
+    const titulo = erro ? "ERROU" : entry.res === "critico" ? "CRÍTICO!" : entry.res === "acerto" ? "ACERTOU" : entry.cura ? "CURA" : "DANO";
     const label = div("label", entry.label);
     label.prepend(Object.assign(document.createElement("span"), { className: "tag res", textContent: titulo }), " ");
     body.append(who, label, div("detail", erro ? entry.sub || "" : `${entry.cura ? "cura" : "dano"} total ${entry.total}${entry.sub ? ` = ${entry.sub}` : ""}`));

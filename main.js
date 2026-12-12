@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.51";
-import { createSync } from "./ddp.js?v=2.1.51";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.51";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.51";
+} from "./dicecloud.js?v=2.1.52";
+import { createSync } from "./ddp.js?v=2.1.52";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.52";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.52";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -510,6 +510,8 @@ function tabAcoes(s) {
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
   if (mc) out.push(mc);
+  const pc = pocoesCard(s);
+  if (pc) out.push(pc);
   const cc = concentracaoCard();
   if (cc) out.push(cc);
   const bc = barbaroCard(s);
@@ -2011,9 +2013,57 @@ function moedasCard(s) {
     el("p", { class: "note small", text: config.token ? "Salvo na sala e no DiceCloud." : "Salvo na sala do Owlbear (vale em qualquer aparelho). Entre no DiceCloud em Opções para gravar na ficha." }));
 }
 
+// ---------- Poções de cura: beber (cura aplicada nos seus PV) ou dar a alguém; desconta do inventário ----------
+const POCOES = [
+  [/supreme healing|cura suprema/i, "10d4+20", "Poção de Cura Suprema"],
+  [/superior healing|cura superior/i, "8d4+8", "Poção de Cura Superior"],
+  [/greater healing|cura maior/i, "4d4+4", "Poção de Cura Maior"],
+  [/potions? of healing|po[cç](ão|ões) de cura|healing potion/i, "2d4+2", "Poção de Cura"],
+];
+const pocaoDe = (i) => POCOES.find(([re]) => re.test(i.nomeBase || i.name || ""));
+const pocoes = (s) => (s?.items || []).filter((i) => i.id && pocaoDe(i));
+async function usarPocao(it, emMim) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  const [, dados, nome] = pocaoDe(it);
+  const antes = qtd(it);
+  if (antes <= 0) return setStatus(`Sem ${nome} no inventário.`, true);
+  busy = true;
+  try {
+    setCounter(it.id, "quantity", it.quantity, antes - 1);
+    await announce(emMim ? `bebe uma ${nome}` : `dá uma ${nome} a um aliado`, ["ação bônus", `${dados} PV`, `restam ${antes - 1}`], "");
+    const o = await rollDice(`${nome} (cura)`, dados);
+    if (o && typeof o.total === "number") {
+      const hp = mainHp();
+      if (emMim && hp) {
+        const ganho = Math.min(o.total, hp.total - poolValue(hp));
+        changePool(hp, ganho);
+        setStatus(`${nome}: +${o.total} PV${ganho < o.total ? ` (${ganho} até o máximo)` : ""}. Restam ${antes - 1}.`);
+      } else setStatus(`${nome}: ${o.total} PV para quem bebeu (aplique na ficha dele). Restam ${antes - 1}.`);
+      await publish({ kind: "resultado", res: "dano", label: `${nome}${emMim ? "" : " (para um aliado)"}`, sub: `${o.total} cura`, total: o.total, cura: true });
+    }
+  } finally { busy = false; render(); }
+}
+function pocoesCard(s) {
+  const ps = pocoes(s);
+  if (!ps.length) return null;
+  return el("div", { class: "card smite" },
+    el("b", { text: "🧪 Poções de cura" }),
+    ps.map((it) => {
+      const [, dados, nome] = pocaoDe(it);
+      const n = qtd(it);
+      return el("div", { class: "linha" },
+        el("span", { class: "desc", text: `${nome} ×${n} · ${dados} PV` }),
+        el("button", { class: "use-btn", text: "Beber", disabled: n <= 0, onclick: () => usarPocao(it, true) }),
+        el("button", { class: "chip-btn", text: "Dar", title: "Rola a cura para um aliado (ele aplica na ficha dele)", disabled: n <= 0, onclick: () => usarPocao(it, false) }));
+    }),
+    el("p", { class: "note small", text: "Beber ou dar uma poção é uma ação bônus (regra de 2024). Desconta do inventário sozinho." }));
+}
+
 function tabItens(s) {
   if (!s.items.length) return [el("div", { class: "empty" }, el("b", { text: "Inventário vazio" }))];
   const out = [];
+  const pc = pocoesCard(s);
+  if (pc) out.push(pc);
   const mc = moedasCard(s);
   if (mc) out.push(mc);
   const groups = new Map();
@@ -2024,7 +2074,7 @@ function tabItens(s) {
       const weapon = it.actions.find((a) => a.attackBonus != null || a.damages.length);
       return entryCard({
         key: `i:${container}:${i}:${it.name}`,
-        title: it.quantity !== 1 ? `${it.quantity}× ${tr(it.name)}` : it.name,
+        title: qtd(it) !== 1 ? `${qtd(it)}× ${tr(it.name)}` : it.name,
         tags: [it.equipped && { text: "equipado", cls: "good" }, it.attuned && { text: "sintonizado", cls: "accent" }],
         sub: weapon ? rollSummary(weapon) : [it.weight && `${it.weight} lb`, it.value && `${it.value} po`].filter(Boolean).join(" · "),
         use: weapon ? el("button", { class: "use-btn", text: "Usar", onclick: () => useAction(weapon) }) : null,
@@ -2076,7 +2126,7 @@ function tabLog() {
       return el("div", { class: `log-item resultado ${e.res}` },
         el("div", { class: "log-total" }, e.res === "erro" ? "✗" : String(e.total)),
         el("div", { class: "log-text" },
-          el("b", { text: `${e.res === "erro" ? "ERROU" : e.res === "critico" ? "CRÍTICO" : e.res === "acerto" ? "ACERTOU" : "DANO"} · ${e.label}` }),
+          el("b", { text: `${e.res === "erro" ? "ERROU" : e.res === "critico" ? "CRÍTICO" : e.res === "acerto" ? "ACERTOU" : e.cura ? "CURA" : "DANO"} · ${e.label}` }),
           el("span", { text: [e.res === "erro" ? e.sub : `total ${e.total}${e.sub ? " = " + e.sub : ""}`, e.character, e.player].filter(Boolean).join(" · ") })));
     }
     return el("div", { class: `log-item${use ? " use" : e.nat === 20 ? " crit" : e.nat === 1 ? " fumble" : ""}` },
