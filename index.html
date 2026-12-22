@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DiceCloud Roller</title>
-    <link rel="stylesheet" href="./style.css?v=2.1.52" />
-    <script type="module" src="./main.js?v=2.1.52"></script>
+    <link rel="stylesheet" href="./style.css?v=2.1.53" />
+    <script type="module" src="./main.js?v=2.1.53"></script>
   </head>
   <body>
     <div class="app">
@@ -16,6 +16,9 @@
             <h1 id="charName">DiceCloud Roller</h1>
             <p id="charSub">Sua ficha na mesa</p>
           </div>
+          <button id="openPremios" class="icon-btn" title="XP e inspiração dos jogadores (só o mestre vê)" aria-label="XP e inspiração dos jogadores" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.5S9 2.5 12 7c3-4.5 5-4 5-2.5S15 7 12 7z"/></svg>
+          </button>
           <button id="reload" class="icon-btn" title="Recarregar ficha" aria-label="Recarregar ficha">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
           </button>
@@ -24,6 +27,7 @@
           </button>
         </div>
         <div id="quick" class="quick"></div>
+        <div id="progresso" class="progresso"></div>
 
         <nav class="tabs" aria-label="Seções da ficha" hidden>
           <button data-tab="ficha" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 3v18M4 7.5l8 4.5 8-4.5"/></svg><span>Ficha</span></button>
@@ -102,6 +106,29 @@
           <input id="proxy" type="text" placeholder="https://meu-proxy.exemplo/?" />
         </label>
       </details>
+    </section>
+
+    <section id="premios" class="sheet-overlay" hidden aria-label="XP e inspiração dos jogadores">
+      <div class="overlay-head">
+        <h2>XP e inspiração</h2>
+        <button id="closePremios" class="icon-btn" aria-label="Fechar XP e inspiração">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="card">
+        <label class="field">XP para cada um
+          <input id="premioXp" type="number" min="1" step="1" inputmode="numeric" placeholder="ex.: 300" />
+        </label>
+        <button id="premioTodos" class="btn primary wide">Dar a todos</button>
+        <label class="field">Dado de inspiração
+          <select id="premioDado"><option>d4</option><option selected>d6</option><option>d8</option><option>d10</option><option>d12</option></select>
+        </label>
+        <p class="note small">O dado soma em um ataque, teste ou resistência. A extensão do jogador pergunta antes da rolagem se ele quer usar.</p>
+      </div>
+      <div class="card">
+        <h3>Jogadores</h3>
+        <div id="premiosLista"></div>
+      </div>
     </section>
 
     <div id="status" class="snackbar" role="status" aria-live="polite" hidden></div>

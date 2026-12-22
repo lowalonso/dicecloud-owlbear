@@ -142,7 +142,7 @@ button.stat b { color: var(--accent); }
 .btn.wide { width: 100%; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
-input[type="text"], input[type="url"], input[type="password"] {
+input[type="text"], input[type="url"], input[type="password"], .xp-editor input, #premios input, #premios select {
   width: 100%; font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; margin: 4px 0 8px;
 }
@@ -364,3 +364,23 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .gm-ficha:first-child { border-top: 0; }
 .gm-ficha input { width: 100%; }
 .furia-dano { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+
+/* XP e inspiração, no topo da ficha */
+.progresso { display: grid; gap: 6px; }
+.progresso:empty { display: none; }
+.xp { display: block; width: 100%; padding: 6px 10px 7px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.xp:hover { background: var(--surface-2); border-color: var(--accent); }
+.xp-texto { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.xp-texto span { color: var(--muted); }
+.xp .bar { display: block; height: 6px; margin: 5px 0 0; }
+.xp .fill { background: var(--accent); }
+.xp.cheio .fill { background: var(--good); }
+.xp.cheio .xp-texto span { color: var(--good); font-weight: 600; }
+.xp-editor { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#progresso input { width: 6.5em; margin: 0; }
+.inspiracao { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--warn); border-radius: 10px; font-size: 12px; }
+.inspiracao svg, .pergunta h3 svg { width: 16px; height: 16px; color: var(--warn); flex: none; }
+.inspiracao span { color: var(--muted); }
+.pergunta { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
+.pergunta .card { display: grid; gap: 10px; width: 100%; max-width: 320px; background: var(--bg); box-shadow: var(--shadow); }
+.pergunta h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; }

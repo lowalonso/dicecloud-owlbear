@@ -1,11 +1,11 @@
 import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
-  rollD20, d20Result, rollNotation, fmtMod, clip, toNotation,
-} from "./dicecloud.js?v=2.1.52";
-import { createSync } from "./ddp.js?v=2.1.52";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.52";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.52";
+  rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
+} from "./dicecloud.js?v=2.1.53";
+import { createSync } from "./ddp.js?v=2.1.53";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.53";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.53";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -2013,6 +2013,230 @@ function moedasCard(s) {
     el("p", { class: "note small", text: config.token ? "Salvo na sala e no DiceCloud." : "Salvo na sala do Owlbear (vale em qualquer aparelho). Entre no DiceCloud em Opções para gravar na ficha." }));
 }
 
+// ---------- XP e dado de inspiração ----------
+// Cada ficha tem a própria chave nos metadados da sala, assim o mestre e os jogadores podem gravar ao mesmo tempo.
+// XP: { v: total, base: XP do DiceCloud na hora, g: XP que já está gravado no DiceCloud }. Se o DiceCloud mudar por fora, vale o de lá.
+// Inspiração: { dado: "d6" }, um por vez.
+const XP_KEY = "dicecloud-roller/xp/";
+const INSP_KEY = "dicecloud-roller/inspiracao/";
+const FICHA_META = "dicecloud-roller/ficha"; // metadado do jogador: qual ficha ele está usando
+let sala = {}; // última leitura dos metadados da sala
+const minhaFicha = () => (sheet ? fichaCarregada : null);
+async function gravarNaSala(chave, valor) {
+  sala = { ...sala, [chave]: valor };
+  if (OBR.isAvailable) await OBR.room.setMetadata({ [chave]: valor });
+}
+
+const milhar = (n) => n.toLocaleString("pt-BR");
+const fichasLidas = new Map(); // idDaFicha -> { nome, nivel, xp } das fichas dos jogadores (painel do mestre)
+const dadosDaFicha = (id) => (id === minhaFicha() ? sheet : fichasLidas.get(id));
+const xpValido = (o, base) => !!o && (o.base === base || o.g === base);
+/** XP atual da ficha; null se ela ainda não foi lida. */
+function xpDe(id) {
+  const base = dadosDaFicha(id)?.xp;
+  if (base == null) return null;
+  const o = sala[XP_KEY + id];
+  return xpValido(o, base) ? o.v : base;
+}
+function textoFalta(xp, nivel) {
+  const p = progressoXp(xp, nivel);
+  if (!p.proximo) return "nível máximo";
+  return p.falta ? `faltam ${milhar(p.falta)} para o nível ${p.proximo}` : `pode subir para o nível ${p.proximo}!`;
+}
+/** Soma (ou tira) XP. Vale na hora para a sala toda; com login, o que foi somado também vai para o DiceCloud. */
+async function mudarXp(id, n) {
+  const f = dadosDaFicha(id);
+  if (!f) throw new Error("ficha não carregada");
+  const o = sala[XP_KEY + id];
+  const v = Math.max(0, xpDe(id) + n);
+  await gravarNaSala(XP_KEY + id, { v, base: f.xp, g: xpValido(o, f.xp) ? o.g : f.xp });
+  if (config.token) gravarXpNoDiceCloud(id);
+  return v;
+}
+let filaXp = Promise.resolve();
+function gravarXpNoDiceCloud(id) {
+  filaXp = filaXp.then(async () => {
+    const o = sala[XP_KEY + id];
+    if (!o || o.v <= o.g) return; // o DiceCloud não aceita XP negativo: tirar vale só na sala
+    const { v, g } = o;
+    await sync.somarXp(id, v - g, "Owlbear");
+    const depois = sala[XP_KEY + id];
+    if (depois) await gravarNaSala(XP_KEY + id, { ...depois, g: v });
+    const f = dadosDaFicha(id);
+    if (f?.xp === g) f.xp = v;
+  }).catch((err) => setStatus(`O XP ficou salvo na sala, mas não no DiceCloud: ${err.message}`, true));
+}
+/** A ficha acabou de ser lida: tira da sala o XP que o DiceCloud já tem ou que foi mudado por lá. */
+function conferirXpDaSala(id, xp) {
+  const o = sala[XP_KEY + id];
+  if (!o || o.base === xp) return;
+  const valor = o.g === xp && o.v !== xp ? { v: o.v, base: xp, g: xp } : null;
+  gravarNaSala(XP_KEY + id, valor).catch(() => {});
+}
+
+let xpAberto = false;
+let xpQtd = "";
+function progressoXpEl(s) {
+  const id = minhaFicha();
+  const xp = xpDe(id);
+  const p = progressoXp(xp, s.level);
+  const mexer = async (n) => {
+    if (!n) return setStatus("Digite quanto XP somar ou tirar.", true);
+    const antes = xpDe(id);
+    try {
+      const v = await mudarXp(id, n);
+      if (v === antes) return;
+      xpQtd = ""; xpAberto = false;
+      document.activeElement?.blur();
+      render();
+      await announce(`${v > antes ? "recebe" : "perde"} ${milhar(Math.abs(v - antes))} XP`, [`agora ${milhar(v)} XP`, textoFalta(v, s.level)]);
+    } catch (err) { setStatus(`Não salvei o XP: ${err.message}`, true); }
+  };
+  const digitado = () => Math.max(0, Math.floor(Number(xpQtd) || 0));
+  return [
+    el("button", { class: `xp${p.proximo && !p.falta ? " cheio" : ""}`, title: "Somar ou tirar XP", "aria-expanded": String(xpAberto), onclick: () => { xpAberto = !xpAberto; render(); } },
+      el("span", { class: "xp-texto" },
+        el("b", { text: p.alvo ? `${milhar(xp)} / ${milhar(p.alvo)} XP` : `${milhar(xp)} XP` }),
+        el("span", { text: textoFalta(xp, s.level) })),
+      el("span", { class: "bar" }, el("span", { class: "fill", style: `width:${p.pct}%` }))),
+    xpAberto && el("div", { class: "xp-editor" },
+      el("input", { type: "number", min: "1", step: "1", inputmode: "numeric", placeholder: "XP", "aria-label": "Quantidade de XP", value: xpQtd,
+        oninput: (e) => { xpQtd = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") mexer(digitado()); } }),
+      el("button", { class: "chip-btn heal", text: "+ somar", onclick: () => mexer(digitado()) }),
+      el("button", { class: "chip-btn", text: "− tirar", onclick: () => mexer(-digitado()) }),
+      xp < p.minimo && el("button", { class: "chip-btn", text: `Começar em ${milhar(p.minimo)}`, title: `XP mínimo do nível ${s.level}`, onclick: () => mexer(p.minimo - xp) })),
+  ];
+}
+
+const inspiracaoDe = (id) => (id && /^d(4|6|8|10|12)$/.test(sala[INSP_KEY + id]?.dado || "") ? sala[INSP_KEY + id].dado : null);
+function inspiracaoEl() {
+  const dado = inspiracaoDe(minhaFicha());
+  return dado && el("div", { class: "inspiracao", role: "status" }, icon("spark"), el("b", { text: `Inspiração 1${dado}` }), el("span", { text: "pergunto antes da próxima rolagem" }));
+}
+function desenharProgresso() {
+  const caixa = $("progresso");
+  if (!sheet) return caixa.replaceChildren();
+  if (caixa.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // não apaga o que está sendo digitado
+  caixa.replaceChildren(...[inspiracaoEl(), ...progressoXpEl(sheet)].filter(Boolean));
+}
+
+/** Pergunta se o jogador soma o dado de inspiração nesta rolagem. Devolve o dado gasto ("d6") ou null. */
+let filaInspiracao = Promise.resolve();
+function perguntarInspiracao(rotulo) {
+  const id = minhaFicha();
+  if (modoTeste || !inspiracaoDe(id)) return Promise.resolve(null);
+  // Uma pergunta por vez: se a anterior gastou o dado, esta nem aparece.
+  const vez = filaInspiracao.then(async () => {
+    const dado = inspiracaoDe(id);
+    if (!dado) return null;
+    const usar = await new Promise((resolve) => {
+      const fechar = (v) => { document.removeEventListener("keydown", tecla); caixa.remove(); resolve(v); };
+      const tecla = (e) => { if (e.key === "Escape") fechar(false); };
+      const sim = el("button", { class: "btn primary wide", text: `Somar 1${dado}`, onclick: () => fechar(true) });
+      const caixa = el("div", { class: "pergunta", role: "dialog", "aria-modal": "true", "aria-label": "Usar inspiração?" },
+        el("div", { class: "card" },
+          el("h3", {}, icon("spark"), "Usar a inspiração?"),
+          el("p", { class: "note", text: `${rotulo}: somar 1${dado} nesta rolagem? O dado é gasto.` }),
+          sim,
+          el("button", { class: "btn wide", text: "Rolar sem, guardar o dado", onclick: () => fechar(false) })));
+      document.addEventListener("keydown", tecla);
+      document.body.append(caixa);
+      sim.focus();
+    });
+    if (!usar || inspiracaoDe(id) !== dado) return null; // o mestre pode ter tirado enquanto a pergunta estava aberta
+    await gravarNaSala(INSP_KEY + id, null).catch(() => {});
+    desenharProgresso();
+    return dado;
+  });
+  filaInspiracao = vez.catch(() => {});
+  return vez;
+}
+
+// ---------- Painel do mestre: dar XP e inspiração ----------
+/** Fichas do grupo: as definidas pelo mestre, as que os jogadores da sala têm abertas e a que o mestre está vendo. */
+async function fichasDoGrupo() {
+  const grupo = new Map();
+  for (const f of Object.values(sala[FICHAS_KEY] || {})) {
+    const id = extractCreatureId(f.link);
+    if (id) grupo.set(id, f.nome || "Jogador");
+  }
+  for (const p of await OBR.party.getPlayers().catch(() => [])) {
+    const f = p.role !== "GM" && p.metadata?.[FICHA_META];
+    if (f?.id) grupo.set(f.id, f.nome || p.name);
+  }
+  if (minhaFicha()) grupo.set(minhaFicha(), sheet.name);
+  return grupo;
+}
+let grupoAtual = new Map();
+async function abrirPremios() {
+  $("premios").hidden = false;
+  grupoAtual = await fichasDoGrupo();
+  desenharPremios();
+  await Promise.all([...grupoAtual.keys()].filter((id) => id !== minhaFicha()).map(async (id) => {
+    try {
+      const s = parseCreature(JSON.parse(await fetchCreatureText(id, config)));
+      fichasLidas.set(id, { nome: s.name, nivel: s.level, xp: s.xp });
+      conferirXpDaSala(id, s.xp);
+    } catch (err) { console.warn("[xp]", id, err); }
+  }));
+  desenharPremios();
+}
+const nomeNoGrupo = (id) => (id === minhaFicha() ? sheet.name : fichasLidas.get(id)?.nome) || grupoAtual.get(id);
+const nivelDe = (id) => (id === minhaFicha() ? sheet.level : fichasLidas.get(id)?.nivel);
+async function premiarXp(ids) {
+  const n = Math.floor(Number($("premioXp").value) || 0);
+  if (n <= 0) { $("premioXp").focus(); return setStatus("Digite quanto XP dar.", true); }
+  const feitos = [], falhas = [];
+  for (const id of ids) {
+    try { await mudarXp(id, n); feitos.push(id); } catch { falhas.push(nomeNoGrupo(id)); }
+  }
+  render();
+  if (feitos.length) {
+    const v = xpDe(feitos[0]);
+    await publish(feitos.length === 1
+      ? { kind: "use", character: nomeNoGrupo(feitos[0]), avatar: "", label: `recebe ${milhar(n)} XP`, sub: `agora ${milhar(v)} XP · ${textoFalta(v, nivelDe(feitos[0]))}`, text: "" }
+      : { kind: "use", character: "Grupo", avatar: "", label: `recebe ${milhar(n)} XP cada`, sub: feitos.map(nomeNoGrupo).join(", "), text: "" });
+  }
+  if (falhas.length) setStatus(`Sem XP para ${falhas.join(", ")}: não consegui ler a ficha.`, true);
+}
+async function darInspiracao(id, dado) {
+  try { await gravarNaSala(INSP_KEY + id, dado ? { dado } : null); }
+  catch (err) { return setStatus(`Não salvei a inspiração: ${err.message}`, true); }
+  render();
+  if (dado) await publish({ kind: "use", character: nomeNoGrupo(id), avatar: "", label: `recebe inspiração (1${dado})`, sub: "soma em um ataque, teste ou resistência", text: "" });
+}
+function desenharPremios() {
+  if ($("premios").hidden) return;
+  const ids = [...grupoAtual.keys()];
+  $("premioTodos").disabled = !ids.length;
+  $("premiosLista").replaceChildren(...(ids.length ? ids.map((id) => {
+    const xp = xpDe(id), dado = inspiracaoDe(id);
+    return el("div", { class: "gm-ficha" },
+      el("div", {}, el("b", { text: nomeNoGrupo(id) }), el("div", { class: "note small", text: xp == null ? "XP ainda não lido" : `Nível ${nivelDe(id)} · ${milhar(xp)} XP · ${textoFalta(xp, nivelDe(id))}` })),
+      el("div", { class: "row" },
+        el("button", { class: "chip-btn heal", text: "+ XP", disabled: xp == null, onclick: () => premiarXp([id]) }),
+        dado
+          ? el("button", { class: "chip-btn", text: `Tirar inspiração (1${dado})`, onclick: () => darInspiracao(id, null) })
+          : el("button", { class: "chip-btn", text: "Dar inspiração", onclick: () => darInspiracao(id, $("premioDado").value) })));
+  }) : [el("p", { class: "note", text: "Nenhuma ficha ainda. Defina o link de cada jogador em Opções, ou espere os jogadores abrirem a extensão." })]));
+}
+
+/** Avisa o mestre qual ficha este jogador está usando. */
+function avisarFicha() {
+  if (OBR.isAvailable && sheet) OBR.onReady(() => OBR.player.setMetadata({ [FICHA_META]: { id: fichaCarregada, nome: sheet.name } }).catch(() => {}));
+}
+let xpBuscado = "";
+function salaMudou(meta) {
+  sala = meta;
+  const o = sala[XP_KEY + minhaFicha()];
+  if (sheet && o && !xpValido(o, sheet.xp)) { // o DiceCloud andou: busca o valor novo (uma vez por mudança)
+    const sinal = JSON.stringify([o, sheet.xp]);
+    if (sinal !== xpBuscado) { xpBuscado = sinal; loadSheet({ silent: true }); }
+  }
+  desenharProgresso();
+  desenharPremios();
+}
+
 // ---------- Poções de cura: beber (cura aplicada nos seus PV) ou dar a alguém; desconta do inventário ----------
 const POCOES = [
   [/supreme healing|cura suprema/i, "10d4+20", "Poção de Cura Suprema"],
@@ -2174,6 +2398,8 @@ function render() {
   } else {
     $("quick").replaceChildren();
   }
+  desenharProgresso();
+  desenharPremios();
   const scroll = $("sheet").scrollTop;
   $("sheet").replaceChildren(...(has ? [pendenteCard(), laminaCard(), ...TABS[tab](sheet)] : [welcome()]).filter(Boolean));
   $("sheet").scrollTop = scroll;
@@ -2318,18 +2544,27 @@ async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "") {
     extraDados += st.map((x) => x.dado).join("");
     label += ` + ${st.map((x) => x.nome).join(", ")}`;
   }
+  const inspiracao = await perguntarInspiracao(label);
+  if (inspiracao) { extraDados += `+1${inspiracao}`; label += " + Inspiração"; }
   const effective = mode !== "normal" ? mode : sheetAdvantage > 0 ? "adv" : sheetAdvantage < 0 ? "dis" : "normal";
   const fullLabel = label + (effective === "adv" ? " (vantagem)" : effective === "dis" ? " (desvantagem)" : "");
   if (await useDicePlus()) {
     const dice = effective === "adv" ? "2d20kh1" : effective === "dis" ? "2d20kl1" : "1d20";
-    return sendToDicePlus(`${dice}${extraDados}${mod >= 0 ? "+" : "-"}${Math.abs(mod)}`, { label: fullLabel, mod, kind: "d20", extraDados });
+    const ficha = minhaFicha();
+    const r = await sendToDicePlus(`${dice}${extraDados}${mod >= 0 ? "+" : "-"}${Math.abs(mod)}`, { label: fullLabel, mod, kind: "d20", extraDados, effective });
+    if (!r && inspiracao) { await gravarNaSala(INSP_KEY + ficha, { dado: inspiracao }).catch(() => {}); desenharProgresso(); } // a rolagem não saiu: devolve o dado
+    return r;
   }
-  const outcome = rollD20(mod, effective);
-  if (extraDados) {
-    const ex = rollNotation(extraDados);
-    if (ex) { outcome.total += ex.total; outcome.detail += ` ${extraDados} [${ex.total}]`; }
-  }
+  const outcome = rolarD20Aqui(mod, effective, extraDados);
   await publish({ label: fullLabel, ...outcome });
+  return outcome;
+}
+
+/** d20 sorteado pela própria extensão, com os dados extras (Bênção, Inspiração…). */
+function rolarD20Aqui(mod, effective, extraDados = "") {
+  const outcome = rollD20(mod, effective);
+  const ex = extraDados && rollNotation(extraDados);
+  if (ex) { outcome.total += ex.total; outcome.detail += ` ${extraDados} [${ex.total}]`; }
   return outcome;
 }
 
@@ -2397,6 +2632,8 @@ async function loadSheet({ silent = false } = {}) {
     gravarCaNoToken().catch(() => {});
     lastText = text;
     pruneOverrides(sheet);
+    conferirXpDaSala(id, sheet.xp);
+    avisarFicha();
     aplicarMoedasDaSala().catch(() => {});
     render();
     if (!silent) setStatus("");
@@ -2478,7 +2715,10 @@ function setupUi() {
   };
   $("openSettings").addEventListener("click", () => openSettings(true));
   $("closeSettings").addEventListener("click", () => openSettings(false));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") openSettings(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { openSettings(false); $("premios").hidden = true; } });
+  $("openPremios").addEventListener("click", () => abrirPremios());
+  $("closePremios").addEventListener("click", () => { $("premios").hidden = true; });
+  $("premioTodos").addEventListener("click", () => premiarXp([...grupoAtual.keys()]));
 
   $("save").addEventListener("click", () => {
     config.proxy = $("proxy").value.trim();
@@ -2579,8 +2819,13 @@ if (OBR.isAvailable) {
     OBR.theme.onChange(applyTheme);
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
     OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
-    aplicarFichaDoMestre(await OBR.room.getMetadata()).catch(() => {});
-    OBR.room.onMetadataChange((m) => { aplicarFichaDoMestre(m).catch(() => {}); aplicarMoedasDaSala(m).catch(() => {}); maestriaSala = m[MAESTRIA_KEY] || {}; });
+    const papel = (role) => { const mestre = role === "GM"; $("openPremios").hidden = !mestre; if (!mestre) $("premios").hidden = true; };
+    papel(await OBR.player.getRole());
+    OBR.player.onChange((p) => papel(p.role));
+    const metaInicial = await OBR.room.getMetadata();
+    salaMudou(metaInicial);
+    aplicarFichaDoMestre(metaInicial).catch(() => {});
+    OBR.room.onMetadataChange((m) => { salaMudou(m); aplicarFichaDoMestre(m).catch(() => {}); aplicarMoedasDaSala(m).catch(() => {}); maestriaSala = m[MAESTRIA_KEY] || {}; });
     OBR.room.getMetadata().then((m) => { maestriaSala = m[MAESTRIA_KEY] || {}; render(); }).catch(() => {});
     OBR.party.onChange(async () => { if ((await OBR.player.getRole()) === "GM") desenharFichasDoMestre((await OBR.room.getMetadata())[FICHAS_KEY] || {}); });
     const lerCombate = () => OBR.scene.getMetadata().then(aoMudarCombateMesa).catch(() => {});
@@ -2607,7 +2852,7 @@ if (OBR.isAvailable) {
       clearTimeout(p.timer);
       pending.delete(event.data.rollId);
       // Recusou de vez: rola aqui mesmo para não perder a rolagem.
-      const local = p.kind === "d20" ? rollD20(p.mod, "normal") : rollNotation(p.diceNotation);
+      const local = p.kind === "d20" ? rolarD20Aqui(p.mod, p.effective, p.extraDados) : rollNotation(p.diceNotation);
       if (local) { publish({ label: p.label, ...local }); p.resolve(local); return; }
       setStatus(`Dice+ recusou a rolagem: ${erro || "erro desconhecido"}`, true);
       p.resolve();

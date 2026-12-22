@@ -5,6 +5,7 @@
 
 const WS_URL = "wss://dicecloud.com/websocket";
 const GAP_MS = 450; // o DiceCloud limita a 12 alterações a cada 5 s
+const GAP_XP_MS = 1100; // registros de experiência: 5 a cada 5 s
 
 export function createSync(getToken) {
   let ws = null;
@@ -70,6 +71,15 @@ export function createSync(getToken) {
         .then(connect)
         .then(() => call("creatureProperties.update", [{ _id, path, value }]));
       queue = job.catch(() => {}).then(() => new Promise((r) => setTimeout(r, GAP_MS)));
+      return job;
+    },
+    /** Acrescenta um registro de experiência à ficha (o DiceCloud soma no total; não aceita valor negativo). */
+    somarXp(creatureId, xp, name) {
+      const experience = { name, xp, date: { $date: Date.now() } }; // a data é obrigatória, no formato do Meteor
+      const job = queue
+        .then(connect)
+        .then(() => call("experiences.insert", [{ experience, creatureIds: [creatureId] }]));
+      queue = job.catch(() => {}).then(() => new Promise((r) => setTimeout(r, GAP_XP_MS)));
       return job;
     },
   };

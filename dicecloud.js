@@ -282,6 +282,8 @@ export function parseCreature(data) {
     alignment: creature.alignment || "",
     classes,
     level: classes.reduce((sum, c) => sum + c.level, 0),
+    // Soma dos registros de experiência feitos no DiceCloud (aba Build da ficha).
+    xp: num(creature.denormalizedStats?.xp),
     // Barras de vida aparecem sempre, mesmo zeradas (ex.: vida temporária).
     healthBars: ofType(current, "attribute").filter((p) => p.attributeType === "healthBar" && !p.hide).map(pool),
     stats: attrOf("stat").map((p) => ({ key: p.variableName || "", name: p.name || p.variableName, value: p.value ?? p.total ?? 0 })),
@@ -334,6 +336,20 @@ export function rollD20(mod, mode = "normal") {
 export function d20Result(dice, kept, mod) {
   const shown = dice.length > 1 ? `${dice.join(", ")} → ${kept}` : `${kept}`;
   return { detail: `[${shown}] ${fmtMod(mod)}`, total: kept + mod, nat: kept === 20 ? 20 : kept === 1 ? 1 : null, natural: kept };
+}
+
+// ---------- Experiência (tabela do D&D 5e) ----------
+
+/** XP total necessário para cada nível: XP_NIVEL[0] = nível 1. */
+export const XP_NIVEL = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+
+/** Progresso rumo ao próximo nível: { minimo, alvo, proximo, falta, pct }. No nível 20 não há próximo (alvo null). */
+export function progressoXp(xp, nivel) {
+  const n = Math.max(1, Math.min(20, nivel || 1));
+  const minimo = XP_NIVEL[n - 1];
+  if (n === 20) return { minimo, alvo: null, proximo: null, falta: 0, pct: 100 };
+  const alvo = XP_NIVEL[n];
+  return { minimo, alvo, proximo: n + 1, falta: Math.max(0, alvo - xp), pct: Math.max(0, Math.min(100, ((xp - minimo) / (alvo - minimo)) * 100)) };
 }
 
 /** Rola uma notação simples como "2d6+1d4+3". Retorna { detail, total } ou null se inválida. */

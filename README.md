@@ -94,6 +94,15 @@ Na aba Combate, o cartão **🪓 Bárbaro** junta tudo:
 - **Rede**: pede a resistência de Destreza (CD 8 + Des + proficiência) ao mestre; quem falha fica Contido.
 - "1 vez por turno" zera quando começa o seu turno no combate da Mesa do Mestre (fora de combate, depois de 20 s).
 
+## XP e inspiração
+
+- **XP:** a barra no topo mostra o XP, a meta e quanto falta para o próximo nível (tabela do 5e). Toque nela para somar ou tirar.
+  O valor começa no que está registrado no DiceCloud e fica salvo na sala; com login, o que for somado também vira um registro
+  de experiência na ficha. O DiceCloud não aceita XP negativo, então tirar vale só na sala.
+- **Dado de inspiração:** o mestre abre 🎁 (no alto do painel), escolhe o dado (d4 a d12) e dá a um jogador. Antes do próximo
+  ataque, teste, resistência ou iniciativa, a extensão pergunta se ele soma o dado. Se não usar, o dado fica guardado. Um por vez.
+- Em 🎁 o mestre também dá XP a um jogador ou a todos.
+
 ## Concentração
 
 Toda magia de concentração conjurada pelo painel vira a concentração atual, com o cartão **🔮 Concentrando em…** (Combate e
