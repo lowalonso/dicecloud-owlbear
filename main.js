@@ -2,10 +2,10 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.1.53";
-import { createSync } from "./ddp.js?v=2.1.53";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.53";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.53";
+} from "./dicecloud.js?v=2.1.54";
+import { createSync } from "./ddp.js?v=2.1.54";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.54";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.54";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -875,7 +875,7 @@ async function testeConcentracao() {
   const conjGuerra = temTraco(sheet, /war caster|conjurador de guerra/i);
   const b = buffsValidos().filter((x) => x.dado && x.salva);
   const r = await rollCheck(`Resistência de Constituição (concentração em ${c.nome}, CD ${cd})${conjGuerra ? " + Conjurador de Guerra" : ""}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`,
-    save?.mod ?? 0, conjGuerra ? 1 : save?.advantage || 0, b.map((x) => "+" + x.dado).join(""));
+    save?.mod ?? 0, conjGuerra ? 1 : save?.advantage || 0, b.map((x) => "+" + x.dado).join(""), { semSeletor: true });
   if (!r || typeof r.total !== "number") return;
   if (r.total >= cd) setStatus(`Manteve a concentração em ${c.nome} (${r.total} contra CD ${cd}).`);
   else encerrarConcentracao(`falhou no teste (${r.total} contra CD ${cd})`);
@@ -2532,7 +2532,7 @@ async function statusDoToken() {
 }
 const tipoDaRolagem = (label) => /\(ataque/.test(label) ? "ataque" : /^Resist/.test(label) ? "resistencia" : /^Iniciativa/.test(label) ? "iniciativa" : "teste";
 
-async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "") {
+async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "", { semSeletor = false } = {}) {
   const tipo = tipoDaRolagem(label);
   // Fúria: vantagem em testes e resistências de Força (Atletismo incluso).
   if (tipo !== "ataque" && furiaAtiva() && /^(teste|resist[eê]ncia) de for[cç]a|^atletismo|^strength|^athletics/i.test(label)) { sheetAdvantage = sheetAdvantage < 0 ? 0 : 1; label += " + Fúria"; }
@@ -2546,7 +2546,8 @@ async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "") {
   }
   const inspiracao = await perguntarInspiracao(label);
   if (inspiracao) { extraDados += `+1${inspiracao}`; label += " + Inspiração"; }
-  const effective = mode !== "normal" ? mode : sheetAdvantage > 0 ? "adv" : sheetAdvantage < 0 ? "dis" : "normal";
+  // semSeletor: rolagem automática (concentração); o Vantagem/Desvantagem deixado ligado para outra jogada não vale nela.
+  const effective = !semSeletor && mode !== "normal" ? mode : sheetAdvantage > 0 ? "adv" : sheetAdvantage < 0 ? "dis" : "normal";
   const fullLabel = label + (effective === "adv" ? " (vantagem)" : effective === "dis" ? " (desvantagem)" : "");
   if (await useDicePlus()) {
     const dice = effective === "adv" ? "2d20kh1" : effective === "dis" ? "2d20kl1" : "1d20";
