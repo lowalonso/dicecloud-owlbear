@@ -1,0 +1,16 @@
+{
+  "name": "Mesa do Mestre: Fora do Abismo",
+  "version": "2.1.54",
+  "manifest_version": 1,
+  "author": "lowalonso",
+  "description": "Painel do mestre D&D 5e: iniciativa, bestiário, ataques, viagem, perseguição, loucura e companheiros.",
+  "icon": "/dicecloud-owlbear/abismo/icon.svg",
+  "action": {
+    "title": "Fora do Abismo",
+    "icon": "/dicecloud-owlbear/abismo/icon.svg",
+    "popover": "/dicecloud-owlbear/abismo/index.html?v=2.1.54",
+    "height": 820,
+    "width": 480
+  },
+  "background_url": "/dicecloud-owlbear/abismo/background.html?v=2.1.54"
+}

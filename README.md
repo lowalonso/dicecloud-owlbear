@@ -123,6 +123,9 @@ Se a ficha já tem a versão "segunda mão" da arma, vale a da ficha.
 A pasta [`mestre/`](mestre/README.md) tem a extensão do mestre (iniciativa, bestiário, combate dos monstros com Dice+
 e Embers, marcadores no mapa). Manifest: `https://lowalonso.github.io/dicecloud-owlbear/mestre/manifest.json`.
 
+A pasta [`abismo/`](abismo/README.md) tem a versão para a campanha Fora do Abismo, com viagem, perseguição, loucura e companheiros.
+Manifest: `https://lowalonso.github.io/dicecloud-owlbear/abismo/manifest.json`.
+
 ## Publicar uma versão nova
 
 O iframe das extensões no Owlbear guarda os arquivos em cache. A cada publicação rode
