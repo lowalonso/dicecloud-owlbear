@@ -9,11 +9,11 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha, tirarFichaDeMonstro,
-} from "./comum.js?v=2.2.0";
-import { criaturaDoPersonagem, FICHA_DO_PERSONAGEM } from "./campanha.js?v=2.2.0";
-import { iniciarNuvem } from "./nuvem.js?v=2.2.0";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.0";
-import { tamanhoToken } from "../embers.js?v=2.2.0";
+} from "./comum.js?v=2.2.1";
+import { criaturaDoPersonagem, FICHA_DO_PERSONAGEM } from "./campanha.js?v=2.2.1";
+import { iniciarNuvem } from "./nuvem.js?v=2.2.1";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.1";
+import { tamanhoToken } from "../embers.js?v=2.2.1";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -126,7 +126,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("../mestre/icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.2.0"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.2.1"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -229,7 +229,7 @@ async function vincularAutomatico(itens) {
     // "Passaro Gigante De Fogo (Giant Strider)": tenta o nome todo, o de fora e o de dentro dos parênteses
     if (ehTokenDeJogador(it)) continue;
     const chaves = chavesDoToken(it.name);
-    const m = id ? monstrosCache.find((x) => x.id === id) : chaves.map((k) => porNome.get(k) || porNome.get(criaturaDoPersonagem(k))).find(Boolean);
+    const m = id ? monstrosCache.find((x) => x.id === id) : chaves.map((k) => porNome.get(k) || porNome.get(limpa(criaturaDoPersonagem(k) || ""))).find(Boolean);
     // Personagem com nome próprio (Jimjar, Ront…) usa a ficha da criatura, mas continua com o nome dele.
     const proprio = chaves.find(criaturaDoPersonagem);
     if (m) ligar.push([it.id, m, proprio ? NOME_PROPRIO.get(proprio) : m.n]);

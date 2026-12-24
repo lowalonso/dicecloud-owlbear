@@ -1,6 +1,6 @@
 // Cartão "Salvar no Firebase" da aba Jornada.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CANAL_NUVEM, K_CENAS, K_ESTADO, esquecerConexao, lerBloco, lerLocal, salvarConexao, slug, sugestao } from "./nuvem-config.js?v=2.2.0";
+import { CANAL_NUVEM, K_CENAS, K_ESTADO, esquecerConexao, lerBloco, lerLocal, salvarConexao, slug, sugestao } from "./nuvem-config.js?v=2.2.1";
 
 const estado = () => { const e = lerLocal(K_ESTADO); return e?.sala === OBR.room.id ? e : { st: "conectando" }; };
 const quando = (ms) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });

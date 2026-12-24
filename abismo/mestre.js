@@ -7,13 +7,13 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.2.0";
-import { paragrafoPt } from "../pt.js?v=2.2.0";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.2.0";
-import { lerFicha } from "../mestre/parser.js?v=2.2.0";
-import { FORA_DO_SRD, EXPANDED } from "./campanha.js?v=2.2.0";
-import { iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.2.0";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.2.0";
+} from "./comum.js?v=2.2.1";
+import { paragrafoPt } from "../pt.js?v=2.2.1";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.2.1";
+import { lerFicha } from "../mestre/parser.js?v=2.2.1";
+import { FORA_DO_SRD, EXPANDED } from "./campanha.js?v=2.2.1";
+import { iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.2.1";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.2.1";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
