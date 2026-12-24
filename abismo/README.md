@@ -13,7 +13,17 @@ Combate, bestiário, ataques, condições, marcadores e Dice+/Embers funcionam c
 - **Loucura:** *Falhou no teste* sobe o nível (do 3 volta ao 1) e rola efeito e duração em segredo. Tabelas do SRD 5.1.
 - **Companheiros:** situação, quem controla e nota.
 
-Fica nos metadados da sala. O painel não mostra aos jogadores, mas não é um cofre: não escreva senhas nas notas.
+## Salvar no Firebase
+No cartão **☁ Salvar no Firebase** da aba Jornada, cole o `firebaseConfig` (pode ser o do Diário; se ele estiver na sala, já vem
+preenchido), dê o nome da campanha e crie a senha do mestre. O segundo plano do mestre passa a guardar:
+- a Jornada, as fichas de "Meus", as notas de marcadores e as imagens escolhidas, que **voltam sozinhas** se sumirem;
+- por cena: combate, fichas, vida e condições dos tokens e marcadores. Voltam em **Cenas salvas → Recuperar**, que só completa o que falta.
+
+Campanha e senha juntas dão acesso aos dados em outra sala ou computador; a senha não tem recuperação. Os documentos ficam em
+`campanhas/{campanha}/mestre/{sha256(campanha::senha)}/mesa-*`, caminho que as regras do Diário já aceitam. Mapas, imagens e tokens
+não são copiados. Duas cenas duplicadas com o mesmo mapa dividem a mesma cópia.
+
+Sem o Firebase, a Jornada fica só nos metadados da sala. O painel não mostra aos jogadores, mas não é um cofre: não escreva senhas nas notas.
 
 ## Bestiário
 - O filtro **Abismo** mostra as criaturas do SRD que aparecem na campanha. As que não são do SRD ficam em listas de nomes:

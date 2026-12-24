@@ -3,6 +3,9 @@
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); // comum.js importa este arquivo
 
+/** Onde cada parte da Jornada fica nos metadados da sala. */
+export const CHAVES_JORNADA = { viagem: "mesa-abismo/viagem", pers: "mesa-abismo/perseguicao", loucura: "mesa-abismo/loucura", comp: "mesa-abismo/companheiros" };
+
 /** Fichas do SRD que aparecem na campanha (filtro "Abismo"). */
 export const SRD_ABISMO = new Set([
   "aboleth", "acolyte", "adult-red-dragon", "animated-armor", "archmage", "assassin", "balor", "bandit", "bandit-captain", "basilisk",

@@ -9,10 +9,11 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha, tirarFichaDeMonstro,
-} from "./comum.js?v=2.1.54";
-import { criaturaDoPersonagem, FICHA_DO_PERSONAGEM } from "./campanha.js?v=2.1.54";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.1.54";
-import { tamanhoToken } from "../embers.js?v=2.1.54";
+} from "./comum.js?v=2.2.0";
+import { criaturaDoPersonagem, FICHA_DO_PERSONAGEM } from "./campanha.js?v=2.2.0";
+import { iniciarNuvem } from "./nuvem.js?v=2.2.0";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.0";
+import { tamanhoToken } from "../embers.js?v=2.2.0";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -125,7 +126,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("../mestre/icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.1.54"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.2.0"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -275,7 +276,7 @@ OBR.onReady(async () => {
   OBR.player.onChange(async (p) => {
     if (p.role !== papel) { papel = p.role; redesenhar(); }
   });
-  if (papel === "GM") { criarMenus(); criarFerramenta(); }
+  if (papel === "GM") { criarMenus(); criarFerramenta(); iniciarNuvem(souOMestreDaVez); }
 
   const iniciar = async () => {
     ultimoAtual = null;
