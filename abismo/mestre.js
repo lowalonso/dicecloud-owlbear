@@ -3,17 +3,17 @@
 // Jogadores: veem a ordem de iniciativa e de quem é a vez.
 import OBR, { buildImage } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
-  ID, K_FICHA, K_COMBATE, K_MARCADOR, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm, idsDoMarcador, bibliotecaNotas, salvarBibliotecaNotas,
+  ID, K_MEUS, K_FICHA, K_COMBATE, K_MARCADOR, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm, idsDoMarcador, bibliotecaNotas, salvarBibliotecaNotas,
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.1.54";
-import { paragrafoPt } from "../pt.js?v=2.1.54";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.1.54";
-import { lerFicha } from "../mestre/parser.js?v=2.1.54";
-import { FORA_DO_SRD, EXPANDED } from "./campanha.js?v=2.1.54";
-import { iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.1.54";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.1.54";
+} from "./comum.js?v=2.2.0";
+import { paragrafoPt } from "../pt.js?v=2.2.0";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.2.0";
+import { lerFicha } from "../mestre/parser.js?v=2.2.0";
+import { FORA_DO_SRD, EXPANDED } from "./campanha.js?v=2.2.0";
+import { iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.2.0";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.2.0";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -1081,7 +1081,13 @@ function nomesDeJogadores() {
 }
 
 async function iniciar() {
-  iniciarJornada({ el, btn, aviso, rolar, render, nomesDeJogadores });
+  iniciarJornada({ el, btn, aviso, rolar, render, nomesDeJogadores, abrirModal });
+  // O segundo plano traz dados do Firebase pelo armazenamento do navegador.
+  window.addEventListener("storage", (e) => {
+    if (papel !== "GM" || !e.key?.startsWith(`${ID}/`)) return;
+    if (e.key === K_MEUS) todosMonstros().then((ms) => { monstros = ms; });
+    if (/nuvem|firebase/.test(e.key) && aba === "jornada" && !document.activeElement?.matches("input, textarea, select")) render();
+  });
   ligarCabecalho();
   if (!OBR.isAvailable) {
     papel = "GM";
