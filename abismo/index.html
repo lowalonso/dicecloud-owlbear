@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mesa do Mestre: Fora do Abismo</title>
+    <link rel="stylesheet" href="../mestre/mestre.css?v=2.1.54" />
+    <link rel="stylesheet" href="./abismo.css?v=2.1.54" />
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="titulo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20M4 5l3.5 5L6 13l4 7 2 2 2-2 4-7-1.5-3L20 5"/><path d="M8.5 11.5q3.5-3.5 7 0-3.5 3.5-7 0z"/></svg>
+          <b>Fora do Abismo</b>
+        </div>
+        <div class="so-mestre controles">
+          <div id="modo" class="segmentado" role="radiogroup" aria-label="Vantagem">
+            <button data-modo="dis" title="Todas as rolagens com desvantagem">Desvantagem</button>
+            <button data-modo="normal" title="Normal">Normal</button>
+            <button data-modo="adv" title="Vantagem">Vantagem</button>
+          </div>
+          <button id="secreto" class="toggle" title="Rolagens secretas">🔒</button>
+          <button id="embers" class="toggle" title="Efeitos do Embers">✨</button>
+        </div>
+      </header>
+      <nav class="so-mestre abas">
+        <button data-aba="combate" class="ativo">⚔ Combate</button>
+        <button data-aba="bestiario">📖 Bestiário</button>
+        <button data-aba="jornada">🕯 Jornada</button>
+        <button data-aba="mapa">🗺 Mapa</button>
+        <button data-aba="log">🎲 Log</button>
+      </nav>
+      <main id="main"></main>
+    </div>
+    <div id="status" class="snackbar" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="./mestre.js?v=2.1.54"></script>
+  </body>
+</html>

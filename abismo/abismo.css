@@ -1,0 +1,32 @@
+/* Fora do Abismo: usa o estilo da Mesa do Mestre com outra cor e os cartões da aba Jornada. */
+:root { --accent: #c79bff; --accent-2: #9a6cf0; --accent-soft: rgba(199, 155, 255, 0.16); --accent-text: #1d1030; }
+[data-theme="light"] { --accent: #6b35b8; --accent-2: #8a5cf0; --accent-soft: rgba(107, 53, 184, 0.12); --accent-text: #fff; }
+
+.abas { grid-template-columns: repeat(5, 1fr); }
+.abas button { padding: 6px 2px; font-size: 12px; white-space: nowrap; }
+button:disabled { opacity: 0.4; cursor: default; }
+.ruim { color: var(--bad); }
+.bom { color: var(--good); }
+
+.campos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.campos .campo { color: var(--muted); }
+.campos input { color: var(--text); font-size: 15px; font-weight: 700; text-align: center; }
+.segmentado.cheio button { flex: 1; padding: 6px 4px; }
+.aviso-dia { margin: 0; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+
+.trilha { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.trilha button { border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 6px 0; color: var(--muted); }
+.trilha button.cheio { background: var(--accent-soft); color: var(--accent); }
+.trilha button.atual { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+.trilha.curta { grid-template-columns: repeat(4, 26px); margin-left: auto; }
+.trilha.curta button { padding: 2px 0; }
+.historico { margin: 0; padding-left: 16px; color: var(--muted); font-size: 12px; }
+
+.pessoa { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--border); }
+.pessoa.morto { opacity: 0.55; }
+.pessoa > .btn { align-self: flex-start; }
+.efeito { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--surface-2); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+.efeito small { color: var(--muted); }
+.companheiro { display: grid; grid-template-columns: 74px 1fr 1fr auto; gap: 6px; align-items: center; }
+.companheiro b { overflow: hidden; text-overflow: ellipsis; }
+.companheiro select, .pessoa input { padding: 4px 6px; font-size: 12px; }
