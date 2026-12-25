@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diário de Fora do Abismo</title>
+    <link rel="stylesheet" href="./style.css?v=1.0.0" />
+    <script type="module" src="./main.js?v=1.0.0"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="top">
+        <div class="hero">
+          <div class="sigil" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M2 5h20M4 5l3.5 5L6 13l4 7 2 2 2-2 4-7-1.5-3L20 5"/><path d="M8.5 11.5q3.5-3.5 7 0-3.5 3.5-7 0z"/></svg>
+          </div>
+          <div class="who">
+            <h1>Diário da Fuga</h1>
+            <p id="sub">Fora do Abismo</p>
+          </div>
+          <div id="dia" class="dia" title="Dias no Subterrâneo">
+            <span>Dia</span><b id="diaNum">1</b>
+          </div>
+          <button id="btnSync" class="icon-btn" title="Conexão" aria-label="Conexão"><span id="syncDot" class="dot"></span></button>
+        </div>
+        <nav class="tabs" role="tablist">
+          <button data-tab="diario" class="on">Diário</button>
+          <button data-tab="npcs">NPCs</button>
+          <button data-tab="lugares">Lugares</button>
+          <button data-tab="missoes">Missões</button>
+          <button data-tab="mestre" id="tabMestre" hidden>Mestre</button>
+        </nav>
+        <div class="tools" id="tools">
+          <label class="search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="busca" type="search" placeholder="Buscar..." autocomplete="off" />
+          </label>
+          <select id="filtro" aria-label="Filtro"></select>
+        </div>
+      </header>
+
+      <main id="lista" aria-live="polite"></main>
+
+      <button id="fab" class="fab" title="Novo" aria-label="Novo">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+
+      <section id="sheet" class="sheet" hidden>
+        <div class="sheet-bar">
+          <button id="sheetBack" class="icon-btn" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <h2 id="sheetTitle"></h2>
+          <div id="sheetActions" class="sheet-actions"></div>
+        </div>
+        <div id="sheetBody" class="sheet-body"></div>
+      </section>
+
+      <section id="setup" class="setup" hidden></section>
+      <div id="toast" class="toast" hidden></div>
+    </div>
+  </body>
+</html>

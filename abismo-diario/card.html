@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  .c {
+    position: relative; margin: 6px; height: calc(100% - 12px); border-radius: 18px; overflow: hidden; color: #f6efdc; cursor: pointer;
+    background: #1c1a14; box-shadow: 0 0 0 2px #e0b55c, 0 18px 50px rgba(0,0,0,.6);
+    display: flex; flex-direction: column; justify-content: flex-end; animation: in .35s cubic-bezier(.2,.9,.3,1.2);
+  }
+  @keyframes in { from { transform: scale(.85) rotate(-2deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .img { position: absolute; inset: 0; background-size: cover; background-position: center 20%; }
+  .img::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 45%, rgba(10,8,4,.92) 88%); }
+  .t { position: relative; padding: 16px 18px 18px; }
+  .k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #e0b55c; }
+  h1 { margin: 2px 0 4px; font: 600 26px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  p { margin: 0; color: #d9ceb4; font-size: 13px; }
+  .x { position: absolute; top: 10px; right: 12px; z-index: 2; width: 28px; height: 28px; border-radius: 50%; border: 0;
+       background: rgba(0,0,0,.55); color: #fff; font-size: 16px; line-height: 28px; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="c" id="c" title="Clique para fechar">
+    <button class="x" aria-label="Fechar">×</button>
+    <div class="img" id="img"></div>
+    <div class="t"><div class="k" id="k">Novo encontro</div><h1 id="n"></h1><p id="p"></p></div>
+  </div>
+  <script type="module">
+    import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
+    import { CARD_ID } from "./util.js?v=1.0.0";
+    const d = JSON.parse(new URLSearchParams(location.search).get("d") || "{}");
+    document.getElementById("n").textContent = d.nome || "";
+    document.getElementById("p").textContent = [d.papel, d.local].filter(Boolean).join(" · ");
+    if (d.por) document.getElementById("k").textContent = `Apresentado por ${d.por}`;
+    if (d.retrato) document.getElementById("img").style.backgroundImage = `url("${d.retrato.replace(/"/g, "%22")}")`;
+    else document.getElementById("c").style.background = "linear-gradient(150deg,#6a4a1c,#1c1a14)";
+    OBR.onReady(() => {
+      document.getElementById("c").addEventListener("click", () => OBR.popover.close(CARD_ID));
+    });
+  </script>
+</body>
+</html>
