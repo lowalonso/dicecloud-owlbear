@@ -9,11 +9,12 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha, tirarFichaDeMonstro,
-} from "./comum.js?v=2.2.1";
-import { criaturaDoPersonagem, FICHA_DO_PERSONAGEM } from "./campanha.js?v=2.2.1";
-import { iniciarNuvem } from "./nuvem.js?v=2.2.1";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.1";
-import { tamanhoToken } from "../embers.js?v=2.2.1";
+  fichaDoCompanheiro, fichaSemToken, gravavelDaFicha, tokenDoCompanheiro,
+} from "./comum.js?v=2.3.0";
+import { CHAVES_JORNADA, COMPANHEIROS_INICIAIS, criaturaDoPersonagem, FICHA_DO_PERSONAGEM } from "./campanha.js?v=2.3.0";
+import { iniciarNuvem } from "./nuvem.js?v=2.3.0";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.3.0";
+import { tamanhoToken } from "../embers.js?v=2.3.0";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -126,7 +127,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("../mestre/icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.2.1"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.3.0"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -212,6 +213,37 @@ async function desfazerLigacoesErradas(itens) {
   await tirarFichaDeMonstro(errados);
   OBR.notification.show(`Ficha de monstro tirada de: ${errados.map((i) => i.name).join(", ")} (tinha sido ligada pelo "(Owlbear)" do nome).`, "INFO");
 }
+
+// ---------- Companheiros de viagem: a vida do token vai para a lista da aba NPCs ----------
+
+const lerCompanheiros = async () => (await OBR.room.getMetadata())[CHAVES_JORNADA.comp] || COMPANHEIROS_INICIAIS;
+const vidaVista = new Map(); // token → última vida vista; token que acabou de aparecer (cena antiga) não muda a lista
+let filaVida = Promise.resolve();
+
+function espelharVida(itens) {
+  if (papel !== "GM") return;
+  const mudaram = itens.filter((i) => {
+    const f = fichaDe(i);
+    if (!f?.max) return false;
+    const agora = JSON.stringify(gravavelDaFicha(f)), antes = vidaVista.get(i.id);
+    vidaVista.set(i.id, agora);
+    return antes !== undefined && antes !== agora;
+  });
+  if (!mudaram.length) return;
+  filaVida = filaVida.then(async () => {
+    if (!(await souOMestreDaVez())) return;
+    const lista = await lerCompanheiros();
+    let mexeu = false;
+    const nova = lista.map((c) => {
+      const token = tokenDoCompanheiro(c.n, itens);
+      if (!token || !mudaram.some((i) => i.id === token.id)) return c;
+      mexeu = true;
+      return { ...c, v: gravavelDaFicha(fichaDe(token)) };
+    });
+    if (mexeu) await OBR.room.setMetadata({ [CHAVES_JORNADA.comp]: nova });
+  }).catch((e) => console.warn("[Abismo] vida dos NPCs", e));
+}
+
 async function vincularAutomatico(itens) {
   if (papel !== "GM") return;
   const novos = itens.filter((i) => i.type === "IMAGE" && i.layer === "CHARACTER" && !i.metadata?.[K_FICHA] && i.createdUserId === eu && !vistos.has(i.id));
@@ -223,6 +255,7 @@ async function vincularAutomatico(itens) {
   const porNome = new Map();
   const chavesDe = (n) => [n, n.replace(/\(.*\)/, ""), (n.match(/\(([^)]+)\)/) || [])[1]].filter(Boolean).map(limpa);
   for (const m of monstrosCache) for (const k of [m.n, m.en || "", ...(m.ap || [])].flatMap(chavesDe)) if (k && !porNome.has(k)) porNome.set(k, m);
+  const comps = await lerCompanheiros();
   const ligar = [];
   for (const it of novos) {
     const id = porUrl.get(it.image?.url);
@@ -232,13 +265,17 @@ async function vincularAutomatico(itens) {
     const m = id ? monstrosCache.find((x) => x.id === id) : chaves.map((k) => porNome.get(k) || porNome.get(limpa(criaturaDoPersonagem(k) || ""))).find(Boolean);
     // Personagem com nome próprio (Jimjar, Ront…) usa a ficha da criatura, mas continua com o nome dele.
     const proprio = chaves.find(criaturaDoPersonagem);
-    if (m) ligar.push([it.id, m, proprio ? NOME_PROPRIO.get(proprio) : m.n]);
+    // Companheiro: vale a ficha escolhida na aba NPCs, com a vida que ele tinha.
+    const comp = comps.find((c) => (c.m || proprio || m?.n === c.n) && tokenDoCompanheiro(c.n, [it]));
+    const mc = comp && fichaDoCompanheiro(comp, monstrosCache);
+    if (mc) ligar.push([it.id, mc, proprio ? NOME_PROPRIO.get(proprio) : comp.n, fichaSemToken(comp, mc)]);
+    else if (m) ligar.push([it.id, m, proprio ? NOME_PROPRIO.get(proprio) : m.n]);
   }
   if (!ligar.length) return;
   await OBR.scene.items.updateItems(ligar.map(([id]) => id), (its) => {
     for (const it of its) {
-      const [, m, nome] = ligar.find(([id]) => id === it.id);
-      it.metadata[K_FICHA] = { m: m.id, n: nome, pv: m.pv, max: m.pv, tmp: 0, ca: m.ca, cond: [] };
+      const [, m, nome, viajante] = ligar.find(([id]) => id === it.id);
+      it.metadata[K_FICHA] = viajante ? { ...viajante, n: nome } : { m: m.id, n: nome, pv: m.pv, max: m.pv, tmp: 0, ca: m.ca, cond: [] };
     }
   });
   OBR.notification.show(`Ficha ligada: ${[...new Set(ligar.map(([, m, nome]) => (nome === m.n ? nome : `${nome} (${m.n})`)))].join(", ")}`, "DEFAULT");
@@ -283,11 +320,13 @@ OBR.onReady(async () => {
     await aoMudarCombate(await OBR.scene.getMetadata());
     redesenhar();
     consertado = false;
-    desfazerLigacoesErradas(await OBR.scene.items.getItems()).catch((e) => console.warn("[Mesa] consertar fichas", e));
+    const its = await OBR.scene.items.getItems();
+    espelharVida(its);
+    desfazerLigacoesErradas(its).catch((e) => console.warn("[Mesa] consertar fichas", e));
   };
   if (await OBR.scene.isReady()) iniciar();
   OBR.scene.onReadyChange((pronta) => { if (pronta) iniciar(); });
-  OBR.scene.items.onChange((its) => { redesenhar(); desfazerLigacoesErradas(its); vincularAutomatico(its); });
+  OBR.scene.items.onChange((its) => { redesenhar(); espelharVida(its); desfazerLigacoesErradas(its); vincularAutomatico(its); });
   OBR.scene.onMetadataChange((meta) => { aoMudarCombate(meta); redesenhar(); });
   OBR.scene.grid.onChange(redesenhar);
 

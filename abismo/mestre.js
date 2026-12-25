@@ -6,14 +6,15 @@ import {
   ID, K_MEUS, K_FICHA, K_COMBATE, K_MARCADOR, K_FOCO, K_PENDENTE, FERRAMENTA, TIPOS_MARCADOR, criarMarcadorEm, idsDoMarcador, bibliotecaNotas, salvarBibliotecaNotas,
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
-  fichaDe, setFicha, nomeDoItem, aplicarPV, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.2.1";
-import { paragrafoPt } from "../pt.js?v=2.2.1";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.2.1";
-import { lerFicha } from "../mestre/parser.js?v=2.2.1";
-import { FORA_DO_SRD, EXPANDED } from "./campanha.js?v=2.2.1";
-import { iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.2.1";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.2.1";
+  fichaDe, setFicha, nomeDoItem, aplicarPV, tokenDoCompanheiro, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
+} from "./comum.js?v=2.3.0";
+import { paragrafoPt } from "../pt.js?v=2.3.0";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.3.0";
+import { lerFicha } from "../mestre/parser.js?v=2.3.0";
+import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.3.0";
+import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.3.0";
+import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.3.0";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.3.0";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -68,6 +69,12 @@ function aviso(texto, erro = false) {
 
 const combatenteDoItem = (itemId) => combate.ordem.find((e) => e.itemId === itemId);
 const itemDe = (e) => (e?.itemId ? itens.get(e.itemId) : null);
+/** Vida e ficha de uma linha do combate: { f, mudar }. Companheiro sem token usa a ficha da aba NPCs. */
+function vidaDaLinha(e) {
+  const item = itemDe(e), f = fichaDe(item);
+  if (f || papel !== "GM" || !e?.comp) return { f, mudar: (fn) => setFicha([item.id], fn) };
+  return vidaDoCompanheiro(e.comp) || { f: null };
+}
 const nomeAlvo = (item) => combatenteDoItem(item.id)?.nome || fichaDe(item)?.n || nomeDoItem(item);
 function caDe(item) {
   const f = fichaDe(item);
@@ -240,9 +247,9 @@ async function vincular(m, ids, rolarPV = prefs.pvRolado) {
 // ---------- Iniciativa ----------
 
 async function rolarIniciativaMonstros() {
-  const lista = combate.ordem.filter((e) => !e.jog && e.itemId);
+  const lista = combate.ordem.filter((e) => !e.jog && (e.itemId || e.comp));
   for (const e of lista) {
-    const f = fichaDe(itemDe(e));
+    const { f } = vidaDaLinha(e);
     const m = f?.m ? await monstroPorId(f.m) : null;
     const des = m ? modDe(m.atr[1]) : e.des || 0;
     const r = await rolarD20(des, "normal", { rotulo: `${e.nome}: iniciativa`, quem: e.nome, secreto: true });
@@ -270,12 +277,12 @@ async function passarTurno(dir = 1) {
   const e = c.ordem.find((x) => x.k === c.atual);
   const it = itemDe(e);
   if (it && prefs.focarTurno) focar(it);
-  if (it && fichaDe(it)?.m && !expandidos.has(e.k)) { expandidos = new Set([e.k]); render(); }
+  if (vidaDaLinha(e).f?.m && !expandidos.has(e.k)) { expandidos = new Set([e.k]); render(); }
 }
 
 function estaMorto(e) {
   if (e.morto) return true;
-  const f = fichaDe(itemDe(e));
+  const { f } = vidaDaLinha(e);
   return !e.jog && f && f.max && f.pv <= 0;
 }
 
@@ -294,7 +301,7 @@ function render() {
   document.querySelectorAll("[data-aba]").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === aba));
   const main = $("main");
   const scroll = main.scrollTop;
-  trocar(main, ...(papel !== "GM" ? vistaJogador() : aba === "combate" ? vistaCombate() : aba === "bestiario" ? vistaBestiario() : aba === "jornada" ? vistaJornada() : aba === "mapa" ? vistaMapa() : vistaLog()));
+  trocar(main, ...(papel !== "GM" ? vistaJogador() : aba === "combate" ? vistaCombate() : aba === "bestiario" ? vistaBestiario() : aba === "jornada" ? vistaJornada() : aba === "npcs" ? vistaNPCs() : aba === "mapa" ? vistaMapa() : vistaLog()));
   main.scrollTop = scroll;
   $("modo").querySelectorAll("button").forEach((b) => b.classList.toggle("ativo", b.dataset.modo === prefs.modo));
   $("secreto").classList.toggle("ativo", prefs.secreto);
@@ -329,15 +336,15 @@ function seletorAlvo(atacanteId) {
   return s;
 }
 
-function barraPV(f, itemId, compacto = false) {
+function barraPV(f, mudar, compacto = false) {
   const frac = f.max ? Math.max(0, Math.min(1, f.pv / f.max)) : 0;
   const cor = frac > 0.5 ? "var(--good)" : frac > 0.25 ? "var(--warn)" : "var(--bad)";
   const input = el("input", { class: "pv-input", type: "number", placeholder: "±", title: "Número e Enter = dano. Use - para curar." });
   const aplicar = async (sinal) => {
     const v = Number(input.value);
     if (!v) { input.focus(); return aviso("Digite quantos PV no campo ± antes de clicar em − ou +.", true); }
-    await aplicarNoToken(itemId, sinal * v);
     input.value = "";
+    await mudar((x) => aplicarPV(x, sinal * v));
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") aplicar(1); });
   return el("div", { class: `pv ${compacto ? "compacto" : ""}` },
@@ -349,13 +356,12 @@ function barraPV(f, itemId, compacto = false) {
     btn("+", () => aplicar(-1), "mini bom", { title: "Cura" }));
 }
 
-function chipsCondicoes(item) {
-  const f = fichaDe(item) || {};
-  const tem = new Set(f.cond || []);
+function chipsCondicoes(f, mudar) {
+  const tem = new Set(f?.cond || []);
   return el("div", { class: "conds" }, CONDICOES.map(([c, emoji]) =>
     el("button", {
       class: `cond ${tem.has(c) ? "ativo" : ""}`, title: c,
-      onclick: () => setFicha([item.id], (x) => {
+      onclick: () => mudar((x) => {
         const s = new Set(x.cond || []);
         s.has(c) ? s.delete(c) : s.add(c);
         return { ...x, cond: [...s] };
@@ -376,6 +382,7 @@ function vistaCombate() {
       if (!its.length) return aviso("Selecione tokens no mapa.", true);
       await adicionarAoCombate(its);
     }, "btn"),
+    botaoIniciativaDoGrupo(),
   ));
   if (!lista.length) {
     out.push(el("div", { class: "vazio" },
@@ -383,7 +390,8 @@ function vistaCombate() {
       "Selecione os tokens no mapa e clique em ＋ Selecionados (ou clique com o botão direito no token → Adicionar ao combate). ",
       "Monstros entram com a iniciativa rolada; a iniciativa rolada na ficha do DiceCloud entra sozinha."));
     out.push(btn("＋ Todos os tokens visíveis do mapa", async () => {
-      await adicionarAoCombate([...itens.values()].filter((i) => i.visible && i.layer === "CHARACTER"));
+      const deFora = new Set(companheiros().filter((c) => !entraNaIniciativa(c)).map((c) => tokenDoCompanheiro(c.n, itens.values())?.id));
+      await adicionarAoCombate([...itens.values()].filter((i) => i.visible && i.layer === "CHARACTER" && !deFora.has(i.id)));
     }, "btn largo"));
     return out;
   }
@@ -404,7 +412,7 @@ function vistaCombate() {
 
 function linhaCombatente(e) {
   const item = itemDe(e);
-  const f = fichaDe(item);
+  const { f, mudar } = vidaDaLinha(e);
   const atual = combate.atual === e.k;
   const morto = estaMorto(e);
   const aberto = expandidos.has(e.k);
@@ -422,19 +430,19 @@ function linhaCombatente(e) {
       el("button", { class: "nome", onclick: () => { aberto ? expandidos.delete(e.k) : expandidos.add(e.k); render(); } },
         el("b", { text: `${morto ? "💀 " : ""}${e.nome}` }),
         el("small", { text: [e.jog ? "jogador" : f?.n && f.n !== e.nome ? f.n : "", ca != null ? `CA ${ca}` : "", (f?.cond || []).map((c) => EMOJI_COND[c]).join("")].filter(Boolean).join(" · ") })),
-      f?.max ? barraPV(f, item.id, true) : null,
+      f?.max ? barraPV(f, mudar, true) : null,
       el("div", { class: "acoes-linha" },
         item && btn("◎", () => focar(item), "icone", { title: "Mostrar no mapa" }),
         btn(e.oculto ? "🙈" : "👁", () => mudarCombate((c) => { const x = c.ordem.find((y) => y.k === e.k); if (x) x.oculto = !x.oculto; return c; }), "icone", { title: e.oculto ? "Escondido dos jogadores" : "Visível para os jogadores" }),
         btn("✕", () => mudarCombate((c) => { c.ordem = c.ordem.filter((y) => y.k !== e.k); if (c.atual === e.k) c.atual = null; return c; }), "icone", { title: "Tirar do combate" }))));
-  if (aberto) linha.append(detalheCombatente(e, item, f));
+  if (aberto) linha.append(detalheCombatente(e, item, f, mudar));
   return linha;
 }
 
-function detalheCombatente(e, item, f) {
+function detalheCombatente(e, item, f, mudar) {
   const box = el("div", { class: "detalhe" });
-  if (!item) {
-    box.append(el("p", { class: "nota", text: "Linha sem token." }));
+  if (!item && !f) {
+    box.append(el("p", { class: "nota", text: e.comp ? "Sem token e sem ficha. Escolha a ficha na aba NPCs." : "Linha sem token." }));
     return box;
   }
   if (!f) {
@@ -442,18 +450,20 @@ function detalheCombatente(e, item, f) {
     caIn.addEventListener("change", () => mudarCombate((c) => { const x = c.ordem.find((y) => y.k === e.k); if (x) x.ca = caIn.value === "" ? null : Number(caIn.value); return c; }));
     box.append(el("div", { class: "linha" }, el("span", { text: "CA (para os ataques dos monstros):" }), caIn));
     box.append(el("p", { class: "nota", text: "Sem ficha de monstro. Vincule uma pelo Bestiário, se for um monstro." }));
-    box.append(chipsCondicoes(item));
+    box.append(chipsCondicoes(f, mudar));
     return box;
   }
-  box.append(chipsCondicoes(item));
+  box.append(chipsCondicoes(f, mudar));
   const mPromise = monstroPorId(f.m);
   const acoesBox = el("div", { class: "acoes-monstro" }, el("p", { class: "nota", text: "Carregando ficha…" }));
-  box.append(seletorAlvo(item.id), acoesBox);
-  mPromise.then((m) => {
+  const id = item?.id || null;
+  box.append(seletorAlvo(id), acoesBox);
+  mPromise.then((achado) => {
+    const m = achado && e.comp ? { ...achado, n: e.nome } : achado;
     if (!m) { trocar(acoesBox, el("p", { class: "nota", text: "Ficha não encontrada no bestiário." })); return; }
-    trocar(acoesBox, ...blocoAcoes(m, item.id), el("div", { class: "salvs" },
+    trocar(acoesBox, ...blocoAcoes(m, id), el("div", { class: "salvs" },
       ATRS.map((a) => btn(`${a} ${fmtMod(bonusSalv(m, a))}`, () => rolarD20(bonusSalv(m, a), prefs.modo, { rotulo: `${e.nome}: resistência de ${NOMES_ATR[a]}`, quem: e.nome, secreto: prefs.secreto }), "chip", { title: `Teste de resistência de ${NOMES_ATR[a]}` }))),
-    btn("Abrir ficha completa", () => { aberto = { monstro: m, itemId: item.id }; aba = "bestiario"; render(); }, "btn fantasma"));
+    btn("Abrir ficha completa", () => { aberto = { monstro: achado, itemId: id }; aba = "bestiario"; render(); }, "btn fantasma"));
   });
   return box;
 }
@@ -535,15 +545,8 @@ function blocoExclusivos(titulo, criaturas, explicacao) {
     el("div", { class: "chips" }, faltam.map((x) => btn(x.pt, () => abrirImportar(x.pt), "chip", { title: x.en }))));
 }
 
-function fichaCompleta(m, itemIdFixo) {
-  const out = [];
-  const selComFicha = selecao.map((id) => itens.get(id)).filter((i) => i && fichaDe(i)?.m === m.id);
-  const atacanteId = itemIdFixo || selComFicha[0]?.id || null;
-  const atacante = atacanteId ? itens.get(atacanteId) : null;
-  out.push(el("div", { class: "linha" }, btn("← Bestiário", () => { aberto = null; render(); }, "btn fantasma"),
-    atacante ? el("span", { class: "nota", text: `Agindo como: ${combatenteDoItem(atacante.id)?.nome || nomeDoItem(atacante)}` }) : null));
-  out.push(cartaoResultado());
-  out.push(el("div", { class: "ficha" },
+function corpoDaFicha(m) {
+  return el("div", { class: "ficha" },
     el("h2", { text: m.n }), m.en && m.en !== m.n ? el("div", { class: "en", text: m.en }) : null,
     el("div", { class: "sub", text: [m.tam, m.tipo, m.ali].filter(Boolean).join(" · ") }),
     el("div", { class: "stats" },
@@ -559,7 +562,17 @@ function fichaCompleta(m, itemIdFixo) {
     info("Vulnerável", m.vuln), info("Resistente", m.resist), info("Imune", m.imun), info("Imune a condições", m.imunC),
     info("Sentidos", m.sentidos), info("Idiomas", m.idiomas),
     m.tracos?.length ? el("div", { class: "tracos" }, m.tracos.map((t) => el("p", {}, el("b", { text: `${t.n}. ` }), paragrafoPt(t.d, { tag: "span", classe: "" })))) : null,
-  ));
+  );
+}
+
+function fichaCompleta(m, itemIdFixo) {
+  const out = [];
+  const selComFicha = selecao.map((id) => itens.get(id)).filter((i) => i && fichaDe(i)?.m === m.id);
+  const atacanteId = itemIdFixo || selComFicha[0]?.id || null;
+  const atacante = atacanteId ? itens.get(atacanteId) : null;
+  out.push(el("div", { class: "linha" }, btn("← Bestiário", () => { aberto = null; render(); }, "btn fantasma"),
+    atacante ? el("span", { class: "nota", text: `Agindo como: ${combatenteDoItem(atacante.id)?.nome || nomeDoItem(atacante)}` }) : null));
+  out.push(cartaoResultado(), corpoDaFicha(m));
   out.push(el("div", { class: "card" },
     el("div", { class: "linha" },
       btn("Vincular aos selecionados", () => vincular(m, selecao.filter((id) => itens.has(id))), "btn primario"),
@@ -1063,9 +1076,16 @@ async function abrirFoco() {
   aviso("Escolha a ficha no bestiário e clique em Vincular aos selecionados.");
 }
 
+function abrirAba(nome) {
+  aba = nome;
+  render();
+  $("main").scrollTop = 0;
+}
+
 function ligarCabecalho() {
   document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => {
     if (aba === "bestiario" && b.dataset.aba === "bestiario") aberto = null; // clicar de novo volta para a lista
+    if (aba === "npcs" && b.dataset.aba === "npcs") fecharFichaNPC();
     aba = b.dataset.aba;
     render();
   }));
@@ -1080,12 +1100,21 @@ function nomesDeJogadores() {
   return [...new Set([...combate.ordem.filter((e) => e.jog && e.itemId).map((e) => e.nome), ...dosTokens])];
 }
 
+/** Redesenha, menos quando o mestre está digitando. */
+function renderSemFoco() {
+  if (!document.activeElement?.matches("input, textarea, select")) render();
+}
+
 async function iniciar() {
-  iniciarJornada({ el, btn, aviso, rolar, render, nomesDeJogadores, abrirModal });
+  iniciarJornada({ el, btn, aviso, rolar, render, nomesDeJogadores, abrirModal, abrirAba });
+  iniciarNPCs({
+    el, btn, aviso, rolarD20, render, abrirModal, barraPV, chipsCondicoes, cartaoResultado, corpoDaFicha, seletorAlvo, blocoAcoes,
+    itens: () => itens, monstros: () => monstros, combate: () => combate, cenaPronta: async () => OBR.isAvailable && OBR.scene.isReady(),
+  });
   // O segundo plano traz dados do Firebase pelo armazenamento do navegador.
   window.addEventListener("storage", (e) => {
     if (papel !== "GM" || !e.key?.startsWith(`${ID}/`)) return;
-    if (e.key === K_MEUS) todosMonstros().then((ms) => { monstros = ms; });
+    if (e.key === K_MEUS) todosMonstros().then((ms) => { monstros = ms; if (aba === "npcs") renderSemFoco(); });
     if (/nuvem|firebase/.test(e.key) && aba === "jornada" && !document.activeElement?.matches("input, textarea, select")) render();
   });
   ligarCabecalho();
@@ -1136,7 +1165,7 @@ async function iniciar() {
     OBR.scene.onReadyChange((ok) => { if (ok) carregarCena(); });
     OBR.scene.items.onChange((its) => { aplicarItens(its); if (!document.activeElement?.matches("input, textarea, select")) render(); });
     OBR.scene.onMetadataChange((meta) => { combate = { ...combateVazio(), ...(meta[K_COMBATE] || {}) }; if (!document.activeElement?.matches("input.ini, textarea")) render(); });
-    OBR.room.onMetadataChange((sala) => { if (lerJornada(sala) && aba === "jornada" && !document.activeElement?.matches("input, textarea, select")) render(); });
+    OBR.room.onMetadataChange((sala) => { if (lerJornada(sala) && ["jornada", "npcs", "combate"].includes(aba)) renderSemFoco(); });
     OBR.broadcast.onMessage(`${ID}/foco`, abrirFoco);
     abrirFoco();
   });

@@ -2,8 +2,8 @@
 :root { --accent: #c79bff; --accent-2: #9a6cf0; --accent-soft: rgba(199, 155, 255, 0.16); --accent-text: #1d1030; }
 [data-theme="light"] { --accent: #6b35b8; --accent-2: #8a5cf0; --accent-soft: rgba(107, 53, 184, 0.12); --accent-text: #fff; }
 
-.abas { grid-template-columns: repeat(5, 1fr); }
-.abas button { padding: 6px 2px; font-size: 12px; white-space: nowrap; }
+.abas { grid-template-columns: repeat(6, auto); }
+.abas button { padding: 6px 2px; font-size: 11.5px; white-space: nowrap; }
 button:disabled { opacity: 0.4; cursor: default; }
 .ruim { color: var(--bad); }
 .bom { color: var(--good); }
@@ -30,3 +30,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .companheiro { display: grid; grid-template-columns: 74px 1fr 1fr auto; gap: 6px; align-items: center; }
 .companheiro b { overflow: hidden; text-overflow: ellipsis; }
 .companheiro select, .pessoa input { padding: 4px 6px; font-size: 12px; }
+.npc-ficha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.npc-ficha > .nota { flex: 1; min-width: 90px; }
+.coluna { display: flex; flex-direction: column; gap: 8px; }
+.escolher { max-height: 55vh; overflow-y: auto; }

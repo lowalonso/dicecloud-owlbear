@@ -54,7 +54,17 @@ const PERSONAGENS = new Map(Object.entries(FICHA_DO_PERSONAGEM).map(([p, c]) => 
 /** Nome (normalizado) da criatura cuja ficha o personagem usa, ou null. */
 export const criaturaDoPersonagem = (nome) => PERSONAGENS.get(norm(nome)) || null;
 
-export const COMPANHEIROS_INICIAIS = ["Buppido", "Derendil", "Eldeth", "Jimjar", "Ront", "Sarith", "Shuushar", "Stool", "Topsy", "Turvy"];
+/** Lista de quem começa preso com o grupo. Salvo na sala: { n, st, quem, nota, ini?, m? (ficha escolhida), v? (vida sem token) }. */
+export const COMPANHEIROS_INICIAIS = ["Buppido", "Derendil", "Eldeth", "Jimjar", "Ront", "Sarith", "Shuushar", "Stool", "Topsy", "Turvy"]
+  .map((n) => ({ n, st: "preso", quem: "", nota: "" }));
+
+const palavras = (s) => norm(s).replace(/\.(png|jpe?g|webp|gif)$/, "").split(/[^a-z0-9]+/).filter(Boolean).join(" ");
+/** O nome completo contém o nome do companheiro? "Príncipe Derendil" é o "Derendil"; "Stoolig" não é o "Stool". */
+export const ehOCompanheiro = (nomeCompleto, companheiro) => !!palavras(companheiro) && ` ${palavras(nomeCompleto)} `.includes(` ${palavras(companheiro)} `);
+/** Nome completo e criatura padrão do companheiro, se ele for da aventura. */
+export const personagemDoCompanheiro = (n) => Object.entries(FICHA_DO_PERSONAGEM).find(([p]) => ehOCompanheiro(p, n)) || null;
+/** O Stool fica fora da iniciativa, a não ser que o mestre marque. */
+export const entraNaIniciativa = (c) => c.ini ?? norm(c.n) !== "stool";
 
 // ---------- Loucura (tabelas do SRD 5.1, CC-BY 4.0) ----------
 // Cada linha: [até quanto no d100, efeito].

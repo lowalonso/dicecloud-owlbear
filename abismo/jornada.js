@@ -1,18 +1,17 @@
-// Aba Jornada: viagem, perseguição drow, loucura e companheiros. Tudo salvo nos metadados da sala e mostrado só ao mestre.
+// Aba Jornada: viagem, perseguição drow e loucura; guarda também a lista de companheiros da aba NPCs. Tudo salvo nos metadados da sala e mostrado só ao mestre.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { cartaoNuvem, nuvemTranquila } from "./nuvem-painel.js?v=2.2.1";
+import { cartaoNuvem, nuvemTranquila } from "./nuvem-painel.js?v=2.3.0";
 import {
   CHAVES_JORNADA as K, AGUA_DIA, COMIDA_DIA, COMPANHEIROS_INICIAIS, LOUCURA, PERS_INICIO, PERS_MOTIVOS, PERS_TEXTO, RITMOS,
   anotar, efeitoLoucura, mudarNivel, passarDia, proximoNivelLoucura,
-} from "./campanha.js?v=2.2.1";
+} from "./campanha.js?v=2.3.0";
 
 const PADRAO = {
   viagem: { dia: 0, km: 0, ritmo: "normal", comida: 0, agua: 0, pjs: 4 },
   pers: { nivel: PERS_INICIO, hist: [] },
   loucura: [], // [{ n, nv, ef: [{ t (tabela 1 a 3), r (d100), dur, dia }] }]
-  comp: COMPANHEIROS_INICIAIS.map((n) => ({ n, st: "preso", quem: "", nota: "" })),
+  comp: COMPANHEIROS_INICIAIS,
 };
-const ESTADOS = [["preso", "⛓ Preso"], ["grupo", "🟢 Com o grupo"], ["separado", "↗ Separado"], ["morto", "💀 Morto"]];
 
 let est = structuredClone(PADRAO);
 let desfazer = null; // estado antes do último "passar dia"
@@ -89,7 +88,8 @@ function cartaoViagem() {
       desfazer ? btn("Desfazer", async () => {
         const d = desfazer;
         if (await gravar(d)) { desfazer = null; resumo = null; ui.render(); }
-      }, "btn fantasma") : null),
+      }, "btn fantasma") : null,
+      btn("Ver NPCs", () => ui.abrirAba("npcs"), "btn fantasma")),
     resumo ? el("p", { class: `aviso-dia ${resumo.faltou ? "ruim" : ""}`, role: "status", text: resumo.linhas.join(" ") }) : null);
 }
 
@@ -149,7 +149,7 @@ function linhaLoucura(p, i) {
     p.nv || p.ef.length ? btn("Curar tudo (nível 0)", () => mudar({ nv: 0, ef: [] }), "btn fantasma", { title: "Restauração maior ou magia mais forte" }) : null);
 }
 
-/** Campo de nome com botão, usado em Loucura e Companheiros. */
+/** Campo de nome com botão. */
 function adicionar(dica, lista, criar) {
   const { el, btn, aviso } = ui;
   const nome = el("input", { type: "text", maxlength: "40", placeholder: dica, "aria-label": dica });
@@ -177,32 +177,13 @@ function cartaoLoucura() {
     el("p", { class: "nota pequena", text: "Quando um efeito acaba, o nível fica. Falhar no nível 3 volta para o 1 e os efeitos se somam." }));
 }
 
-// ---------- Companheiros ----------
+// ---------- Companheiros (a tela deles é a aba NPCs, em npcs.js) ----------
 
-function linhaCompanheiro(c, i) {
-  const { el, btn } = ui;
-  const mudar = (novo) => gravar({ comp: trocarEm(est.comp, i, novo) });
-  const estado = el("select", { "aria-label": `Situação de ${c.n}`, onchange: (e) => mudar({ st: e.target.value }) }, ESTADOS.map(([v, t]) => el("option", { value: v, text: t })));
-  estado.value = c.st;
-  const texto = (k, dica, max) => el("input", { type: "text", maxlength: String(max), placeholder: dica, "aria-label": `${dica}: ${c.n}`, value: c[k] || "", onchange: (e) => mudar({ [k]: e.target.value.trim() }) });
-  return el("div", { class: `pessoa ${c.st === "morto" ? "morto" : ""}` },
-    el("div", { class: "companheiro" }, el("b", { text: c.n }), estado, texto("quem", "Quem controla", 40),
-      btn("✕", () => { if (confirm(`Tirar ${c.n} da lista?`)) gravar({ comp: est.comp.filter((_, j) => j !== i) }); }, "icone", { title: "Tirar da lista" })),
-    texto("nota", "Nota do mestre", 100));
-}
-
-function cartaoCompanheiros() {
-  const { el } = ui;
-  const vivos = est.comp.filter((c) => c.st !== "morto").length;
-  return el("div", { class: "card", id: "companheiros" },
-    el("div", { class: "linha-topo" }, el("h3", { text: "Companheiros" }), el("span", { class: "nota", text: `${noGrupo()} com o grupo · ${vivos} de ${est.comp.length} vivos` })),
-    est.comp.map(linhaCompanheiro),
-    adicionar("Novo companheiro", () => est.comp, (n) => gravar({ comp: [...est.comp, { n, st: "grupo", quem: "", nota: "" }] })),
-    el("p", { class: "nota pequena", text: "Quem está com o grupo entra na conta de comida e água." }));
-}
+export const companheiros = () => est.comp;
+export const mudarCompanheiros = (comp) => gravar({ comp });
 
 export function vistaJornada() {
   const nuvem = cartaoNuvem(ui), noFim = nuvemTranquila();
-  return [noFim ? null : nuvem, cartaoViagem(), cartaoPerseguicao(), cartaoLoucura(), cartaoCompanheiros(), noFim ? nuvem : null,
+  return [noFim ? null : nuvem, cartaoViagem(), cartaoPerseguicao(), cartaoLoucura(), noFim ? nuvem : null,
     ui.el("p", { class: "nota pequena", text: "Tudo desta aba fica salvo na sala e só aparece neste painel do mestre." })];
 }
