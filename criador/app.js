@@ -8,7 +8,7 @@
   const PADRAO = [15, 14, 13, 12, 10, 8];
   const PONTOS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 
-  let e = escolhasVazias(), metodo = "padrao", aberto = "classe", limparEm = 0;
+  let e = escolhasVazias(), metodo = "padrao", aberto = "classe", limparEm = 0, insistiu = "";
 
   // ---------- Guardar e abrir ----------
   function aceita(o) {
@@ -110,19 +110,20 @@
   const fatos = (l) => `<dl class="fatos">${l.filter((x) => x[1]).map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`;
   const ARM = { l: "leve", m: "média", p: "pesada", e: "escudo" };
 
+  const dest = (falta, h) => `<div class="esc${falta ? " falta" : ""}">${h}${falta ? `<small>Falta escolher.</small>` : ""}</div>`;
   function passoClasse(k) {
     const s = k.sub, R = k.c, C = k.C, B = REGRAS[C.en], M = CLASSE_MAIS[C.en] || [], pod = s && poderesSub(C.en, s[1]);
     return `<p class="dica">Toque em uma classe para ver como ela joga.</p><div class="cartas">${CLASSES.map((c) => `<button type="button" class="carta" id="cl-${c.en}" data-set="classe" data-v="${c.en}" aria-pressed="${c.en === e.classe}"><b>${esc(c.n)}</b><small>${esc(c.dif)} · ${esc(c.at)}</small></button>`).join("")}</div>`
+      + (k.multi ? "" : dest(!e.sub, sel("sub", "Subclasse (obrigatória)", [{ grupo: "De 2024", l: C.sub.map((x) => [x[1], `${x[0]} (${x[1]})`]) }, ...(C.ant.length ? [{ grupo: "De livros antigos", l: C.ant.map((x) => [x[1], `${x[0]} (${x[1]})`]) }] : [])], e.sub, "Escolha")) + (k.fx.op ? dest(!e.subOp, sel("subOp", k.fx.op[0], Object.keys(k.fx.op[1]).map((x) => [x, x]), e.subOp, "Escolha")) : ""))
+      + (R.ordem ? dest(!e.ordem, sel("ordem", "Ordem (obrigatória)", R.ordem.map((x) => [x, x === "Protetor" ? "Protetor: armas marciais e armadura melhor" : `${x}: um truque a mais e bônus em perícias`]), e.ordem, "Escolha")) : "")
+      + (R.estilo ? dest(!e.estilo, sel("estilo", "Estilo de luta (obrigatório)", (R.estilos || Object.keys(ESTILOS)).map((x) => [x, x]), e.estilo, "Escolha")) + (e.estilo ? `<div class="info">${esc(ESTILOS[e.estilo])}</div>` : "") : "")
       + `<div class="info"><h3>${esc(C.n)} <small>${esc(C.en)}</small></h3><p><b>${esc(C.o)}</b> ${esc(M[0] || "")}</p><p><i>Para quem ${esc(C.q)}</i></p>`
       + fatos([["Dificuldade", C.dif], ["Dado de vida", `${C.dado}`], ["Atributo principal", C.at], ["Resistências", B.r.map((i) => ATR[i][1]).join(" e ")], ["Armadura", [...B.arm].map((x) => ARM[x]).join(", ") || "nenhuma"], ["Armas", B.mar === "*" ? "simples e marciais" : B.mar ? "simples e algumas marciais" : "simples"], ["Perícias", `${B.p[0]} à escolha`], ["Magia", B.mag ? `sim, com ${ATR[B.mag[0]][1]}` : "não"]])
       + (M[1] ? `<p><b>Na luta.</b> ${esc(M[1])}</p><p><b>Fora da luta.</b> ${esc(M[2])}</p><p><b>Mais para a frente.</b> ${esc(M[3])}</p>` : "")
       + `<h4>Poderes até o nível 3, sem multiclasse</h4><ul>${REGRAS[C.en].f.map(([n, d]) => `<li><b>${esc(n)}.</b> ${esc(d)}</li>`).join("")}</ul></div>`
-      + (k.multi ? "" : (sel("sub", "Subclasse", [{ grupo: "De 2024", l: C.sub.map((x) => [x[1], `${x[0]} (${x[1]})`]) }, ...(C.ant.length ? [{ grupo: "De livros antigos", l: C.ant.map((x) => [x[1], `${x[0]} (${x[1]})`]) }] : [])], e.sub, "Escolha")
-      + (s ? `<div class="info"><h3>${esc(s[0])} <small>${esc(s[1])}</small></h3><p>${esc(s[2][0].toUpperCase() + s[2].slice(1))}.${SUB_LIVRO[`${C.en}:${s[1]}`] ? ` <i>Livro: ${esc(SUB_LIVRO[`${C.en}:${s[1]}`])}.</i>` : ""}</p>${pod ? `<h4>No nível 3 você ganha</h4><ul>${pod.map(([n, d]) => `<li><b>${esc(n)}.</b> ${md(d)}</li>`).join("")}</ul>` : `<p class="dica">Ainda não tenho o resumo desta subclasse. Os poderes de nível 3 estão no livro dela.</p>`}${k.notas.length ? `<p class="dica"><b>Já entra sozinho na ficha:</b> ${esc(k.notas.join("; "))}.</p>` : ""}</div>${k.fx.op ? sel("subOp", k.fx.op[0], Object.keys(k.fx.op[1]).map((x) => [x, x]), e.subOp, "Escolha") : ""}${k.fx.esc ? `<p class="dica">A subclasse dá ${k.fx.esc[0]} ${k.fx.esc[0] > 1 ? "perícias" : "perícia"} à escolha, no passo de perícias.</p>` : ""}${k.fx.tr || k.fx.ext.length || k.fx.extL ? `<p class="dica">A subclasse abre mais opções no passo de magias.</p>` : ""}` : `<p class="dica">A subclasse é a especialidade do personagem. Cada uma dá poderes próprios no nível 3.</p>`)))
+      + (k.multi ? "" : (s ? `<div class="info"><h3>${esc(s[0])} <small>${esc(s[1])}</small></h3><p>${esc(s[2][0].toUpperCase() + s[2].slice(1))}.${SUB_LIVRO[`${C.en}:${s[1]}`] ? ` <i>Livro: ${esc(SUB_LIVRO[`${C.en}:${s[1]}`])}.</i>` : ""}</p>${pod ? `<h4>No nível 3 você ganha</h4><ul>${pod.map(([n, d]) => `<li><b>${esc(n)}.</b> ${md(d)}</li>`).join("")}</ul>` : `<p class="dica">Ainda não tenho o resumo desta subclasse. Os poderes de nível 3 estão no livro dela.</p>`}${k.notas.length ? `<p class="dica"><b>Já entra sozinho na ficha:</b> ${esc(k.notas.join("; "))}.</p>` : ""}</div>${k.fx.esc ? `<p class="dica">A subclasse dá ${k.fx.esc[0]} ${k.fx.esc[0] > 1 ? "perícias" : "perícia"} à escolha, no passo de perícias.</p>` : ""}${k.fx.tr || k.fx.ext.length || k.fx.extL ? `<p class="dica">A subclasse abre mais opções no passo de magias.</p>` : ""}` : `<p class="dica">A subclasse é a especialidade do personagem. Cada uma dá poderes próprios no nível 3.</p>`))
       + `<h4 class="sep">Multiclasse (opcional)</h4><p class="dica">O nível 1 é sempre de ${esc(C.n)}. Troque a classe dos níveis 2 e 3 só se quiser misturar. Quem mistura no nível 3 fica sem subclasse, porque nenhuma classe chega ao nível 3.</p><div class="grade dois">${[0, 1].map((i) => `<div>${sel("nv" + (i + 2), `Nível ${i + 2}`, CLASSES.map((x) => [x.en === e.classe ? "" : x.en, x.n]), REGRAS[e.multi[i]] && e.multi[i] !== e.classe ? e.multi[i] : "")}</div>`).join("")}</div>`
-      + (k.multi ? `<div class="info"><h3>${esc(k.titulo)}</h3>${fatos([["Pontos de vida", String(k.pv)], ["Resistências", R.r.map((i) => ATR[i][1]).join(" e ")], ["Armadura", [...R.arm].map((x) => ARM[x]).join(", ") || "nenhuma"], ["Armas", R.mar === "*" ? "simples e marciais" : R.mar ? "simples e algumas marciais" : "simples"]])}<p>As resistências e as perícias vêm da primeira classe. Cada classe nova pede 13 no atributo principal dela e no da primeira.</p><h4>Poderes que você tem</h4><ul>${R.f.map(([n, d, , cl]) => `<li><b>${esc(n)}</b> <small>(${esc(acha(CLASSES, cl).n)})</small>. ${esc(d)}</li>`).join("")}</ul></div>` : "")
-      + (R.ordem ? sel("ordem", "Ordem", R.ordem.map((x) => [x, x === "Protetor" ? "Protetor: armas marciais e armadura melhor" : `${x}: um truque a mais e bônus em perícias`]), e.ordem, "Escolha") : "")
-      + (R.estilo ? sel("estilo", "Estilo de luta", (R.estilos || Object.keys(ESTILOS)).map((x) => [x, x]), e.estilo, "Escolha") + (e.estilo ? `<div class="info">${esc(ESTILOS[e.estilo])}</div>` : "") : "");
+      + (k.multi ? `<div class="info"><h3>${esc(k.titulo)}</h3>${fatos([["Pontos de vida", String(k.pv)], ["Resistências", R.r.map((i) => ATR[i][1]).join(" e ")], ["Armadura", [...R.arm].map((x) => ARM[x]).join(", ") || "nenhuma"], ["Armas", R.mar === "*" ? "simples e marciais" : R.mar ? "simples e algumas marciais" : "simples"]])}<p>As resistências e as perícias vêm da primeira classe. Cada classe nova pede 13 no atributo principal dela e no da primeira.</p><h4>Poderes que você tem</h4><ul>${R.f.map(([n, d, , cl]) => `<li><b>${esc(n)}</b> <small>(${esc(acha(CLASSES, cl).n)})</small>. ${esc(d)}</li>`).join("")}</ul></div>` : "");
   }
   function passoBg(k) {
     const b = k.bg, t = k.tal[0];
@@ -202,8 +203,8 @@
   function ficha(k) {
     const li = (n, d) => `<li><b>${esc(n)}.</b> ${d}</li>`, g = k.magia;
     const nomes = (l) => l.map((x) => MAGIAS.find((m) => m[1] === x)).sort((a, b) => a[2] - b[2] || a[0].localeCompare(b[0])).map((m) => `${esc(m[0])} <small>(${esc(m[1])})</small>`).join(", ") || "nenhum escolhido";
-    return `${k.av.length ? `<div class="pend"><b>Falta para terminar</b>${k.av.map(([p, t]) => `<button type="button" data-ir="${p}">${esc(t)}</button>`).join("")}</div>` : ""}
-${TEM[k.r.en] ? retrato(k.r.en, k.r.n, "grande") : ""}<h2>${esc(e.nome || "Sem nome ainda")}</h2><p class="sub">${esc(k.r.n)}${e.opcao ? ` (${esc(e.opcao)})` : ""}, ${esc(k.titulo)}${k.sub ? ` (${esc(k.sub[0])})` : ""}, ${esc(k.bg.n)}${e.jogador ? `. Jogador: ${esc(e.jogador)}` : ""}</p>
+    return `${k.av.length ? `<div class="pend" role="alert"><b>Ficha incompleta. Falta:</b>${k.av.map(([p, t]) => `<button type="button" data-ir="${p}">${esc(t)}</button>`).join("")}</div>` : ""}
+${TEM[k.r.en] ? retrato(k.r.en, k.r.n, "grande") : ""}<h2>${esc(e.nome || "Sem nome ainda")}</h2><p class="sub">${esc(k.r.n)}${e.opcao ? ` (${esc(e.opcao)})` : ""}, ${esc(k.titulo)}${k.sub ? ` (${esc(k.sub[0])})` : k.multi ? "" : " (sem subclasse)"}, ${esc(k.bg.n)}${e.jogador ? `. Jogador: ${esc(e.jogador)}` : ""}</p>
 <div class="hab">${ATR.map((a, i) => `<div><small>${a[2]}</small><b>${sinal(k.m[i])}</b><small>${k.at[i]}</small></div>`).join("")}</div>
 <div class="num">${[[k.pv, "Pontos de vida"], [k.ca, "CA"], [sinal(k.ini), "Iniciativa"], [m1(k.vel), "Deslocamento"], ["+2", "Proficiência"], [k.passiva, "Percepção passiva"], [Object.entries(k.dados.reduce((o, [cl]) => (o[REGRAS[cl].d] = (o[REGRAS[cl].d] || 0) + 1, o), {})).map(([d, n]) => `${n}d${d}`).join(" "), "Dados de vida"]].map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join("")}</div>
 <h3>Ataques</h3><table><tr><th>Arma</th><th>Ataque</th><th>Dano</th></tr>${k.armas.map((w) => `<tr><td>${esc(w.n)}${w.mae && k.c.mae ? `<br><small>${esc(w.mae)}</small>` : ""}</td><td>${sinal(w.atk)}${w.p ? "" : "<br><small>sem treino</small>"}</td><td>${w.dano} ${DANO[w.tipo][0]}</td></tr>`).join("") || "<tr><td colspan=3>Nenhuma arma escolhida</td></tr>"}</table>${k.c.mae ? `<p><small>Maestria: escolha ${k.c.mae} tipos de arma para usar o efeito.</small></p>` : ""}
@@ -212,13 +213,14 @@ ${TEM[k.r.en] ? retrato(k.r.en, k.r.n, "grande") : ""}<h2>${esc(e.nome || "Sem n
 ${g ? `<h3>Magias</h3><p>Espaços: ${g.soSub ? "nenhum, são magias da subclasse" : [k.pacto && `${k.pacto[0]} de pacto (${k.pacto[1]}º)`, k.esp1 && !(k.pacto && !k.multi) && `${k.esp1} de 1º`, k.esp2 && !(k.pacto && !k.multi) && `${k.esp2} de 2º`].filter(Boolean).join(", ")}.</p>${k.listas.map((l) => `<p><b>${k.multi ? esc(l.n) + ": " : ""}CD ${l.cd}</b>, ataque ${sinal(l.atk)}, com ${ATR[l.a][1]}.</p>${l.truques ? `<p><b>Truques:</b> ${nomes(l.sel.t)}.</p>` : ""}${l.soSub ? "" : `<p><b>Preparadas:</b> ${nomes(l.sel.m)}.</p>`}${l.fixas.length ? `<p><b>Sempre prontas, da subclasse:</b> ${l.fixas.map((x) => `${esc(magiaDe(x)[0])} <small>(${esc(x)})</small>`).join(", ")}.</p>` : ""}`).join("")}` : ""}
 <h3>Poderes da classe</h3><ul>${k.c.f.map(([n, d, r]) => li(n, esc(d) + (r && /^\d+$/.test(r[1]) ? ` <b>${r[1]} por descanso ${r[2] === "shortRest" ? "curto" : "longo"}.</b>` : ""))).join("")}${e.ordem ? li(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Armas marciais e armadura melhor.") : ""}${e.estilo ? li(e.estilo, esc(ESTILOS[e.estilo])) : ""}</ul>${k.sub ? `<h3>${esc(k.sub[0])}</h3>${SUB_LIVRO[`${e.classe}:${k.sub[1]}`] ? `<p><small>${esc(SUB_LIVRO[`${e.classe}:${k.sub[1]}`])}</small></p>` : ""}${poderesSub(e.classe, k.sub[1]) ? `<ul>${poderesSub(e.classe, k.sub[1]).map(([n, d]) => li(n, md(d))).join("")}</ul>` : `<p>Subclasse: ${esc(k.sub[2])}. Anote aqui os poderes de nível 3 do livro.</p>`}${k.notas.length ? `<p><small><b>Já contado na ficha:</b> ${esc(k.notas.join("; "))}.</small></p>` : ""}` : ""}
 <h3>Raça e talentos</h3><ul>${k.r.h.map((h) => `<li>${md(h)}</li>`).join("") || li(k.r.n, esc(k.r.o))}${k.tal.map((t) => li(t.n, t.d ? esc(t.d[0].toUpperCase() + t.d.slice(1)) + "." : "")).join("")}</ul>
-<h3>Equipamento e idiomas</h3><p>${esc([k.arm[1] && k.arm[0], e.escudo && "escudo", ...k.armas.filter((w) => w.en !== "Unarmed Strike").map((w) => w.n.toLowerCase())].filter(Boolean).join(", "))}${e.equipamento ? ", " + esc(e.equipamento) : ""}</p>${e.itemMagico ? `<p><b>Item mágico:</b> ${esc(e.itemMagico)}</p>` : ""}<p><b>Ferramentas:</b> ${esc([k.bg.f, k.c.fer].filter(Boolean).join(", "))}.</p><p><b>Idiomas:</b> ${esc(["Comum", ...e.idiomas, k.fx.idi].filter(Boolean).join(", "))}.</p>
+<h3>Equipamento e idiomas</h3><p>${esc([k.arm[1] && k.arm[0], e.escudo && "escudo", ...k.armas.filter((w) => w.en !== "Unarmed Strike").map((w) => w.n.toLowerCase())].filter(Boolean).join(", "))}${e.equipamento ? ", " + esc(e.equipamento) : ""}</p>${e.itemMagico ? `<p><b>Item mágico:</b> ${esc(e.itemMagico)}</p>` : ""}<p><b>Ferramentas:</b> ${esc([k.bg.f, k.c.fer].filter(Boolean).join(", "))}.</p><p><b>Idiomas:</b> ${esc(k.idiomas.join(", "))}.</p>
 ${e.historia ? `<h3>História</h3><p style="white-space:pre-wrap">${esc(e.historia)}</p>` : ""}
 <div class="baixar"><button type="button" class="pri" id="baixar">Baixar ficha</button><button type="button" id="imprimir">Imprimir ou PDF</button></div><p class="dica">O arquivo baixado é o que você manda para o mestre. Dá para abrir de novo aqui e continuar.</p>`;
   }
 
   function desenhar(soFicha) {
     const k = calcular(e);
+    insistiu = "";
     if (!soFicha) {
       const foco = document.activeElement?.id;
       const l = passos(k); if (!l.some((p) => p[0] === aberto)) aberto = l[0][0];
@@ -244,7 +246,9 @@ ${e.historia ? `<h3>História</h3><p style="white-space:pre-wrap">${esc(e.histor
     if (b.dataset.ir) return ir(b.dataset.ir);
     if (b.dataset.set) {
       if (b.dataset.set === "classe") trocarClasse(b.dataset.v); else Object.assign(e, { raca: b.dataset.v, opcao: "", talento2: "" });
-      arrumar(); desenhar(); $(b.id)?.focus({ preventScroll: true }); return;
+      arrumar(); desenhar(); $(b.id)?.focus({ preventScroll: true });
+      if (b.dataset.set === "classe") document.querySelector("#passos .esc")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
     }
     if (b.dataset.metodo) { metodo = b.dataset.metodo; if (metodo === "padrao" || (metodo === "pontos" && e.base.some((x) => !(x in PONTOS)))) e.base = [...REGRAS[e.classe].at]; desenhar(); }
   });
@@ -273,6 +277,15 @@ ${e.historia ? `<h3>História</h3><p style="white-space:pre-wrap">${esc(e.histor
   $("ficha").addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.ir) return ir(b.dataset.ir);
+    if (b.id !== "baixar" && b.id !== "imprimir") return;
+    const falta = calcular(e).av;
+    if (falta.length && insistiu !== b.id) {
+      insistiu = b.id; const p = document.querySelector("#ficha .pend");
+      p.classList.add("pisca"); p.scrollIntoView({ block: "center" }); p.querySelector("button").focus({ preventScroll: true });
+      b.textContent = b.id === "baixar" ? "Baixar incompleta mesmo assim" : "Imprimir incompleta mesmo assim";
+      return avisar(`Ainda ${falta.length > 1 ? `faltam ${falta.length} escolhas` : "falta 1 escolha"}. Toque no item da lista para ir até ele.`);
+    }
+    insistiu = "";
     if (b.id === "imprimir") return window.print();
     const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(montarFicha(e))], { type: "application/json" }));
     a.href = url; a.download = `${(e.nome.trim() || "Personagem").replace(/[\\/:*?"<>|]/g, "")} - ficha.json`;
