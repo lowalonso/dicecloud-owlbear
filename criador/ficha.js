@@ -1,0 +1,254 @@
+// Gera uma ficha do DiceCloud v2 no formato de arquivo que a página "Files" do site restaura.
+// Sem dependências: roda no navegador e no Node. As escolhas e contas vêm de regras.js.
+// Magias, perícias, armas e classe ficam com o nome em inglês porque a extensão usa esse nome por baixo
+// e mostra a tradução (pt.js). Os textos são resumos próprios.
+
+const LETRAS = "23456789ABCDEFGHJKLMNPQRSTWXYZabcdefghijkmnopqrstuvwxyz";
+/** Id aleatório de 17 letras, como os do DiceCloud. O site recusa ids repetidos, então cada ficha gera os seus. */
+function novoId() {
+  let s = "";
+  while (s.length < 17) {
+    for (const b of crypto.getRandomValues(new Uint8Array(24))) {
+      if (b < 220 && s.length < 17) s += LETRAS[b % 55];
+    }
+  }
+  return s;
+}
+
+const c = (calculation) => ({ calculation: String(calculation) });
+const txt = (text) => ({ text });
+
+const ATRIBUTOS = ATR.map(([k]) => [k, k[0].toUpperCase() + k.slice(1)]);
+const PERICIAS = PER.map(([k, , a]) => [k, k.replace(/^./, (x) => x.toUpperCase()).replace(/([a-z])([A-Z])/g, "$1 $2").replace(" Of ", " of "), ATR[a][0]]);
+
+// ---------- Peças ----------
+// Cada peça é a propriedade do DiceCloud com os filhos em "filhos".
+
+const pasta = (name, filhos, extra = {}) => ({ type: "folder", name, ...extra, filhos });
+const efeito = (name, operation, stats, amount) => ({ type: "effect", name, operation, stats: [].concat(stats), amount: c(amount) });
+const proficiencia = (name, stats, value = 1) => ({ type: "proficiency", name, stats: [].concat(stats), value });
+const caracteristica = (name, texto, filhos = []) => ({ type: "feature", name, summary: txt(texto), filhos });
+const treino = (skillType, name, variableName) => ({ type: "skill", skillType, name, variableName, baseProficiency: 1 });
+const recurso = (name, variableName, total, reset) => ({ type: "attribute", attributeType: "resource", name, variableName, baseValue: c(total), reset });
+const dano = (amount, damageType) => ({ type: "damage", amount: c(amount), damageType, target: "target" });
+/** Círculo do espaço gasto. Fora da conjuração o DiceCloud trata slotLevel como 0, então usa o círculo da magia. */
+const circulo = (nivel) => `max(${nivel}, slotLevel)`;
+/** Teste de resistência com o dano de quem falha. Metade para quem passa vai só no texto: a extensão somaria os dois. */
+const resistencia = (stat, dc, amount, damageType) => ({
+  type: "savingThrow", name: stat, stat: `${stat}Save`, dc: c(dc), target: "target",
+  filhos: amount ? [{ type: "branch", branchType: "failedSave", filhos: [dano(amount, damageType)] }] : [],
+});
+function acao(name, actionType, texto, { gasta, ataque, usos, reset, alvo = "singleTarget", filhos = [] } = {}) {
+  return {
+    type: "action", name, actionType, target: alvo, summary: txt(texto),
+    ...(ataque && { attackRoll: c(ataque) }), ...(usos && { uses: c(usos) }), ...(reset && { reset }),
+    resources: { itemsConsumed: [], conditions: [], attributesConsumed: gasta ? [{ _id: novoId(), variableName: gasta, quantity: c(1) }] : [] },
+    filhos,
+  };
+}
+const item = (name, { filhos = [], texto, ...extra } = {}) => ({ type: "item", name, quantity: 1, ...extra, ...(texto && { description: txt(texto) }), filhos });
+const arma = (name, dado, tipo, { atributo = "strength", peso, preco, texto = "", equipada = true } = {}) => item(name, {
+  weight: peso, value: preco, equipped: equipada, tags: ["weapon"],
+  filhos: [acao(name, "attack", texto, { ataque: `${atributo}.modifier + proficiencyBonus`, filhos: [dano(`${dado} + ${atributo}.modifier`, tipo)] })],
+});
+function magia(name, level, school, { tempo = "action", alcance, duracao = "Instantaneous", comp = "VS", material, conc, ritual, sempre, texto, ataque, alvo = "singleTarget", filhos = [] }) {
+  return {
+    type: "spell", name, level, school, castingTime: tempo, actionType: tempo === "bonus action" ? "bonus" : tempo === "reaction" ? "reaction" : "action",
+    range: alcance, duration: duracao, verbal: comp.includes("V"), somatic: comp.includes("S"), ...(material && { material }),
+    ...(conc && { concentration: true }), ...(ritual && { ritual: true }), target: alvo,
+    prepared: true, ...((sempre || level === 0) && { alwaysPrepared: true }),
+    ...(ataque && { attackRoll: c("#spellList.attackRollBonus"), hasAttackRoll: true }),
+    summary: txt(texto), resources: { itemsConsumed: [], attributesConsumed: [], conditions: [] }, filhos,
+  };
+}
+
+// ---------- Base igual para todos ----------
+
+function base(e) {
+  const at = (attributeType, name, variableName, baseValue, extra = {}) => ({ type: "attribute", attributeType, name, variableName, baseValue: c(baseValue), ...extra });
+  return [
+    pasta("Atributos", ATRIBUTOS.map(([v, n]) => at("ability", n, v, e.atributos[v]))),
+    pasta("Combate", [
+      at("healthBar", "Hit Points", "hitPoints", 0, { reset: "longRest", color: "#4caf50", healthBarDamageOrder: 2, healthBarHealingOrder: 1 }),
+      at("healthBar", "Temporary Hit Points", "tempHP", 0, { reset: "longRest", ignoreUpperLimit: true, healthBarNoHealing: true, healthBarDamageOrder: 1, color: "#2196f3" }),
+      at("stat", "Armor Class", "armor", "10 + dexterity.modifier"),
+      at("stat", "Speed", "speed", 0),
+      at("stat", "Passive Perception", "passivePerception", "10 + perception.value"),
+      at("modifier", "Proficiency Bonus", "proficiencyBonus", "floor((level + 7) / 4)"),
+      { type: "skill", skillType: "check", name: "Initiative", variableName: "initiative", ability: "dexterity" },
+    ]),
+    pasta("Resistências", ATRIBUTOS.map(([v, n]) => ({ type: "skill", skillType: "save", name: `${n} Save`, variableName: `${v}Save`, ability: v }))),
+    pasta("Perícias", PERICIAS.map(([v, n, ability]) => ({ type: "skill", skillType: "skill", name: n, variableName: v, ability }))),
+  ];
+}
+
+const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
+const espacos = (nivel) => ({
+  type: "attribute", attributeType: "spellSlot", name: `${ORD[nivel]} Level Spell Slots`, variableName: `slotLevel${nivel}`,
+  spellSlotLevel: c(nivel), baseValue: c(0), hideWhenTotalZero: true, reset: "longRest",
+});
+
+/** Monta o arquivo. e = { nome, xp, atributos, raca, antecedente, classe, magias, equipamento, carregado } */
+function montarArquivo(e, agora = new Date()) {
+  const id = novoId();
+  const root = { id, collection: "creatures" };
+  const props = [];
+  let conta = 1;
+  const por = (peca, parentId) => {
+    const { filhos = [], ...resto } = peca;
+    const doc = { _id: novoId(), tags: [], ...resto, root, ...(parentId && { parentId }), left: conta++ };
+    props.push(doc);
+    for (const f of filhos.filter(Boolean)) por(f, doc._id);
+    doc.right = conta++;
+  };
+  [
+    ...base(e),
+    pasta(e.raca.nome, e.raca.pecas),
+    pasta(e.antecedente.nome, [
+      ...Object.entries(e.antecedente.bonus).map(([atr, n]) => efeito(e.antecedente.nome, "add", atr, n)),
+      ...e.antecedente.pecas,
+    ]),
+    {
+      type: "class", name: e.classe.nome, variableName: e.classe.variavel, slotTags: [], extraTags: [], filhos: e.classe.niveis.map((filhos, i) => ({
+        type: "classLevel", name: e.classe.nome, variableName: e.classe.variavel, level: i + 1, filhos,
+      })),
+    },
+    pasta(`${e.classe.nome}: base`, e.classe.pecas),
+    ...(e.magias ? [e.magias] : []),
+    pasta("Inventory", [
+      pasta("Equipment", e.equipamento, { tags: ["equipment"] }),
+      pasta("Carried", e.carregado, { tags: ["carried"] }),
+    ], { tags: ["inventory"] }),
+  ].forEach((p) => por(p));
+
+  return {
+    meta: { type: "DiceCloud V2 Creature Archive", schemaVersion: 3, archiveDate: agora.toISOString(), criador: e.escolhas },
+    creature: {
+      _id: id, name: e.nome, type: "pc", owner: novoId(), // o site troca o dono por quem sobe o arquivo
+      readers: [], writers: [], public: true, // a extensão lê fichas públicas sem login
+      denormalizedStats: { xp: e.xp || 0, milestoneLevels: 0 }, propCount: props.length,
+      settings: { hitDiceResetMultiplier: 1 }, // 2024: o descanso longo devolve todos os Dados de Vida
+    },
+    properties: props,
+    experiences: e.xp ? [{ _id: novoId(), name: "Nível inicial", xp: e.xp, date: agora.toISOString(), creatureId: id }] : [],
+    logs: [],
+  };
+}
+
+// ---------- Das escolhas do criador para o arquivo ----------
+
+const RESISTENCIAS = { Dwarf: ["poison"], Aasimar: ["necrotic", "radiant"], Kalashtar: ["psychic"], Warforged: ["poison"], Dhampir: ["necrotic"], Flamekin: ["fire"], Rimekin: ["cold"], Earthen: ["poison"], Forsaken: ["necrotic"], Mechagnome: ["poison"], Vulpera: ["fire"] };
+const RESISTE_OPCAO = { Ácido: "acid", Elétrico: "lightning", Fogo: "fire", Frio: "cold", Veneno: "poison", Abissal: "poison", Ctônico: "necrotic", Infernal: "fire" };
+const ESCOLA = { A: "abjuration", C: "conjuration", D: "divination", E: "enchantment", V: "evocation", I: "illusion", N: "necromancy", T: "transmutation" };
+const SAVE = { str: "strength", dex: "dexterity", con: "constitution", int: "intelligence", wis: "wisdom", cha: "charisma" };
+const limpo = (s) => s.replace(/\*\*|[~*]/g, "");
+const partes = (s) => { const m = s.match(/^\*\*(.+?):?\*\*:?\s*(.*)$/); return m && m[2].length > 20 ? [m[1], limpo(m[2])] : [null, limpo(s)]; };
+const duracao = (d) => {
+  if (d === "i") return "Instantaneous";
+  if (d === "p") return "Until dispelled";
+  const con = d[0] === "C", x = con ? d.slice(1) : d, n = parseInt(x, 10), u = { r: "round", m: "minute", h: "hour", d: "day" }[x.slice(-1)];
+  return `${con ? "Concentration, up to " : ""}${n} ${u}${n > 1 ? "s" : ""}`;
+};
+
+function pecaMagia([pt, en, nivel, , esc, tempo, alc, dur, ef], atr, sempre) {
+  const circ = circulo(nivel), modA = `${atr}.modifier`, cd = `8 + proficiencyBonus + ${modA}`, filhos = [];
+  const [tipo, base, a, b] = (ef || "").split(":");
+  const cresce = (dados, extra) => {
+    const [, n, f, resto] = dados.match(/^(\d+)d(\d+)(.*)$/), fim = resto.replace("mod", modA);
+    if (!nivel) return n === "1" ? `(floor((level + 7) / 6))d${f}${fim}` : dados;
+    if (!extra) return `${n}d${f}${fim}`;
+    const x = +extra.split("d")[0], fixo = n - x * nivel;
+    return `(${x} * ${circ}${fixo ? ` ${fixo > 0 ? "+" : "-"} ${Math.abs(fixo)}` : ""})d${f}${fim}`;
+  };
+  if (tipo === "cura") filhos.push(dano(`${cresce(base, a)} + ${modA}`, "healing"));
+  else if (tipo === "atk" || tipo === "auto") filhos.push(dano(cresce(base, b), a));
+  else if (tipo) filhos.push(resistencia(SAVE[tipo], cd, base && cresce(base, b), a));
+  return magia(en, nivel, ESCOLA[esc], {
+    tempo: { a: "action", b: "bonus action", r: "reaction" }[tempo] || duracao(tempo), alcance: alc === "S" ? "Self" : alc === "T" ? "Touch" : `${alc} feet`,
+    duracao: duracao(dur), conc: dur[0] === "C", sempre, ataque: tipo === "atk", texto: `${pt}. Consulte o texto completo no livro.`, filhos,
+  });
+}
+
+/** Arquivo do DiceCloud pronto a partir das escolhas do criador. */
+function montarFicha(e, agora = new Date()) {
+  const k = calcular(e), R = k.c, cls = e.classe.toLowerCase();
+  const [atrMag] = k.magia ? ATR[k.magia.a] : [];
+  const lista = (kind, nomes) => nomes.filter(Boolean).map((n, i) => treino(kind, n[0].toUpperCase() + n.slice(1), `${kind}Treino${i + 1}`));
+  const resist = [...(RESISTENCIAS[e.raca] || []), RESISTE_OPCAO[["Dragonborn", "Tiefling"].includes(e.raca) ? e.opcao.split(" ")[0] : ""]].filter(Boolean);
+  const feats = R.f.flatMap(([n, texto, rec]) => {
+    const f = caracteristica(n, texto);
+    if (!rec) return [f];
+    const [v, total, descanso, nome] = rec, gasto = { gasta: v, alvo: "self" };
+    const usa = { secondWind: [acao(n, "bonus", texto, { ...gasto, filhos: [{ ...dano("1d10 + fighter.level", "healing"), target: "self" }] })],
+      channelDivinity: e.classe !== "Cleric" ? [acao("Canalizar Divindade", "action", texto, gasto)] : [
+        acao("Canalizar Divindade: Centelha Divina (cura)", "action", "Uma criatura a até 9 metros recupera vida.", { gasta: v, filhos: [dano("1d8 + wisdom.modifier", "healing")] }),
+        acao("Canalizar Divindade: Centelha Divina (dano)", "action", "Resistência de Constituição, a até 9 metros. Dano radiante ou necrótico, metade se passar.", { gasta: v, filhos: [resistencia("constitution", "8 + proficiencyBonus + wisdom.modifier", "1d8 + wisdom.modifier", "radiant")] }),
+        acao("Canalizar Divindade: Expulsar Mortos-Vivos", "action", "Mortos-vivos a até 9 metros fazem resistência de Sabedoria ou ficam amedrontados e incapacitados por 1 minuto.", { gasta: v, alvo: "multipleTargets", filhos: [resistencia("wisdom", "8 + proficiencyBonus + wisdom.modifier")] })],
+      sorceryPoints: [], focusPoints: [], layOnHands: [], rages: [], arcaneRecovery: [] }[v]
+      ?? [acao(n, /^Ação bônus/.test(texto) ? "bonus" : "action", texto, gasto)];
+    return [f, recurso(nome, v, total, descanso), ...usa];
+  });
+  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. Acrescente os poderes de nível 3 do livro.`));
+  if (e.ordem) feats.push(caracteristica(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Treino em armas marciais e em armadura melhor."));
+  if (e.estilo) feats.push(caracteristica(`Estilo de luta: ${e.estilo}`, ESTILOS[e.estilo]));
+
+  const NUM = { duas: 2, três: 3, quatro: 4, cinco: 5, seis: 6, oito: 8 }, qtd = {}, carregado = [];
+  for (const p of (e.equipamento || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) {
+    const [w0, ...resto] = p.split(" "), n = NUM[w0.toLowerCase()] || (/^\d+$/.test(w0) ? +w0 : 0), nome = n ? resto.join(" ") : p;
+    const w = ARMAS.find((x) => x.n.toLowerCase() === nome.toLowerCase().replace(/ \(.*/, "").replace(/s$/, "") || x.n.toLowerCase() === nome.toLowerCase().replace(/ \(.*/, ""));
+    if (w && e.armas.includes(w.en)) { qtd[w.en] = n || 1; continue; }
+    if (/^PO$/i.test(nome)) carregado.push(item("Gold piece", { plural: "Gold pieces", quantity: n, weight: 0.02, value: 1 }));
+    else if (/^flechas?$/i.test(nome)) carregado.push(item("Arrow", { plural: "Arrows", quantity: n || 1, weight: 0.05, value: 0.05 }));
+    else carregado.push(item(nome[0].toUpperCase() + nome.slice(1).slice(0, 120), { quantity: n || 1 }));
+  }
+  if (e.itemMagico.trim()) carregado.push(item(e.itemMagico.trim().slice(0, 120), { texto: "Item mágico inicial. Acrescente os efeitos conforme o livro." }));
+
+  const escolhidas = [...e.truques, ...e.magias].map((en) => MAGIAS.find((x) => x[1] === en)).filter(Boolean);
+  const extras = { Paladin: [["Destruição Divina", "Divine Smite", 1, "", "V", "b", "S", "i", "auto:2d8:radiant:1d8"]], Ranger: [["Marca do Caçador", "Hunter's Mark", 1, "", "D", "b", "90", "C1h"]], Druid: [MAGIAS.find((x) => x[1] === "Speak with Animals")] }[e.classe] || [];
+  const pvs = [`${R.d} + constitution.modifier`, `${k.media} + constitution.modifier`, `${k.media} + constitution.modifier`];
+  const esp = (n, total) => ({ ...espacos(n), baseValue: { calculation: String(total) } });
+
+  return montarArquivo({
+    escolhas: e, nome: e.nome.trim() || "Sem nome", xp: 900,
+    atributos: Object.fromEntries(ATR.map(([a], i) => [a, e.base[i]])),
+    raca: { nome: `Raça: ${k.r.n}`, pecas: [
+      efeito("Deslocamento", "base", "speed", Math.round(k.vel / 0.3)),
+      ...k.r.h.map((h, i) => { const [n, x] = partes(h); return caracteristica(n || `${k.r.n} (${i + 1})`, x); }),
+      ...(k.r.h.length ? [] : [caracteristica(k.r.n, `${k.r.o} Acrescente os poderes do livro, sem o bônus de atributo.`)]),
+      ...(e.opcao ? [caracteristica(`${(RACA[e.raca] || {}).t || "Escolha"}: ${e.opcao}`, "Escolha da raça.")] : []),
+      ...(resist.length ? [{ type: "damageMultiplier", name: k.r.n, damageTypes: resist, value: 0.5 }] : []),
+      ...(k.pvMais ? [efeito("Vida extra por nível", "add", "hitPoints", `${k.pvMais} * level`)] : []),
+      ...lista("language", ["Comum", ...e.idiomas]),
+    ] },
+    antecedente: { nome: `Background: ${k.bg.n}`, bonus: Object.fromEntries(e.bonus.map((b, i) => [ATR[i][0], b]).filter((x) => x[1])), pecas: [
+      ...lista("tool", [k.bg.f, R.fer]),
+      ...k.tal.map((t) => caracteristica(t.n, t.d ? t.d[0].toUpperCase() + t.d.slice(1) + "." : "Talento de origem.")),
+      ...(k.ini > k.m[1] ? [efeito("Alerta", "add", "initiative", "proficiencyBonus")] : []),
+      ...(e.historia ? [{ type: "note", name: "História", description: { text: e.historia } }] : []),
+    ] },
+    classe: { nome: e.classe, variavel: cls, niveis: pvs.map((f, i) => [efeito(`${e.classe} ${i + 1}`, "add", "hitPoints", f), ...(i === 2 ? feats : [])]), pecas: [
+      { type: "attribute", attributeType: "hitDice", hitDiceSize: `d${R.d}`, name: `d${R.d} Hit Dice`, variableName: `d${R.d}HitDice`, baseValue: { calculation: `${cls}.level` } },
+      proficiencia(e.classe, R.r.map((i) => `${ATR[i][0]}Save`)),
+      proficiencia("Perícias", [...k.prof]),
+      ...(e.esp.length ? [proficiencia("Especialização", e.esp.filter((x) => k.prof.has(x)), 2)] : []),
+      ...(e.classe === "Bard" ? [proficiencia("Pau para toda obra", TODAS, 0.49)] : []),
+      ...(k.taum ? [efeito(e.ordem, "add", e.classe === "Cleric" ? ["arcana", "religion"] : ["arcana", "nature"], "max(1, wisdom.modifier)")] : []),
+      ...(k.semArm ? [efeito("Sem armadura", "base", "armor", k.caF)] : []),
+      ...(k.caMais ? [efeito("Bônus de CA", "add", "armor", k.caMais)] : []),
+      ...lista("armor", [...k.arms].map((x) => ({ l: "Light Armor", m: "Medium Armor", p: "Heavy Armor", e: "Shields" })[x])),
+      ...lista("weapon", ["Simple Weapons", k.mar === "*" ? "Martial Weapons" : k.mar === "l" ? "Martial Weapons (Light)" : k.mar ? "Martial Weapons (Finesse or Light)" : ""]),
+      ...(k.magia ? (e.classe === "Warlock" ? [{ ...esp(2, 2), name: "Pact Spell Slots", variableName: "pactSlot", reset: "shortRest" }] : [esp(1, k.magia.esp1), ...(k.magia.esp2 ? [esp(2, k.magia.esp2)] : [])]) : []),
+    ] },
+    magias: k.magia && { type: "spellList", name: `${e.classe} Spells`, ability: atrMag, maxPrepared: { calculation: String(k.magia.prep) },
+      attackRollBonus: { calculation: `proficiencyBonus + ${atrMag}.modifier` }, dc: { calculation: `8 + proficiencyBonus + ${atrMag}.modifier` },
+      filhos: [...escolhidas.map((x) => pecaMagia(x, atrMag)), ...extras.filter((x) => !e.magias.includes(x[1])).map((x) => pecaMagia(x, atrMag, true))] },
+    equipamento: [
+      ...k.armas.map((w) => ({ ...item(w.en, { equipped: true, quantity: qtd[w.en] || 1, tags: ["weapon"] }), filhos: [acao(w.en, "attack", [w.mae && `Maestria: ${w.mae}.`, w.pr.includes("d") && "Duas mãos.", w.pr.includes("v") && "Versátil.", w.pr.includes("r") && "Arremesso."].filter(Boolean).join(" "), {
+        ataque: [`${ATR[w.i][0]}.modifier`, w.p && "proficiencyBonus", w.atkMais].filter(Boolean).join(" + "),
+        filhos: [dano([w.dado, `${ATR[w.i][0]}.modifier`, w.danoMais].filter(Boolean).join(" + "), DANO[w.tipo][1])] })] })),
+      ...(k.semArm ? [] : [item(k.arm[1], { equipped: true, filhos: [efeito(k.arm[1], "base", "armor", k.arm[3] === 0 ? k.arm[2] : k.arm[3] > 5 ? `${k.arm[2]} + dexterity.modifier` : `${k.arm[2]} + min(dexterity.modifier, ${k.arm[3]})`)] })]),
+      ...(e.escudo ? [item("Shield", { equipped: true, filhos: [efeito("Shield", "add", "armor", 2)] })] : []),
+    ],
+    carregado,
+  }, agora);
+}
