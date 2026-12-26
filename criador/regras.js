@@ -91,7 +91,7 @@ const REGRAS = {
     kit: ["Studded Leather Armor", 0, ["Scimitar", "Shortsword", "Longbow"], "20 flechas, aljava, foco druídico, pacote de aventureiro, 7 PO"], mag: [4, 0, 4, 3, 0, "R"],
     f: [["Inimigo favorito", "Sempre tem Marca do Caçador preparada, e a conjura 2 vezes por dia sem gastar espaço.", ["favoredEnemy", "2", "longRest", "Favored Enemy"]], ["Explorador hábil", "Dobra a proficiência em uma perícia e sabe mais dois idiomas."]] },
 };
-const TERCO = { "Eldritch Knight": [3, 2, 3, 2, 0, "Z"], "Arcane Trickster": [3, 3, 3, 2, 0, "Z"] };
+const TERCO = { "Eldritch Knight": [3, 2, 3, 2, 0, "Z"], "Arcane Trickster": [3, 2, 3, 2, 0, "Z"], "Mystic Arts": [4, 2, 3, 2, 0, "S"] };
 
 // Multiclasse. f: nível de cada poder de REGRAS[x].f; mag: [truques, preparadas] nos níveis 1 e 2; esp: especializações nos níveis 1 e 2;
 // rec: total do recurso nos níveis 1 e 2; txt: texto do poder nos níveis 1 e 2; mc: o que a classe dá a quem entra nela depois; req: atributos com 13
@@ -115,6 +115,123 @@ const POR_NIVEL = {
     txt: { "Mãos consagradas": ["Ação bônus: reserva de 5 pontos de cura. Por 5 pontos, remove envenenado.", "Ação bônus: reserva de 10 pontos de cura. Por 5 pontos, remove envenenado."] } },
   Ranger: { f: [1, 2], mag: [[0, 2], [0, 3]], meio: 1, estilo: 2, esp: [0, 1], mc: { arm: "lme", mar: "*", per: 1 }, req: [1, 4] },
 };
+// Efeitos da subclasse até o nível 3 que mudam número na ficha.
+// arm, mar: treinos (marX: cim cimitarra, bs corpo a corpo sem duas mãos nem pesada, ken armas de kensei); per: perícias fixas; esc: [quantas, lista]; escX: especialização nas escolhidas; x: especialização fixa
+// perMais: [atributo, perícias] soma o modificador (mínimo 1); fer, idi: ferramentas e idiomas; ca: atributo somado sem armadura; pv: vida por nível; ini: atributo somado; iniV: vantagem
+// vis: visão no escuro em metros; res: resistências a dano; mag: magias sempre prontas; magA: atributo delas em classe sem magia; tr: [truques a mais, letras, escola]; ext: magias a mais na lista; extL: lista inteira de outra classe
+// op: [rótulo, {escolha: efeitos}]; estilo: estilos de luta permitidos; atkA: atributo que pode trocar no ataque de armas sem duas mãos; soco: ataque desarmado com Destreza
+const SUB_FX = {
+  "Artificer:Alchemist": {"fer": "suprimentos de alquimista, kit de herbalismo", "mag": ["Healing Word", "Ray of Sickness"]},
+  "Artificer:Armorer": {"arm": "p", "fer": "ferramentas de ferreiro", "mag": ["Magic Missile", "Thunderwave"]},
+  "Artificer:Artillerist": {"mar": "t", "fer": "ferramentas de entalhador", "mag": ["Shield", "Thunderwave"]},
+  "Artificer:Battle Smith": {"mar": "*", "fer": "ferramentas de ferreiro", "mag": ["Heroism", "Shield"]},
+  "Artificer:Cartographer": {"fer": "suprimentos de calígrafo, ferramentas de cartógrafo", "mag": ["Faerie Fire", "Guiding Bolt", "Healing Word"]},
+  "Artificer:Reanimator": {"fer": "suprimentos de alquimista", "mag": ["False Life", "Spare the Dying", "Witch Bolt"]},
+  "Barbarian:Giant": {"magA": 4, "idi": "Gigante", "op": ["Truque", {"Druidismo": {"mag": ["Druidcraft"]}, "Taumaturgia": {"mag": ["Thaumaturgy"]}}]},
+  "Barbarian:Wild Heart": {"magA": 4, "mag": ["Beast Sense", "Speak with Animals"]},
+  "Bard:Dance": {"ca": 5, "semEsc": 1, "soco": 1},
+  "Bard:Glamour": {"mag": ["Charm Person", "Mirror Image"]},
+  "Bard:Lore": {"esc": [3, "*"]},
+  "Bard:Moon": {"idi": "Druídico", "tr": [1, "D"], "esc": [1, ["animalHandling", "insight", "medicine", "nature", "perception", "survival"]]},
+  "Bard:Spirits": {"fer": "um jogo", "mag": ["Guidance"]},
+  "Bard:Swords": {"arm": "m", "marX": "cim", "estilo": ["Duelo", "Duas Armas"]},
+  "Bard:Valor": {"mar": "*", "arm": "me"},
+  "Cleric:Arcana": {"per": ["arcana"], "tr": [2, "Z"], "mag": ["Detect Magic", "Magic Missile", "Magic Weapon", "Nystul's Magic Aura"]},
+  "Cleric:Death": {"mar": "*", "tr": [1, "*", "N"], "mag": ["False Life", "Ray of Sickness", "Blindness/Deafness", "Ray of Enfeeblement"]},
+  "Cleric:Discipline": {"mag": ["Arcane Vigor", "Guiding Bolt", "Magic Weapon", "Shield of Faith"]},
+  "Cleric:Forge": {"arm": "p", "fer": "ferramentas de ferreiro", "mag": ["Identify", "Searing Smite", "Heat Metal", "Magic Weapon"]},
+  "Cleric:Grave": {"mag": ["Detect Evil and Good", "False Life", "Gentle Repose", "Ray of Enfeeblement", "Spare the Dying"]},
+  "Cleric:Knowledge": {"fer": "uma ferramenta de artesão", "esc": [2, ["arcana", "history", "nature", "religion"]], "escX": 1, "mag": ["Command", "Comprehend Languages", "Detect Magic", "Detect Thoughts", "Identify", "Mind Spike"]},
+  "Cleric:Life": {"mag": ["Aid", "Bless", "Cure Wounds", "Lesser Restoration"]},
+  "Cleric:Light": {"mag": ["Burning Hands", "Faerie Fire", "Scorching Ray", "See Invisibility"]},
+  "Cleric:Nature": {"arm": "p", "esc": [1, ["animalHandling", "nature", "survival"]], "tr": [1, "D"], "mag": ["Animal Friendship", "Speak with Animals", "Barkskin", "Spike Growth"]},
+  "Cleric:Order": {"arm": "p", "esc": [1, ["intimidation", "persuasion"]], "mag": ["Command", "Heroism", "Hold Person", "Zone of Truth"]},
+  "Cleric:Peace": {"esc": [1, ["insight", "performance", "persuasion"]], "mag": ["Heroism", "Sanctuary", "Aid", "Warding Bond"]},
+  "Cleric:Shadow": {"mag": ["Crown of Madness", "Dissonant Whispers", "Mind Spike", "Shadow Word: Pain"]},
+  "Cleric:Tempest": {"mar": "*", "arm": "p", "mag": ["Fog Cloud", "Thunderwave", "Gust of Wind", "Shatter"]},
+  "Cleric:Trickery": {"mag": ["Charm Person", "Disguise Self", "Invisibility", "Pass without Trace"]},
+  "Cleric:Twilight": {"mar": "*", "arm": "p", "vis": 90, "mag": ["Faerie Fire", "Sleep", "Moonbeam", "See Invisibility"]},
+  "Cleric:War": {"mag": ["Guiding Bolt", "Magic Weapon", "Shield of Faith", "Spiritual Weapon"]},
+  "Druid:Land": {"op": ["Tipo de terra", {"Árida": {"mag": ["Blur", "Burning Hands", "Fire Bolt"]}, "Polar": {"mag": ["Fog Cloud", "Hold Person", "Ray of Frost"]}, "Temperada": {"mag": ["Misty Step", "Shocking Grasp", "Sleep"]}, "Tropical": {"mag": ["Acid Splash", "Ray of Sickness", "Web"]}}]},
+  "Druid:Moon": {"mag": ["Cure Wounds", "Moonbeam", "Starry Wisp"]},
+  "Druid:Sea": {"mag": ["Fog Cloud", "Gust of Wind", "Ray of Frost", "Shatter", "Thunderwave"]},
+  "Druid:Shepherd": {"idi": "Silvestre"},
+  "Druid:Spores": {"mag": ["Blindness/Deafness", "Gentle Repose", "Chill Touch"]},
+  "Druid:Stars": {"mag": ["Guiding Bolt", "Guidance"]},
+  "Druid:Wildfire": {"mag": ["Burning Hands", "Cure Wounds", "Flaming Sphere", "Scorching Ray"]},
+  "Fighter:Arcane Archer": {"magA": 3, "per": ["arcana", "nature"], "op": ["Truque", {"Druidismo": {"mag": ["Druidcraft"]}, "Prestidigitação": {"mag": ["Prestidigitation"]}}]},
+  "Fighter:Banneret": {"magA": 5, "idi": "um à escolha", "esc": [1, ["insight", "intimidation", "persuasion", "performance"]], "mag": ["Comprehend Languages"]},
+  "Fighter:Battle Master": {"fer": "uma ferramenta de artesão", "esc": [1, "classe"]},
+  "Fighter:Cavalier": {"esc": [1, ["animalHandling", "history", "insight", "performance", "persuasion"]]},
+  "Fighter:Champion": {"iniV": 1},
+  "Fighter:Rune Knight": {"fer": "ferramentas de ferreiro", "idi": "Gigante"},
+  "Fighter:Samurai": {"esc": [1, ["history", "insight", "performance", "persuasion"]]},
+  "Monk:Ascendant Dragon": {"idi": "Dracônico"},
+  "Monk:Drunken Master": {"per": ["performance"], "fer": "suprimentos de cervejeiro"},
+  "Monk:Elements": {"magA": 4, "mag": ["Elementalism"]},
+  "Monk:Kensei": {"marX": "ken", "fer": "suprimentos de calígrafo ou de pintor"},
+  "Monk:Mercy": {"per": ["insight", "medicine"], "fer": "kit de herbalismo"},
+  "Monk:Mystic Brews": {"per": ["performance"], "fer": "suprimentos de cervejeiro"},
+  "Monk:Shadow": {"vis": 18, "magA": 4, "mag": ["Minor Illusion", "Darkness"]},
+  "Paladin:Ancients": {"mag": ["Ensnaring Strike", "Speak with Animals"]},
+  "Paladin:Conquest": {"mag": ["Armor of Agathys", "Command"]},
+  "Paladin:Crown": {"mag": ["Command", "Compelled Duel"]},
+  "Paladin:Devotion": {"mag": ["Protection from Evil and Good", "Shield of Faith"]},
+  "Paladin:Glory": {"mag": ["Guiding Bolt", "Heroism"]},
+  "Paladin:Noble Genies": {"ca": 5, "esc": [1, ["acrobatics", "intimidation", "performance", "persuasion"]], "mag": ["Chromatic Orb", "Elementalism", "Thunderous Smite"]},
+  "Paladin:Oathbreaker": {"mag": ["Hellish Rebuke", "Inflict Wounds"]},
+  "Paladin:Redemption": {"mag": ["Sanctuary", "Sleep"]},
+  "Paladin:Vengeance": {"mag": ["Bane", "Hunter's Mark"]},
+  "Paladin:Watchers": {"mag": ["Alarm", "Detect Magic"]},
+  "Ranger:Drakewarden": {"idi": "Dracônico", "mag": ["Thaumaturgy"]},
+  "Ranger:Fey Wanderer": {"esc": [1, ["deception", "performance", "persuasion"]], "perMais": [4, ["deception", "intimidation", "performance", "persuasion"]], "mag": ["Charm Person"]},
+  "Ranger:Gloom Stalker": {"ini": 4, "vis": 18, "mag": ["Disguise Self"]},
+  "Ranger:Hollow Warden": {"mag": ["Wrathful Smite"]},
+  "Ranger:Horizon Walker": {"mag": ["Protection from Evil and Good"]},
+  "Ranger:Monster Slayer": {"mag": ["Protection from Evil and Good"]},
+  "Ranger:Swarmkeeper": {"mag": ["Mage Hand", "Faerie Fire"]},
+  "Ranger:Winter Walker": {"res": ["cold"], "mag": ["Ice Knife"]},
+  "Rogue:Arcane Trickster": {"mag": ["Mage Hand"]},
+  "Rogue:Assassin": {"fer": "kit de disfarce, kit de envenenador", "iniV": 1},
+  "Rogue:Mastermind": {"fer": "kit de disfarce, kit de falsificação, um jogo", "idi": "dois à escolha"},
+  "Rogue:Scion of the Three": {"magA": 3, "op": ["Deus", {"Bane": {"res": ["psychic"], "mag": ["Minor Illusion"]}, "Bhaal": {"res": ["poison"], "mag": ["Blade Ward"]}, "Myrkul": {"res": ["necrotic"], "mag": ["Chill Touch"]}}]},
+  "Rogue:Scout": {"per": ["nature", "survival"], "x": ["nature", "survival"]},
+  "Rogue:Swashbuckler": {"ini": 5},
+  "Rogue:Thief": {"nota": "Deslocamento de escalada igual ao de caminhada."},
+  "Sorcerer:Aberrant": {"mag": ["Arms of Hadar", "Calm Emotions", "Detect Thoughts", "Dissonant Whispers", "Mind Sliver"]},
+  "Sorcerer:Clockwork": {"mag": ["Aid", "Alarm", "Lesser Restoration", "Protection from Evil and Good"]},
+  "Sorcerer:Divine Soul": {"extL": "C", "op": ["Afinidade", {"Bem": {"mag": ["Cure Wounds"]}, "Mal": {"mag": ["Inflict Wounds"]}, "Ordem": {"mag": ["Bless"]}, "Caos": {"mag": ["Bane"]}, "Neutralidade": {"mag": ["Protection from Evil and Good"]}}]},
+  "Sorcerer:Draconic": {"ca": 5, "pv": 1, "mag": ["Alter Self", "Chromatic Orb", "Command", "Dragon's Breath"]},
+  "Sorcerer:Lunar": {"mag": ["Sacred Flame", "Shield", "Ray of Sickness", "Color Spray", "Lesser Restoration", "Blindness/Deafness", "Alter Self"]},
+  "Sorcerer:Shadow": {"vis": 36, "mag": ["Bane", "Darkness", "Inflict Wounds", "Pass without Trace"]},
+  "Sorcerer:Spellfire": {"mag": ["Cure Wounds", "Guiding Bolt", "Lesser Restoration", "Scorching Ray"]},
+  "Sorcerer:Storm": {"idi": "Primordial"},
+  "Warlock:Archfey": {"mag": ["Calm Emotions", "Faerie Fire", "Misty Step", "Phantasmal Force", "Sleep"]},
+  "Warlock:Celestial": {"mag": ["Aid", "Cure Wounds", "Guiding Bolt", "Lesser Restoration", "Sacred Flame", "Light"]},
+  "Warlock:Fathomless": {"ext": ["Create or Destroy Water", "Thunderwave", "Gust of Wind", "Silence"], "nota": "Deslocamento de natação de 12 m."},
+  "Warlock:Fiend": {"mag": ["Burning Hands", "Command", "Scorching Ray", "Suggestion"]},
+  "Warlock:Genie": {"op": ["Tipo de gênio", {"Dao (terra)": {"ext": ["Detect Evil and Good", "Phantasmal Force", "Sanctuary", "Spike Growth"]}, "Djinni (ar)": {"ext": ["Detect Evil and Good", "Phantasmal Force", "Thunderwave", "Gust of Wind"]}, "Efreeti (fogo)": {"ext": ["Detect Evil and Good", "Phantasmal Force", "Burning Hands", "Scorching Ray"]}, "Marid (água)": {"ext": ["Detect Evil and Good", "Phantasmal Force", "Fog Cloud", "Blur"]}}]},
+  "Warlock:Great Old One": {"mag": ["Detect Thoughts", "Dissonant Whispers", "Phantasmal Force", "Tasha's Hideous Laughter"]},
+  "Warlock:Hexblade": {"arm": "me", "mar": "*", "atkA": 5, "ext": ["Shield", "Wrathful Smite", "Blur"]},
+  "Warlock:Undead": {"mag": ["Bane", "Blindness/Deafness", "Phantasmal Force", "Ray of Sickness"]},
+  "Warlock:Undying": {"ext": ["False Life", "Ray of Sickness", "Blindness/Deafness", "Silence"], "mag": ["Spare the Dying"]},
+  "Warlock:Vestige": {"op": ["Domínio do vestígio", {"Vida": {"mag": ["Aid", "Bless", "Cure Wounds", "Lesser Restoration"]}, "Luz": {"mag": ["Burning Hands", "Faerie Fire", "Scorching Ray", "See Invisibility"]}, "Trapaça": {"mag": ["Charm Person", "Disguise Self", "Invisibility", "Pass without Trace"]}, "Guerra": {"mag": ["Guiding Bolt", "Magic Weapon", "Shield of Faith", "Spiritual Weapon"]}}]},
+  "Wizard:Bladesinger": {"marX": "bs", "esc": [1, ["acrobatics", "athletics", "performance", "persuasion"]]},
+  "Wizard:Chronurgy": {"ini": 3},
+  "Wizard:Enchanter": {"esc": [1, ["deception", "intimidation", "persuasion"]], "perMais": [3, "esc"]},
+  "Wizard:Illusionist": {"mag": ["Minor Illusion"]},
+  "Wizard:Necromancer": {"res": ["necrotic"]},
+  "Wizard:War Magic": {"ini": 3},
+};
+const MAGIA_FORA = { "Hunter's Mark": ["Marca do Caçador", "Hunter's Mark", 1, "R", "D", "b", "90", "C1h"] };
+const magiaDe = (en) => MAGIAS.find((x) => x[1] === en) || MAGIA_FORA[en];
+/** Efeitos da subclasse escolhida, já com a opção dela somada. */
+function efeitosSub(e, multi) {
+  const b = (!multi && e.sub && SUB_FX[`${e.classe}:${e.sub}`]) || {}, o = (b.op && b.op[1][e.subOp]) || {};
+  const junta = (q) => [...(b[q] || []), ...(o[q] || [])];
+  return { ...b, mag: junta("mag"), ext: junta("ext"), res: junta("res") };
+}
+
 /** Níveis por classe, com a primeira classe na frente. */
 function niveisDe(e) {
   const n = {};
@@ -162,13 +279,15 @@ const sinal = (n) => (n >= 0 ? "+" + n : "−" + -n);
 const acha = (l, en) => l.find((x) => x.en === en);
 
 function escolhasVazias() {
-  return { v: 1, nome: "", jogador: "", classe: "Fighter", sub: "", ordem: "", estilo: "", bg: "Soldier", bgNome: "", bgPer: [], talento: "", talento2: "", multi: [], mc: {}, raca: "Human", opcao: "", base: [...REGRAS.Fighter.at], bonus: [0, 0, 0, 0, 0, 0], pericias: [], extras: [], esp: [], armadura: "Chain Mail", escudo: false, armas: [...REGRAS.Fighter.kit[2]], truques: [], magias: [], idiomas: ["", ""], itemMagico: "", equipamento: REGRAS.Fighter.kit[3], historia: "" };
+  return { v: 1, nome: "", jogador: "", classe: "Fighter", sub: "", ordem: "", estilo: "", bg: "Soldier", bgNome: "", bgPer: [], talento: "", talento2: "", subOp: "", subPer: [], multi: [], mc: {}, raca: "Human", opcao: "", base: [...REGRAS.Fighter.at], bonus: [0, 0, 0, 0, 0, 0], pericias: [], extras: [], esp: [], armadura: "Chain Mail", escudo: false, armas: [...REGRAS.Fighter.kit[2]], truques: [], magias: [], idiomas: ["", ""], itemMagico: "", equipamento: REGRAS.Fighter.kit[3], historia: "" };
 }
 
 /** Faz todas as contas da ficha a partir das escolhas. */
 function calcular(e) {
   const niveis = niveisDe(e), ordemCl = Object.keys(niveis), multi = ordemCl.length > 1, tem = (cl, n = 1) => (niveis[cl] || 0) >= n;
-  const c = multi ? regraMulti(niveis) : REGRAS[e.classe], C = acha(CLASSES, e.classe), r = acha(RACAS, e.raca), rx = RACA[e.raca] || {};
+  const fx = efeitosSub(e, multi), C = acha(CLASSES, e.classe), r = acha(RACAS, e.raca), rx = RACA[e.raca] || {}, B = REGRAS[e.classe];
+  const c = multi ? regraMulti(niveis) : { ...B, arm: [...new Set(B.arm + (fx.arm || ""))].join(""), mar: B.mar === "*" || fx.mar === "*" ? "*" : B.mar + (fx.mar || ""), fer: [B.fer, fx.fer].filter(Boolean).join(", "), ...(fx.estilo && { estilo: 1, estilos: fx.estilo }) };
+  const escDe = fx.esc ? (fx.esc[1] === "*" ? TODAS : fx.esc[1] === "classe" ? B.p[1] : fx.esc[1]) : [];
   const clOrdem = ordemCl.find((x) => REGRAS[x].ordem), eSub = multi ? "" : e.sub;
   const titulo = multi ? ordemCl.map((x) => `${acha(CLASSES, x).n} ${niveis[x]}`).join(" / ") : `${C.n} 3`;
   const antigo = e.bg === "antigo";
@@ -179,15 +298,19 @@ function calcular(e) {
   const temTal = (n) => talentos.some((t) => t.startsWith(n));
   const at = e.base.map((b, i) => Math.min(20, b + (e.bonus[i] || 0))), m = at.map(mod);
   const bgSk = bg.p.map((n) => PER.find((x) => x[1] === n)?.[0]).filter(Boolean);
-  const fixas = [...bgSk, ...(rx.fixas || [])];
-  const repetidas = bgSk.length - new Set(bgSk).size;
-  const nExtra = (rx.e || 0) + (c.extra || 0) + 3 * talentos.filter((t) => t === "Habilidoso").length + repetidas;
-  const prof = new Set([...fixas, ...e.pericias, ...e.extras]);
+  const antes = [...bgSk, ...(rx.fixas || [])], fixas = [...antes, ...(fx.per || [])];
+  const repetidas = bgSk.length - new Set(bgSk).size + (fx.per || []).filter((x) => antes.includes(x)).length;
+  // perícia da subclasse: se as opções dela já vieram de outro lugar, vira perícia livre
+  const escN = fx.esc ? Math.min(fx.esc[0], escDe.filter((x) => !fixas.includes(x)).length) : 0, subPer = (e.subPer || []).filter((x) => escDe.includes(x) && !fixas.includes(x)).slice(0, escN);
+  const nExtra = (fx.esc ? fx.esc[0] - escN : 0) + (rx.e || 0) + (c.extra || 0) + 3 * talentos.filter((t) => t === "Habilidoso").length + repetidas;
+  const prof = new Set([...fixas, ...e.pericias, ...e.extras, ...subPer]);
+  const espSub = [...(fx.x || []), ...(fx.escX ? subPer : [])], maisEm = fx.perMais ? (fx.perMais[1] === "esc" ? subPer : fx.perMais[1]) : [];
   const taum = e.ordem === "Taumaturgo" || e.ordem === "Mágico";
   const per = PER.map(([k, n, a]) => {
-    const p = prof.has(k), x = p && e.esp.includes(k);
+    const p = prof.has(k), x = p && (e.esp.includes(k) || espSub.includes(k));
     let v = m[a] + (x ? 2 * BP : p ? BP : tem("Bard", 2) ? 1 : 0);
     if (taum && (clOrdem === "Cleric" ? ["arcana", "religion"] : ["arcana", "nature"]).includes(k)) v += Math.max(1, m[4]);
+    if (maisEm.includes(k)) v += Math.max(1, m[fx.perMais[0]]);
     return { k, n, a, p, x, v };
   });
   const arm = ARMADURAS.find((a) => a[1] === e.armadura) || ARMADURAS[0];
@@ -199,7 +322,7 @@ function calcular(e) {
     const op = [[10 + m[1], caF]];
     if (tem("Barbarian")) op.push([10 + m[1] + m[2], "10 + dexterity.modifier + constitution.modifier"]);
     if (tem("Monk") && !e.escudo) op.push([10 + m[1] + m[4], "10 + dexterity.modifier + wisdom.modifier"]);
-    if ((e.classe === "Sorcerer" && eSub === "Draconic") || (e.classe === "Bard" && eSub === "Dance" && !e.escudo)) op.push([10 + m[1] + m[5], "10 + dexterity.modifier + charisma.modifier"]);
+    if (fx.ca != null && !(fx.semEsc && e.escudo)) op.push([10 + m[1] + m[fx.ca], `10 + dexterity.modifier + ${ATR[fx.ca][0]}.modifier`]);
     if (rx.casco) op.push([rx.casco, String(rx.casco)]);
     if (rx.nat) op.push([rx.nat[0] + m[rx.nat[1]], `${rx.nat[0]} + ${ATR[rx.nat[1]][0]}.modifier`]);
     [ca, caF] = op.sort((a, b) => b[0] - a[0])[0];
@@ -207,7 +330,7 @@ function calcular(e) {
   const caMais = (e.estilo === "Defesa" && !semArm ? 1 : 0) + (rx.ca || 0);
   ca += (e.escudo ? 2 : 0) + caMais;
   const media = c.d / 2 + 1;
-  const pvMais = (rx.pv || 0) + (temTal("Vigoroso") ? 2 : 0) + (e.classe === "Sorcerer" && eSub === "Draconic" ? 1 : 0);
+  const pvMais = (rx.pv || 0) + (temTal("Vigoroso") ? 2 : 0) + (fx.pv || 0);
   // dado de cada nível: o primeiro é cheio, os outros valem a média do dado da classe daquele nível
   const dados = ordemCl.flatMap((cl) => Array(niveis[cl]).fill(cl)).map((cl, i) => [cl, i ? REGRAS[cl].d / 2 + 1 : REGRAS[cl].d]);
   const pv = dados.reduce((s, [, d]) => s + Math.max(1, d + m[2]), 0) + 3 * pvMais;
@@ -216,18 +339,20 @@ function calcular(e) {
   if (tem("Monk", 2) && semArm && !e.escudo) vel += 3;
   if (arm[5] && at[0] < arm[5]) vel -= 3;
   if (temTal("Anatomia Transmutada") || temTal("Marca da Passagem")) vel += 1.5;
-  const ini = m[1] + (temTal("Alerta") ? BP : 0);
+  const ini = m[1] + (temTal("Alerta") ? BP : 0) + (fx.ini != null ? m[fx.ini] : 0);
   const armas = e.armas.map((en) => acha(ARMAS, en)).filter(Boolean).map((w) => {
     const tem = (x) => w.pr.includes(x), dist = tem("t"), monge = tem("Monk") && !dist && (!tem("m") || tem("l"));
-    const i = dist ? 1 : (tem("a") || monge) && m[1] > m[0] ? 1 : 0;
-    const p = !tem("m") || mar === "*" || (mar && [...mar].some(tem));
+    const ken = fx.marX === "ken" && (!tem("p") || w.en === "Longbow");
+    let i = dist ? 1 : (tem("a") || monge || ken) && m[1] > m[0] ? 1 : 0;
+    if (fx.atkA != null && !tem("d") && m[fx.atkA] > m[i]) i = fx.atkA;
+    const p = !tem("m") || mar === "*" || (mar && [...mar].some(tem)) || ken || (fx.marX === "cim" && w.en === "Scimitar") || (fx.marX === "bs" && !dist && !tem("d") && !tem("p"));
     const danoMais = (e.estilo === "Duelo" && !dist && !tem("d") ? 2 : 0) + (e.estilo === "Combate com Arremesso" && tem("r") ? 2 : 0);
     const atkMais = e.estilo === "Arquearia" && dist ? 2 : 0;
     const dado = monge && w.dado === "1d4" ? "1d6" : w.dado;
     return { ...w, dado, i, p, atkMais, danoMais, atk: m[i] + (p ? BP : 0) + atkMais, dano: dado + (m[i] + danoMais ? " " + sinal(m[i] + danoMais).replace(/([+−])/, "$1 ") : "") };
   });
-  if (tem("Monk") || e.estilo === "Combate Desarmado" || temTal("Brigão de Taverna")) {
-    const i = tem("Monk") && m[1] > m[0] ? 1 : 0, dado = tem("Monk") || e.estilo === "Combate Desarmado" ? "1d6" : "1d4";
+  if (tem("Monk") || fx.soco || e.estilo === "Combate Desarmado" || temTal("Brigão de Taverna")) {
+    const i = (tem("Monk") || fx.soco) && m[1] > m[0] ? 1 : 0, dado = tem("Monk") || fx.soco || e.estilo === "Combate Desarmado" ? "1d6" : "1d4";
     armas.push({ n: "Soco", en: "Unarmed Strike", dado, tipo: "e", pr: "", mae: "", i, p: true, atkMais: 0, danoMais: 0, atk: m[i] + BP, dano: dado + (m[i] ? " " + sinal(m[i]).replace(/([+−])/, "$1 ") : "") });
   }
   // uma lista de magias por classe conjuradora
@@ -236,7 +361,14 @@ function calcular(e) {
     const R = REGRAS[cl], N = POR_NIVEL[cl], mg = multi ? N.mag && R.mag && [R.mag[0], ...N.mag[niveis[cl] - 1], 0, 0, R.mag[5]] : R.mag || TERCO[e.sub];
     if (!mg) continue;
     const sel = multi ? { t: ((e.mc || {})[cl] || {}).t || [], m: ((e.mc || {})[cl] || {}).m || [] } : { t: e.truques, m: e.magias };
-    listas.push({ cl, n: acha(CLASSES, cl).n, a: mg[0], truques: mg[1] + (taum && (!multi || cl === clOrdem) ? 1 : 0), prep: mg[2], letra: mg[5], max: !multi && mg[4] ? 2 : 1, cd: 8 + BP + m[mg[0]], atk: BP + m[mg[0]], sel, esp1: mg[3], esp2: mg[4] });
+    listas.push({ cl, n: acha(CLASSES, cl).n, a: mg[0], truques: mg[1] + (taum && (!multi || cl === clOrdem) ? 1 : 0) + (fx.tr ? fx.tr[0] : 0), prep: mg[2], letra: mg[5], max: !multi && mg[4] ? 2 : 1, cd: 8 + BP + m[mg[0]], atk: BP + m[mg[0]], sel, esp1: mg[3], esp2: mg[4], fixas: [] });
+  }
+  // magias da subclasse: as sempre prontas e as que só entram na lista de escolha
+  if (fx.mag.length && !listas.length) listas.push({ cl: e.classe, n: C.n, a: fx.magA ?? 4, truques: 0, prep: 0, letra: "", max: 0, cd: 8 + BP + m[fx.magA ?? 4], atk: BP + m[fx.magA ?? 4], sel: { t: [], m: [] }, esp1: 0, esp2: 0, fixas: [], soSub: true });
+  if (listas[0] && !multi) listas[0].fixas = fx.mag.filter((x) => magiaDe(x));
+  for (const l of listas) {
+    const meu = !multi && l === listas[0];
+    l.pode = (x) => !l.fixas.includes(x[1]) && x[2] <= l.max && (x[3].includes(l.letra) || (meu && (fx.ext.includes(x[1]) || (fx.extL && x[3].includes(fx.extL)) || (fx.tr && !x[2] && (fx.tr[1] === "*" || x[3].includes(fx.tr[1])) && (!fx.tr[2] || x[4] === fx.tr[2])))));
   }
   let esp1 = listas[0] ? listas[0].esp1 : 0, esp2 = listas[0] ? listas[0].esp2 : 0, pacto = !multi && e.classe === "Warlock" ? [2, 2] : null;
   if (multi) {
@@ -256,6 +388,8 @@ function calcular(e) {
   if (multi) for (const cl of ordemCl) { const N = POR_NIVEL[cl], ok = N.ou ? N.req.some((i) => at[i] >= 13) : N.req.every((i) => at[i] >= 13); if (!ok) av.push(["atributos", `Multiclasse com ${acha(CLASSES, cl).n} pede 13 em ${N.req.map((i) => ATR[i][1]).join(N.ou ? " ou " : " e ")}`]); }
   if (c.ordem && !e.ordem) av.push(["classe", "Falta a ordem"]);
   if (c.estilo && !e.estilo) av.push(["classe", "Falta o estilo de luta"]);
+  if (fx.op && !fx.op[1][e.subOp]) av.push(["classe", `Falta escolher: ${fx.op[0].toLowerCase()}`]);
+  if (escN) falta(subPer.length, escN, "perícia da subclasse", "perícias da subclasse", "pericias");
   if (talLivre && !e.talento) av.push(["bg", "Falta o talento"]);
   if (antigo && !e.bgNome.trim()) av.push(["bg", "Falta o nome do background"]);
   if (antigo) falta(e.bgPer.length, 2, "perícia do background", "perícias do background", "bg");
@@ -264,10 +398,16 @@ function calcular(e) {
   if (!(soma === 3 && (forma === "12" || forma === "111"))) av.push(["atributos", "Distribua o bônus: +2 e +1, ou +1 em três"]);
   falta(e.pericias.length, c.p[0], "perícia da classe", "perícias da classe", "pericias");
   falta(e.extras.length, nExtra, "perícia extra", "perícias extras", "pericias");
-  if (c.esp) falta(e.esp.filter((k) => prof.has(k)).length, c.esp, "especialização", "especializações", "pericias");
+  if (c.esp) falta(e.esp.filter((k) => prof.has(k) && !espSub.includes(k)).length, c.esp, "especialização", "especializações", "pericias");
   if (arm[4] && !arms.includes(arm[4])) av.push(["equipamento", "A classe não treina essa armadura"]);
   if (e.escudo && !arms.includes("e")) av.push(["equipamento", "A classe não treina escudo"]);
   if (arm[5] && at[0] < arm[5]) av.push(["equipamento", `${arm[0]} pede Força ${arm[5]}: −3 m de deslocamento`]);
   for (const l of listas) { const de = multi ? ` de ${l.n.toLowerCase()}` : ""; falta(l.sel.t.length, l.truques, "truque" + de, "truques" + de, "magias"); falta(l.sel.m.length, l.prep, "magia" + de, "magias" + de, "magias"); }
-  return { c, C, niveis, ordemCl, multi, titulo, clOrdem, listas, esp1, esp2, pacto, dados, r, rx, bg, antigo, talLivre, tal, talentos, at, m, fixas, nExtra, prof, per, arm, arms, mar, semArm, ca, caF, caMais, media, pv, pvMais, vel, ini, armas, magia, sub, taum, av, res: m.map((x, i) => x + (c.r.includes(i) ? BP : 0)), passiva: 10 + per.find((x) => x.k === "perception").v };
+  const visR = /Visão no escuro/i.test(r.h.join(" "));
+  const notas = [fx.arm && `treino em armadura ${[...fx.arm].map((x) => ({ m: "média", p: "pesada", e: "escudo" })[x]).join(", ").replace("armadura escudo", "escudo")}`, fx.mar === "*" && "armas marciais", fx.mar === "t" && "armas marciais à distância", fx.marX === "cim" && "cimitarra", fx.marX === "bs" && "armas marciais corpo a corpo de uma mão", fx.marX === "ken" && "armas sem a propriedade pesada contam como armas de monge",
+    (fx.per || subPer.length) && `perícias: ${[...(fx.per || []), ...subPer].map((x) => PER.find((y) => y[0] === x)[1]).join(", ")}`, espSub.length && `especialização em ${espSub.map((x) => PER.find((y) => y[0] === x)[1]).join(" e ")}`, maisEm.length && `${sinal(Math.max(1, m[fx.perMais[0]]))} em ${maisEm.map((x) => PER.find((y) => y[0] === x)[1]).join(", ")}`,
+    fx.fer && `ferramentas: ${fx.fer}`, fx.idi && `idioma: ${fx.idi}`, fx.ca != null && `CA sem armadura com ${ATR[fx.ca][1]}`, fx.pv && `+${fx.pv} de vida por nível`, fx.ini != null && `${ATR[fx.ini][1]} na iniciativa`, fx.iniV && "vantagem na iniciativa (role dois dados)",
+    fx.vis && `visão no escuro de ${fx.vis} m${fx.vis === 18 && visR ? ", somada à da raça" : ""}`, fx.res.length && `resistência a dano ${fx.res.map((x) => DANO_PT[x]).join(", ")}`, fx.atkA != null && `${ATR[fx.atkA][1]} no ataque com arma de uma mão`, fx.soco && "ataque desarmado com Destreza e o dado de inspiração",
+    fx.mag.length && `magias sempre prontas: ${fx.mag.map((x) => magiaDe(x)[0]).join(", ")}`, fx.tr && `${fx.tr[0]} ${fx.tr[0] > 1 ? "truques" : "truque"} a mais`, (fx.ext.length || fx.extL) && "mais magias na lista de escolha", fx.nota].filter(Boolean);
+  return { fx, notas, subPer, escDe, escN, espSub, c, C, niveis, ordemCl, multi, titulo, clOrdem, listas, esp1, esp2, pacto, dados, r, rx, bg, antigo, talLivre, tal, talentos, at, m, fixas, nExtra, prof, per, arm, arms, mar, semArm, ca, caF, caMais, media, pv, pvMais, vel, ini, armas, magia, sub, taum, av, res: m.map((x, i) => x + (c.r.includes(i) ? BP : 0)), passiva: 10 + per.find((x) => x.k === "perception").v };
 }
