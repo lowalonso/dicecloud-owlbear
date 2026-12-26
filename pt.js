@@ -3,6 +3,12 @@
 // Nomes oficiais das edições brasileiras do D&D 5e quando existem.
 
 const NOMES = {
+  // Cavaleiro do Eco e Lâmina da Alma
+  "manifest echo": "Manifestar Eco", "swap places with echo": "Trocar de Lugar com o Eco", "unleash incarnation": "Desencadear Encarnação",
+  "psychic blade": "Lâmina Psíquica", "psychic blades": "Lâminas Psíquicas", "psychic blade (second blade)": "Lâmina Psíquica (2ª lâmina)",
+  "psionic energy dice": "Dados Psiônicos", "psionic power": "Poder Psiônico", "psi-bolstered knack": "Reforço Psiônico",
+  "psychic whispers": "Sussurros Psíquicos", "psychic whispers (free)": "Sussurros Psíquicos (1º uso grátis)",
+  "echo knight": "Cavaleiro do Eco", "soulknife": "Lâmina da Alma",
   "recover spell slot": "Poder Divino: recuperar espaço", "mortal bulwark": "Baluarte Mortal", "vigilant rebuke": "Repreensão Vigilante", "divine smite (against fiends)": "Destruição Divina (contra corruptores)", "divine smite (critical)": "Destruição Divina (crítico)", "divine smite (against fiends, critical)": "Destruição Divina (contra corruptores, crítico)",
   "cloak of elvenkind": "Manto Élfico", "hood up": "levantar o capuz", "hood down": "abaixar o capuz", "throwing": "arremesso", "two weapon fighting": "duas armas", "throwing, two weapon fighting": "arremesso, duas armas",
   // Bruxo Hexblade, meio-orc, ladino Fantasma

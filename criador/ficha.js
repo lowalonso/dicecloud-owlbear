@@ -169,6 +169,25 @@ function pecaMagia([pt, en, nivel, , esc, tempo, alc, dur, ef], atr, sempre) {
   });
 }
 
+// Subclasses com ações e recursos próprios no DiceCloud. Os nomes em inglês são os que a extensão do Owlbear reconhece.
+const LAMINA_PSI = (nome, tipo, dado, texto) => acao(nome, tipo, texto, { ataque: "max(strength.modifier, dexterity.modifier) + proficiencyBonus", filhos: [dano(`${dado} + max(strength.modifier, dexterity.modifier)`, "psychic")] });
+const ACOES_SUB = {
+  "Fighter:Echo Knight": () => [
+    recurso("Unleash Incarnation", "unleashIncarnation", "max(1, constitution.modifier)", "longRest"),
+    acao("Manifest Echo", "bonus", "O eco aparece a até 4,5 m: CA 14 + proficiência, 1 PV. Anda até 9 m no seu turno, sem ação, e some se terminar o turno a mais de 9 m de você.", { alvo: "self" }),
+    acao("Swap Places with Echo", "bonus", "Você e o eco trocam de lugar, a qualquer distância. Custa 4,5 m do seu deslocamento.", { alvo: "self" }),
+    acao("Unleash Incarnation", "free", "Na ação de Ataque, faz um ataque corpo a corpo a mais a partir do eco.", { gasta: "unleashIncarnation" }),
+  ],
+  "Rogue:Soulknife": () => [
+    recurso("Psionic Energy Dice", "psionicEnergyDice", "4", "longRest"),
+    recurso("Psychic Whispers (free)", "psychicWhispersFree", "1", "longRest"),
+    LAMINA_PSI("Psychic Blade", "attack", "1d6", "Acuidade e arremesso (18/36 m). Maestria: Vex."),
+    LAMINA_PSI("Psychic Blade (second blade)", "bonus", "1d4", "Depois de atacar com a primeira lâmina, se a outra mão estiver livre."),
+    acao("Psi-Bolstered Knack", "free", "Falhou num teste de perícia ou ferramenta em que é proficiente: some um dado psiônico. Só gasta o dado se passar.", { alvo: "self" }),
+    acao("Psychic Whispers", "action", "Telepatia com criaturas que você vê, até o bônus de proficiência, por tantas horas quanto der um dado psiônico. O primeiro uso depois do descanso longo é grátis.", { alvo: "multipleTargets" }),
+  ],
+};
+
 /** Arquivo do DiceCloud pronto a partir das escolhas do criador. */
 function montarFicha(e, agora = new Date()) {
   const k = calcular(e), R = k.c;
@@ -189,6 +208,7 @@ function montarFicha(e, agora = new Date()) {
   };
   const feats = [];
   if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse${typeof SUB_LIVRO === "object" && SUB_LIVRO[`${e.classe}:${k.sub[1]}`] ? ` (${SUB_LIVRO[`${e.classe}:${k.sub[1]}`]})` : ""}. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. ` + (typeof poderesSub === "function" && poderesSub(e.classe, k.sub[1]) ? poderesSub(e.classe, k.sub[1]).map(([n, d]) => `\n\n**${n}.** ${d.replace(/~/g, "*")}`).join("") : "Acrescente os poderes de nível 3 do livro.") + (k.notas.length ? `\n\n**Já contado na ficha.** ${k.notas.join("; ")}.` : "")));
+  if (k.sub) feats.push(...(ACOES_SUB[`${e.classe}:${k.sub[1]}`]?.() || []));
   if (e.ordem) feats.push(caracteristica(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Treino em armas marciais e em armadura melhor."));
   if (e.estilo) feats.push(caracteristica(`Estilo de luta: ${e.estilo}`, ESTILOS[e.estilo]));
 

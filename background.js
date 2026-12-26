@@ -1,10 +1,11 @@
 // Roda em segundo plano para todo mundo na sala: mostra cada rolagem ou uso como um
 // cartão no topo da tela e guarda o histórico, mesmo com o painel da extensão fechado.
 import OBR, { buildShape, buildCurve } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.1.54";
+import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.2.0";
+import { vigiarEcos } from "./eco.js?v=2.2.0";
 
 const TOAST_MS = 7000;
-const TOAST_URL = new URL("./toast.html?v=2.1.54", location.href).href;
+const TOAST_URL = new URL("./toast.html?v=2.2.0", location.href).href;
 let recent = [];
 let closeTimer;
 
@@ -34,6 +35,7 @@ async function showToast(entry) {
 }
 
 OBR.onReady(() => {
+  vigiarEcos();
   OBR.broadcast.onMessage(CHANNEL, async (event) => {
     const entry = event.data;
     try {
