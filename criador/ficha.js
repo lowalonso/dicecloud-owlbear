@@ -94,12 +94,13 @@ function montarArquivo(e, agora = new Date()) {
   const root = { id, collection: "creatures" };
   const props = [];
   let conta = 1;
-  const por = (peca, parentId) => {
+  // Formato 2 do arquivo, o que o dicecloud.com aceita hoje: cada peça guarda o pai, os ancestrais e a ordem.
+  const por = (peca, acima = [root]) => {
     const { filhos = [], ...resto } = peca;
-    const doc = { _id: novoId(), tags: [], ...resto, root, ...(parentId && { parentId }), left: conta++ };
+    const doc = { _id: novoId(), tags: [], ...resto, order: conta++, parent: acima[acima.length - 1], ancestors: acima };
     props.push(doc);
-    for (const f of filhos.filter(Boolean)) por(f, doc._id);
-    doc.right = conta++;
+    const meus = [...acima, { id: doc._id, collection: "creatureProperties" }];
+    for (const f of filhos.filter(Boolean)) por(f, meus);
   };
   [
     ...base(e),
@@ -122,7 +123,7 @@ function montarArquivo(e, agora = new Date()) {
   ].forEach((p) => por(p));
 
   return {
-    meta: { type: "DiceCloud V2 Creature Archive", schemaVersion: 3, archiveDate: agora.toISOString(), criador: e.escolhas },
+    meta: { type: "DiceCloud V2 Creature Archive", schemaVersion: 2, archiveDate: agora.toISOString(), criador: e.escolhas },
     creature: {
       _id: id, name: e.nome, type: "pc", owner: novoId(), // o site troca o dono por quem sobe o arquivo
       readers: [], writers: [], public: true, // a extensão lê fichas públicas sem login
