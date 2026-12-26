@@ -3,9 +3,9 @@
 // - cartão "Mostrar à mesa" com o retrato do NPC;
 // - avisos quando alguém escreve no diário.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { ID, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, CARD_ID, PENDENTE_KEY } from "./util.js?v=1.0.0";
+import { ID, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, CARD_ID, CARTAO_KEY, PENDENTE_KEY } from "./util.js?v=1.1.0";
 
-const CARD_URL = new URL("./card.html?v=1.0.0", location.href).href; // o versionar.py sempre deixa um ?v= aqui
+const CARD_URL = new URL("./card.html?v=1.1.0", location.href).href; // o versionar.py sempre deixa um ?v= aqui
 const ICONE = new URL("./icon.svg", location.href).href;
 let fecharTimer;
 
@@ -13,9 +13,10 @@ async function mostrarCartao(npc) {
   const w = await OBR.viewport.getWidth();
   const h = await OBR.viewport.getHeight();
   try { await OBR.popover.close(CARD_ID); } catch { /* não estava aberto */ }
+  localStorage.setItem(CARTAO_KEY, JSON.stringify(npc)); // o retrato pode vir inteiro nos dados, grande demais para o endereço
   await OBR.popover.open({
     id: CARD_ID,
-    url: `${CARD_URL}&d=${encodeURIComponent(JSON.stringify(npc))}`,
+    url: `${CARD_URL}&t=${Date.now()}`,
     width: 340,
     height: npc.retrato ? 470 : 200,
     anchorReference: "POSITION",
