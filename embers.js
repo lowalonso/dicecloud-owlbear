@@ -95,6 +95,10 @@ const RECEITAS = [
   [/^(rage|furia)$/, { kind: "self", id: "generic.explosion.orange1", radius: 5 }],
   [/^(reckless attack|ataque descuidado)$/, { kind: "self", id: "generic.marker.simple.red.complete" }],
   [/^net$|^rede\b|rede de lacar/, { kind: "area", id: "web.transparent.simple", size: "alvo" }],
+  // Guerreiro e ladino
+  [/^(second wind|segundo folego|retomar o folego)$/, { kind: "area", id: "generic.healing.green", size: "alvo", soEmMim: true }],
+  [/^(action surge|surto de acao)$/, { kind: "self", id: "generic.marker.simple.yellow.complete" }],
+  [/^(steady aim|mira firme)$/, { kind: "self", id: "generic.marker.simple.blue.complete" }],
   [/frightful presence|presenca aterradora/, { kind: "self", id: "generic.marker.fear.1", radius: 10 }],
   [/flurry of blows|rajada de golpes/, { kind: "area", id: "generic.unarmed_attacks.flurry_of_blows.physical", size: "alvo" }],
   [/unarmed|desarmad|punch|soco/, { kind: "area", id: "generic.unarmed_attacks.unarmed_strikes.physical.1", size: "alvo" }],
@@ -244,7 +248,7 @@ export function instrucoes(r, caster, alvos = []) {
     const rot = alvo ? angulo(caster.position, alvo.position) : 0;
     out.push({ type: "effect", id: r.id, forceVariant: Math.floor(Math.random() * 6), effectProperties: { source: caster.position, rotation: rot, size: tamanhoToken(caster) * 2.5 } });
     // O corte é branco e some em mapas claros: um impacto colorido no alvo deixa o golpe visível.
-    if (alvo) out.push({ type: "effect", id: `generic.impact.orange.${1 + Math.floor(Math.random() * 5)}`, delay: 350, effectProperties: { source: alvo.position, size: Math.max(1, tamanhoToken(alvo)) * 1.6 } });
+    if (alvo) out.push({ type: "effect", id: r.impacto || `generic.impact.orange.${1 + Math.floor(Math.random() * 5)}`, delay: 350, effectProperties: { source: alvo.position, size: Math.max(1, tamanhoToken(alvo)) * 1.6 } });
   }
   return out;
 }

@@ -22,7 +22,7 @@ export const CONDICOES = [
   ["enfeitiçado", "💘"], ["envenenado", "🤢"], ["incapacitado", "🚫"], ["inconsciente", "💤"], ["invisível", "👻"],
   ["paralisado", "🧊"], ["petrificado", "🗿"], ["surdo", "🙉"], ["concentrando", "🔮"], ["marcado", "🎯"], ["exaustão", "🥵"],
   // Status que a ficha do DiceCloud lê do token e soma nas rolagens (acumulam entre si).
-  ["bênção", "✨"], ["perdição", "🔻"], ["orientação", "🧭"], ["vigilante", "👁️"],
+  ["bênção", "✨"], ["perdição", "🔻"], ["orientação", "🧭"], ["vigilante", "👁️"], ["eco", "👥"],
 ];
 export const EMOJI_COND = Object.fromEntries(CONDICOES);
 
@@ -35,7 +35,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=2.1.54", import.meta.url)).then((r) => r.json());
+  if (!srd) srd = await fetch(new URL("./bestiario-srd.json?v=2.2.0", import.meta.url)).then((r) => r.json());
   return srd;
 }
 export function meusMonstros() {

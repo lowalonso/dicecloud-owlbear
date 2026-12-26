@@ -2,10 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.1.54";
-import { createSync } from "./ddp.js?v=2.1.54";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.1.54";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.1.54";
+} from "./dicecloud.js?v=2.2.0";
+import { createSync } from "./ddp.js?v=2.2.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.2.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.2.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.2.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -201,6 +202,7 @@ function changePool(p, delta) {
   const max = p.ignoreLower ? 9999 : p.total;
   const damage = Math.max(min, Math.min(max, poolDamage(p) - delta));
   if (damage !== poolDamage(p)) setCounter(p.id, "damage", p.damage, damage);
+  if (delta < 0 && sheet && ecoToken && p === mainHp() && poolValue(p) <= 0) sumirEco("caiu a 0 PV").catch(() => {});
 }
 const setPoolValue = (p, value) => changePool(p, value - poolValue(p));
 const usesLeft = (a) => a.usesTotal - counter(a.id, a.usesUsed);
@@ -246,6 +248,9 @@ function rest(kind) {
       setCounter(p.id, "damage", p.damage, 0);
     }
   }
+  // Lâmina da Alma: o descanso curto devolve só 1 dado psiônico.
+  const psi = !longo && recursoPsi(sheet);
+  if (psi && psi.reset !== "shortRest" && poolDamage(psi) > 0) { changePool(psi, 1); feitos.push(`+1 ${tr(psi.name)}`); }
   // Descanso longo: recupera metade dos Dados de Vida (mínimo 1). A ficha não marca reset neles.
   if (longo) for (const p of sheet.hitDice) {
     const volta = Math.min(poolDamage(p), Math.max(1, Math.floor(p.total / 2)));
@@ -257,7 +262,7 @@ function rest(kind) {
   if (longo) {
     // Efeitos de magia acabam depois de 8 horas.
     if (buffsAtivos.length) feitos.push("efeitos encerrados");
-    buffsAtivos = []; laminaArmada = null; laminaPendente = null; furtivoArmado = false; smite = null; arcanoArmado = null; arcanoPendente = null;
+    buffsAtivos = []; laminaArmada = null; laminaPendente = null; furtivoArmado = false; smite = null; arcanoArmado = null; arcanoPendente = null; ultimoTeste = null;
   }
   const quais = feitos.length ? feitos.join(", ") : "nada a recuperar, já estava tudo cheio";
   announce(longo ? "faz um descanso longo" : "faz um descanso curto", [quais]);
@@ -506,6 +511,10 @@ function tabAcoes(s) {
   if (temSmite(s)) out.push(smiteCard());
   const fc = furtivoCard(s);
   if (fc) out.push(fc);
+  const ecc = ecoCard(s);
+  if (ecc) out.push(ecc);
+  const psc = psiCard(s);
+  if (psc) out.push(psc);
   const ta = tiroArcanoCard(s);
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
@@ -573,7 +582,7 @@ async function meuToken(selecao) {
     if (achados.length) return achados[0];
   }
   const eu = await OBR.player.getId();
-  return selecao.find((i) => i.createdUserId === eu) || null;
+  return selecao.find((i) => i.createdUserId === eu && !ehEco(i)) || null;
 }
 
 /** Dispara o efeito da ação/magia: do seu token até os tokens selecionados. Devolve o contexto para o marcador de resultado. */
@@ -619,13 +628,14 @@ async function efeitoDe(a, isSpell) {
   if (!OBR.isAvailable || !embersAtivo()) return null;
   try {
     const selecao = await itensSelecionados();
-    const caster = await meuToken(selecao);
-    const alvos = selecao.filter((i) => i.layer === "CHARACTER" && (!caster || i.id !== caster.id));
+    const eu = await meuToken(selecao);
+    const caster = !isSpell && peloEco(a) ? ecoToken : eu; // golpe a partir do eco sai do token dele
+    const alvos = selecao.filter((i) => i.layer === "CHARACTER" && i.id !== eu?.id && i.id !== ecoToken?.id);
     const info = infoDe({
       nome: a.name, danos: a.damages, ataque: a.attackBonus != null, magia: isSpell,
       alcance: a.range || "", texto: `${a.summary || ""} ${a.description || ""}`,
     });
-    const receita = receitaPara(info);
+    const receita = ehLaminaPsi(a) ? await receitaLaminaPsi(caster, alvos[0]) : receitaPara(info);
     // Magia de área com centro num ponto (Escuridão, Bola de Fogo, Névoa…): o jogador mira no mapa.
     // Cone e cubo (Mãos Flamejantes, Onda Trovejante): sai do conjurador na direção que ele escolher.
     let rec = receita;
@@ -757,6 +767,7 @@ async function salvarMaestrias(lista) {
 }
 const maestriaDe = (a) => {
   if (!sheet || a.attackBonus == null) return null;
+  if (ehLaminaPsi(a)) return "vex"; // vem da subclasse, não conta no limite de armas
   const b = baseArma(a.name).toLowerCase();
   return maestriasEscolhidas(sheet).some((x) => x.toLowerCase() === b) ? maestriaDaArma(a.name) : null;
 };
@@ -787,7 +798,7 @@ function modDaArma(a) {
   const forc = mod(/^str|^for/i), des = mod(/^dex|^des/i);
   const nome = baseArma(a.name);
   if (/bow|crossbow|sling|blowgun|dart|arco|besta|funda|zarabatana|dardo/i.test(nome)) return des;
-  if (/rapier|dagger|scimitar|shortsword|whip|rapieira|adaga|cimitarra|espada curta|chicote/i.test(nome)) return Math.max(forc, des);
+  if (/rapier|dagger|scimitar|shortsword|whip|rapieira|adaga|cimitarra|espada curta|chicote|psychic blade|l[aâ]mina ps[ií]quica/i.test(nome)) return Math.max(forc, des);
   return forc;
 }
 async function aplicarMaestria(a, acertou) {
@@ -1197,6 +1208,223 @@ function tiroArcanoCard(s) {
       el("button", { class: "chip-btn", text: "Soltou-se / acabou", onclick: () => { arcanoPendente = null; render(); } }))));
   return out;
 }
+// ---------- Cavaleiro do Eco (Wildemount): o eco é um token na cena ----------
+// O token (eco.js) guarda quem é o dono, então fechar o painel não perde o eco. O segundo plano faz ele sumir sozinho
+// (0 PV, guerreiro incapacitado, mais de 9 m no fim do turno).
+const RE_ECO_TROCA = /(swap|trocar).*\b(echo|eco)\b/i;
+const RE_ECO_INVOCAR = /manifest(ar)? (o )?(echo|eco)\b/i;
+const RE_ENCARNACAO = /unleash incarnation|desencadear (a )?encarna/i;
+const nivelGuerreiro = (s) => s?.classes.find((c) => /fighter|guerreiro/i.test(c.name))?.level || 0;
+const ehCavaleiroEco = (s) => nivelGuerreiro(s) >= 3 && [...s.features, ...s.actions, ...s.classes].some((x) => /echo knight|cavaleiro do eco/i.test(x.name || "") || RE_ECO_INVOCAR.test(x.name || ""));
+const profDe = (s) => s?.modifiers.find((m) => /proficiency/i.test(m.key || m.name))?.value || 2 + Math.floor(((s?.level || 1) - 1) / 4);
+const modDe = (s, k) => s?.abilities.find((x) => x.key === k)?.mod ?? 0;
+let ecoToken = null; // o token do eco nesta cena
+let ecoLonge = 0; // quadrados até o guerreiro
+let origemEco = false; // os ataques com arma saem do eco?
+const peloEco = (a) => origemEco && !!ecoToken && a.attackBonus != null;
+/** Desencadear Encarnação sem contador na ficha: cria um local (mod. de Constituição por descanso longo, mínimo 1). */
+function garantirEco(s, id) {
+  if (!ehCavaleiroEco(s) || usosEncarnacao(s)) return;
+  s.resources.push({ id: `local-eco-${id}`, key: "unleashIncarnation", name: "Unleash Incarnation", total: Math.max(1, modDe(s, "constitution")), damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
+}
+/** Os usos podem estar num recurso ou na própria ação da ficha. */
+function usosEncarnacao(s) {
+  const r = s.resources.find((x) => RE_ENCARNACAO.test(x.name) || x.key === "unleashIncarnation");
+  if (r) return { livres: poolValue(r), total: r.total, gastar: () => changePool(r, -1), recurso: r };
+  const a = s.actions.find((x) => RE_ENCARNACAO.test(x.name) && x.usesTotal);
+  return a ? { livres: usesLeft(a), total: a.usesTotal, gastar: () => setCounter(a.id, "usesUsed", a.usesUsed, counter(a.id, a.usesUsed) + 1) } : null;
+}
+let assinaturaEco = "";
+/** Acha o eco desta ficha na cena e redesenha o cartão quando algo dele muda. */
+async function lerEco(itens) {
+  if (!OBR.isAvailable || !ehCavaleiroEco(sheet)) { ecoToken = null; return; }
+  if (!itens) itens = (await OBR.scene.isReady()) ? await OBR.scene.items.getItems() : [];
+  ecoToken = ecoDaFicha(itens, minhaFicha());
+  const dono = ecoToken && itens.find((i) => i.id === ecoToken.metadata["dicecloud-roller/eco"].dono);
+  ecoLonge = dono ? quadrados(dono.position, ecoToken.position, await OBR.scene.grid.getDpi()) : 0;
+  if (!ecoToken) origemEco = false;
+  const sig = ecoToken ? `${ecoToken.id}:${ecoLonge}` : "";
+  if (sig !== assinaturaEco) { assinaturaEco = sig; if (tab === "acoes") render(); }
+}
+let ecoOcupado = false;
+/** Uma coisa por vez com o eco (dois cliques seguidos não invocam dois nem trocam e destrocam). */
+async function comEco(fn) {
+  if (ecoOcupado) return;
+  if (!OBR.isAvailable) return setStatus("O eco só funciona dentro do Owlbear.", true);
+  ecoOcupado = true;
+  try { await fn(); } catch (err) { setStatus(`Eco: ${err?.message || err}`, true); } finally { ecoOcupado = false; }
+}
+const manifestarEco = () => comEco(async () => {
+  const eu = await meuToken([]);
+  if (!eu) return setStatus("Não achei o seu token: dê a ele o nome do personagem ou vincule em Opções.", true);
+  if ((eu.metadata?.["mesa-do-mestre/ficha"]?.cond || []).some((c) => /incapacitado|inconsciente|paralisado|petrificado|atordoado/.test(c))) return setStatus("Incapacitado: não dá para manifestar o eco.", true);
+  const ca = 14 + profDe(sheet);
+  const eco = await invocarEco({ dono: eu, ficha: minhaFicha(), de: sheet.name, ca });
+  if (!eco) return setStatus("Não consegui criar o token do eco. Peça ao mestre para liberar a criação de personagens na sala ou abrir a sala com a extensão ativa.", true);
+  await lerEco();
+  brilho("misty_step.out", eco);
+  await announce("manifesta o eco", ["Ação bônus", `CA ${ca}`, "1 PV"], "");
+  setStatus("Eco no mapa: arraste até 9 m por turno, sem gastar ação.");
+});
+const trocarEco = () => comEco(async () => {
+  const eu = await meuToken([]);
+  if (!eu || !ecoToken) return setStatus("Manifeste o eco antes de trocar de lugar.", true);
+  const eco = ecoToken;
+  if (!(await trocarComEco(eu, eco))) return setStatus("Não consegui mover os tokens. O mestre precisa estar na sala ou liberar o seu token para você.", true);
+  brilho("misty_step.out", eu); // os dois pontos de antes da troca, que são também os de depois
+  brilho("misty_step.out", eco);
+  await announce("troca de lugar com o eco", ["Ação bônus", "gasta 4,5 m de deslocamento"], "");
+  setStatus("Trocou de lugar com o eco: gasta a ação bônus e 4,5 m do seu deslocamento.");
+});
+const sumirEco = (motivo) => comEco(async () => {
+  if (ecoToken && !(await eliminarEco(ecoToken, motivo))) setStatus("Não consegui tirar o token do eco. Apague no mapa.", true);
+});
+const RE_NAO_CORPO = /bow|crossbow|sling|blowgun|dart|thrown|throwing|arremess|arco|besta|funda|zarabatana|dardo/i;
+const armasCorpo = (s) => s.actions.filter((a) => a.attackBonus != null && !RE_NAO_CORPO.test(a.name));
+/** Um ataque corpo a corpo a mais, a partir do eco, dentro da ação de Ataque. */
+async function desencadear(arma) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  if (!ecoToken) return setStatus("Manifeste o eco antes de Desencadear Encarnação.", true);
+  const usos = usosEncarnacao(sheet);
+  if (!usos || usos.livres <= 0) return setStatus("Sem usos de Desencadear Encarnação: voltam no descanso longo.", true);
+  const armas = armasCorpo(sheet);
+  arma ||= armas.length === 1 ? armas[0] : null;
+  if (!arma) return setStatus(armas.length ? "Escolha a arma no cartão 👥 Eco." : "Nenhuma arma corpo a corpo equipada.", true);
+  usos.gastar();
+  brilho("generic.explosion.blue1", ecoToken);
+  const antes = origemEco;
+  origemEco = true;
+  try { await useAndRoll(arma, "desencadeia a encarnação do eco", [tr(arma.name), "ataque extra"], ""); } finally { origemEco = antes; render(); }
+}
+function ecoCard(s) {
+  if (!ehCavaleiroEco(s)) return null;
+  const usos = usosEncarnacao(s);
+  const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
+  if (!ecoToken) return el("div", { class: "card smite" }, el("b", { text: "👥 Eco" }),
+    linha(`Ação bônus: o token "Eco" aparece ao seu lado (CA ${14 + profDe(s)}, 1 PV).`, el("button", { class: "use-btn", text: "Manifestar", onclick: manifestarEco })),
+    usos?.recurso && el("p", { class: "desc", text: `Desencadear Encarnação: ${usos.livres}/${usos.total}` }));
+  const metros = (ecoLonge * 1.5).toLocaleString("pt-BR");
+  const longe = ecoLonge > ALCANCE_ECO;
+  return el("div", { class: "card smite armada" },
+    el("b", { text: `👥 Eco ativo · a ${metros} m · CA ${14 + profDe(s)}` }),
+    longe && el("p", { class: "desc", text: "⚠ A mais de 9 m: se terminar o turno assim, o eco some." }),
+    linha("Trocar de lugar: ação bônus e 4,5 m de deslocamento.",
+      el("button", { class: "use-btn", text: "Trocar", onclick: trocarEco })),
+    linha("Seus ataques com arma saem de:",
+      el("button", { class: `chip-btn${origemEco ? "" : " heal"}`, text: `${origemEco ? "" : "✓ "}Você`, onclick: () => { origemEco = false; render(); } }),
+      el("button", { class: `chip-btn${origemEco ? " heal" : ""}`, text: `${origemEco ? "✓ " : ""}Eco`, title: "Vale também para o ataque de oportunidade quando alguém sai de perto do eco", onclick: () => { origemEco = true; render(); } })),
+    usos && linha(`Desencadear Encarnação (${usos.livres}/${usos.total}): na ação de Ataque, um golpe a mais pelo eco.`,
+      ...armasCorpo(s).map((a) => el("button", { class: "chip-btn", text: tr(a.name), disabled: usos.livres <= 0, onclick: () => desencadear(a) }))),
+    linha("Arraste o eco até 9 m por turno, sem ação.", el("button", { class: "chip-btn", text: "Dispensar", onclick: () => sumirEco("dispensou (ação bônus)") })));
+}
+
+// ---------- Lâmina da Alma (ladino, 2024): lâminas psíquicas, reforço de perícia e sussurros ----------
+const RE_LAMINA_PSI = /psychic blade|l[aâ]mina ps[ií]quica/i;
+const RE_SUSSURROS = /psychic whispers|sussurros ps[ií]quicos/i;
+const RE_REFORCO = /psi-?bolstered knack|refor[cç]o psi[oô]nico/i;
+const ehLaminaPsi = (a) => a.attackBonus != null && RE_LAMINA_PSI.test(a.name);
+const ehLaminaDaAlma = (s) => nivelLadino(s) >= 3 && [...s.features, ...s.actions, ...s.classes].some((x) => /soulknife|l[aâ]mina da alma|psychic blades?|l[aâ]minas? ps[ií]quicas?/i.test(x.name || ""));
+const recursoPsi = (s) => (ehLaminaDaAlma(s) && s.resources.find((r) => /psionic|psychic energy|psi[oô]nic/i.test(`${r.key} ${r.name}`))) || null;
+const recursoSussurro = (s) => s.resources.find((r) => r.key === "psychicWhispersFree");
+/** Tabela do ladino: tamanho e quantidade dos dados psiônicos por nível. */
+function dadosPsi(s) {
+  const n = nivelLadino(s);
+  const [dado, total] = n >= 17 ? ["d12", 12] : n >= 13 ? ["d10", 10] : n >= 11 ? ["d10", 8] : n >= 9 ? ["d8", 8] : n >= 5 ? ["d8", 6] : ["d6", 4];
+  return { dado, total };
+}
+/** Completa o que a ficha não tiver: os dados, o 1º sussurro grátis e as duas lâminas. */
+function garantirPsi(s, id) {
+  if (!ehLaminaDaAlma(s)) return;
+  const local = (chave, name, total) => s.resources.push({ id: `local-${chave}-${id}`, key: chave, name, total, damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
+  if (!recursoPsi(s)) local("psionicEnergyDice", "Psionic Energy Dice", dadosPsi(s).total);
+  if (!recursoSussurro(s)) local("psychicWhispersFree", "Psychic Whispers (free)", 1);
+  // Ação Ardilosa e Mira Firme às vezes vêm só como texto (fichas do criador): viram ações.
+  const acaoLocal = (re, chave, name) => {
+    const f = s.features.find((x) => re.test(x.name));
+    if (f && !s.actions.some((x) => re.test(x.name))) s.actions.push({ id: `local-${chave}-${id}`, usesUsed: 0, reset: "", consumes: [], name, actionType: "bonus", summary: f.summary, description: f.description, usesTotal: 0, attackBonus: null, damages: [] });
+  };
+  acaoLocal(RE_ARDILOSA, "ardilosa", "Cunning Action");
+  acaoLocal(RE_MIRA, "mira", "Steady Aim");
+  if (s.actions.some(ehLaminaPsi)) return;
+  const mod = Math.max(modDe(s, "strength"), modDe(s, "dexterity"));
+  const lamina = (name, actionType, dado) => ({ id: `local-lamina-${dado}-${id}`, usesUsed: 0, reset: "", consumes: [], name, actionType, summary: "", description: "", usesTotal: 0,
+    attackBonus: mod + profDe(s), damages: [{ amount: `${dado}${mod ? fmtMod(mod).replace("−", "-") : ""}`, notation: `${dado}${mod ? fmtMod(mod).replace("−", "-") : ""}`, damageType: "psychic" }] });
+  s.actions.push(lamina("Psychic Blade", "attack", "1d6"), lamina("Psychic Blade (second blade)", "bonus", "1d4"));
+}
+const RE_MIRA = /^(steady aim|mira firme)$/i;
+async function miraFirme(a) {
+  await useAndRoll(a, "usa Mira Firme", ["Ação bônus", "vantagem no próximo ataque", "deslocamento 0 neste turno"], "");
+  buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Mira Firme");
+  buffsAtivos.push({ nome: "Mira Firme", ...prazo(6), vantagem: true, umaVez: true, qualquerAtaque: true, alvo: null });
+  render();
+}
+/** Embers: de perto a lâmina corta; de longe é arremessada (até 18 m, 36 m com desvantagem). */
+async function receitaLaminaPsi(caster, alvo) {
+  const perto = !caster || !alvo || quadrados(caster.position, alvo.position, await OBR.scene.grid.getDpi()) <= Math.max(1, (tamanhoToken(caster) + tamanhoToken(alvo)) / 2);
+  return perto ? { kind: "golpe", id: "generic.weapon_attacks.melee.single.dagger", impacto: "generic.healing.purple" }
+    : { kind: "proj", id: "generic.ranged_spell.overcharged_sphere.purple" };
+}
+let ultimoTeste = null; // { nome, total, em, dado?, novo? } última perícia proficiente rolada
+function anotarPericia(label, tipo, r) {
+  if (tipo !== "teste" || !r || typeof r.total !== "number" || !ehLaminaDaAlma(sheet)) return;
+  const k = sheet.skills.find((x) => x.proficiency >= 1 && label.startsWith(tr(x.name)));
+  ultimoTeste = k ? { nome: tr(k.name), total: r.total, em: Date.now() } : null;
+  render();
+}
+async function reforcar() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  const psi = recursoPsi(sheet), t = ultimoTeste;
+  if (!t || t.novo != null) return setStatus("Reforço Psiônico: role antes uma perícia em que é proficiente.", true);
+  if (!psi || poolValue(psi) <= 0) return setStatus("Sem dados psiônicos.", true);
+  busy = true;
+  try {
+    const eu = OBR.isAvailable ? await meuToken([]).catch(() => null) : null;
+    brilho("generic.healing.purple", eu);
+    const o = await rollDice(`Reforço Psiônico (${t.nome})`, `1${dadosPsi(sheet).dado}`);
+    if (!o || typeof o.total !== "number") return;
+    t.dado = o.total; t.novo = t.total + o.total;
+    await announce(`reforça ${t.nome}: total ${t.novo}`, [`${t.total} + ${o.total}`, "Reforço Psiônico"], "");
+  } finally { busy = false; render(); }
+}
+async function sussurros() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  const psi = recursoPsi(sheet), livre = recursoSussurro(sheet);
+  const gasto = livre && poolValue(livre) > 0 ? livre : psi && poolValue(psi) > 0 ? psi : null;
+  if (!gasto) return setStatus("Sem dados psiônicos para os Sussurros Psíquicos.", true);
+  const max = profDe(sheet);
+  const alvos = await escolherAlvos({ titulo: "Sussurros Psíquicos: com quem?", max, incluirEu: false, dica: `Marque até ${max} criaturas que você vê.` });
+  if (!alvos || (OBR.isAvailable && !alvos.length)) return;
+  busy = true;
+  try {
+    const o = await rollDice("Sussurros Psíquicos (horas)", `1${dadosPsi(sheet).dado}`);
+    if (!o || typeof o.total !== "number") return;
+    changePool(gasto, -1);
+    const nomes = alvos.map((i) => i.text?.plainText?.trim() || i.name).join(", ");
+    for (const i of [await meuToken([]).catch(() => null), ...alvos]) brilho("generic.healing.purple", i);
+    const horas = `${o.total} hora${o.total > 1 ? "s" : ""}`;
+    buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Sussurros Psíquicos");
+    buffsAtivos.push({ nome: "Sussurros Psíquicos", ...prazo(o.total * 3600), defesa: `telepatia com ${nomes || "os escolhidos"} por ${horas}, a até 1,5 km` });
+    await announce(`liga a mente a ${nomes || "seus aliados"}`, ["Sussurros Psíquicos", horas, gasto === livre ? "1º uso grátis" : "gasta 1 dado psiônico"], "");
+  } finally { busy = false; render(); }
+}
+function psiCard(s) {
+  if (!ehLaminaDaAlma(s)) return null;
+  const psi = recursoPsi(s), livre = recursoSussurro(s), { dado } = dadosPsi(s);
+  const n = psi ? poolValue(psi) : 0;
+  const t = ultimoTeste && Date.now() - ultimoTeste.em < 5 * 60000 ? ultimoTeste : null;
+  const fim = (passou) => { if (passou) changePool(psi, -1); setStatus(passou ? "Reforço Psiônico: gastou 1 dado." : "Ainda falhou: o dado não é gasto."); ultimoTeste = null; render(); };
+  const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
+  return el("div", { class: `card smite${t ? " armada" : ""}` },
+    psi && el("div", { class: "pool" }, el("div", { class: "name" }, `🧠 Dados psiônicos (${dado})`, el("small", { text: "1 volta no descanso curto, todos no longo" })), counterFor(psi, "Dados psiônicos")),
+    t?.novo != null ? linha(`Reforço em ${t.nome}: ${t.total} + ${t.dado} = ${t.novo}. Passou?`,
+        el("button", { class: "use-btn", text: "Passou: gasta 1", onclick: () => fim(true) }), el("button", { class: "chip-btn", text: "Ainda falhou", onclick: () => fim(false) }))
+      : t ? linha(`${t.nome} deu ${t.total}. Falhou? Some 1${dado}; o dado só é gasto se passar.`, el("button", { class: "use-btn", text: `Reforçar +1${dado}`, disabled: n <= 0, onclick: reforcar }))
+      : linha(`Reforço Psiônico: falhou numa perícia em que é proficiente? O botão de somar 1${dado} aparece aqui.`),
+    linha(`Sussurros Psíquicos: telepatia com até ${profDe(s)} criaturas por 1${dado} horas. ${livre && poolValue(livre) > 0 ? "Este uso é grátis." : "Gasta 1 dado."}`,
+      el("button", { class: "use-btn", text: "Usar", disabled: n <= 0 && !(livre && poolValue(livre) > 0), onclick: sussurros })),
+    el("p", { class: "desc", text: "Lâminas psíquicas nas armas abaixo: 1d6 na ação, e a 2ª lâmina (1d4) na ação bônus. De perto ou arremessadas até 18 m." }));
+}
+
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
 let laminaPendente = null; // acertou: se o alvo se mover, leva o dano trovejante
 function laminaCard() {
@@ -1362,7 +1590,7 @@ function buffsCard() {
   return el("div", { class: "card smite armada" },
     el("b", { text: "✨ Efeitos ativos" }),
     lista.map((x) => el("div", { class: "linha" },
-      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || (/voto/i.test(x.nome) ? "o alvo do voto" : "o mesmo alvo")}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · ${textoPrazo(x)}` }),
+      el("span", { class: "desc", text: `${x.nome}${x.de ? ` (de ${x.de})` : x.conc ? " (C)" : ""}: ${x.vantagem ? `vantagem ${x.umaVez ? "no próximo ataque" : "nos ataques"} contra ${x.alvo?.nome || (/voto/i.test(x.nome) ? "o alvo do voto" : /mira firme/i.test(x.nome) ? "qualquer alvo" : "o mesmo alvo")}` : x.ataque ? `+${x.ataque} no ataque` : x.dado ? `+${x.dado} no ataque${x.salva ? " e nas resistências" : ""}` : x.fixo ? `+${x.fixo} de dano e crítico com 19 ou 20` : x.defesa ? x.defesa : `+${x.dano.notation} ${damagePt(x.dano.damageType)} por acerto`}${x.alvo && !x.vantagem ? ` contra ${x.alvo.nome}` : ""} · ${textoPrazo(x)}` }),
       x.marca && OBR.isAvailable && el("button", { class: "chip-btn", text: "Mudar alvo", title: "Bruxaria: quando o alvo cai, passe para outro com uma ação bônus", onclick: async () => {
         const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
         if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }
@@ -1391,7 +1619,7 @@ async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "" }) {
   ]);
   const eu = await meuToken([]);
   const nomeDe = (i) => (i.text?.plainText || "").trim() || i.name || "Token";
-  const lista = todos.filter((i) => incluirEu || !eu || i.id !== eu.id)
+  const lista = todos.filter((i) => (incluirEu || !eu || i.id !== eu.id) && i.id !== ecoToken?.id)
     .sort((a, b) => (eu && b.id === eu.id) - (eu && a.id === eu.id) || nomeDe(a).localeCompare(nomeDe(b)));
   const marcados = new Set(sel.filter((id) => lista.some((i) => i.id === id)).slice(0, max));
   return new Promise((resolve) => {
@@ -1503,7 +1731,7 @@ async function alvosAtuais() {
   try {
     const selecao = await itensSelecionados();
     const eu = await meuToken(selecao);
-    return selecao.filter((i) => i.layer === "CHARACTER" && (!eu || i.id !== eu.id));
+    return selecao.filter((i) => i.layer === "CHARACTER" && (!eu || i.id !== eu.id) && i.id !== ecoToken?.id);
   } catch { return []; }
 }
 async function caDoAlvo() {
@@ -1717,7 +1945,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
   const warning = spendFor(a);
   if (isSpell && a.concentration) iniciarConcentracao(a);
   try {
-    await announce(label, [...sub, a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
+    await announce(label, [...sub, !isSpell && peloEco(a) && "a partir do eco", a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
     const fx = await efeitoDe(a, isSpell);
     let critico = false;
     let atk = null;
@@ -1773,6 +2001,16 @@ const ACOES_STATUS = [
 ];
 const useAction = async (a) => {
   if (nivelBarbaro(sheet) && RE_FURIA.test(a.name)) return entrarEmFuria(a);
+  if (ehCavaleiroEco(sheet)) {
+    if (RE_ECO_TROCA.test(a.name)) return trocarEco();
+    if (RE_ECO_INVOCAR.test(a.name)) return manifestarEco();
+    if (RE_ENCARNACAO.test(a.name)) return desencadear();
+  }
+  if (ehLaminaDaAlma(sheet)) {
+    if (RE_SUSSURROS.test(a.name)) return sussurros();
+    if (RE_REFORCO.test(a.name)) return reforcar();
+    if (RE_MIRA.test(a.name)) return miraFirme(a);
+  }
   if (nivelBarbaro(sheet) && RE_DESCUIDADO.test(a.name)) return ativarDescuidado(a);
   if (a.attackBonus == null && !a.damages.length && RE_REDE.test(a.name)) return usarRede(a);
   if (ehTiroArcano(a)) { arcanoArmado = a; setStatus(`${tr(a.name)} armada: entra no próximo acerto com arco.`); return render(); }
@@ -2554,10 +2792,12 @@ async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "", { semS
     const ficha = minhaFicha();
     const r = await sendToDicePlus(`${dice}${extraDados}${mod >= 0 ? "+" : "-"}${Math.abs(mod)}`, { label: fullLabel, mod, kind: "d20", extraDados, effective });
     if (!r && inspiracao) { await gravarNaSala(INSP_KEY + ficha, { dado: inspiracao }).catch(() => {}); desenharProgresso(); } // a rolagem não saiu: devolve o dado
+    anotarPericia(label, tipo, r);
     return r;
   }
   const outcome = rolarD20Aqui(mod, effective, extraDados);
   await publish({ label: fullLabel, ...outcome });
+  anotarPericia(label, tipo, outcome);
   return outcome;
 }
 
@@ -2621,6 +2861,7 @@ async function loadSheet({ silent = false } = {}) {
     if (fichaCarregada && fichaCarregada !== id) {
       buffsAtivos = []; smite = null; furtivoArmado = false; arcanoArmado = null; arcanoPendente = null;
       laminaArmada = null; laminaPendente = null; ataquePendente = null; editandoMaestria = false;
+      ecoToken = null; origemEco = false; ultimoTeste = null;
     }
     fichaCarregada = id;
     sheet = parseCreature(JSON.parse(text));
@@ -2629,6 +2870,9 @@ async function loadSheet({ silent = false } = {}) {
       sheet.healthBars.push({ id: `local-temp-${id}`, key: "", name: "Vida temporária", total: 0, damage: 0, reset: "", ignoreUpper: true, ignoreLower: false, local: true });
     }
     garantirCanalizar(sheet, id);
+    garantirEco(sheet, id);
+    garantirPsi(sheet, id);
+    lerEco().catch(() => {});
     aplicarHexWarrior(sheet);
     gravarCaNoToken().catch(() => {});
     lastText = text;
@@ -2830,12 +3074,13 @@ if (OBR.isAvailable) {
     OBR.room.getMetadata().then((m) => { maestriaSala = m[MAESTRIA_KEY] || {}; render(); }).catch(() => {});
     OBR.party.onChange(async () => { if ((await OBR.player.getRole()) === "GM") desenharFichasDoMestre((await OBR.room.getMetadata())[FICHAS_KEY] || {}); });
     const lerCombate = () => OBR.scene.getMetadata().then(aoMudarCombateMesa).catch(() => {});
-    OBR.scene.onReadyChange((pronta) => { if (pronta) lerCombate(); });
+    OBR.scene.onReadyChange((pronta) => { if (pronta) lerCombate(); lerEco(pronta ? undefined : []).catch(() => {}); });
     OBR.scene.isReady().then((pronta) => { if (pronta) lerCombate(); }).catch(() => {});
     OBR.scene.onMetadataChange((m) => aoMudarCombateMesa(m));
     let assinaturaStatus = "";
-    OBR.scene.items.onChange(async () => {
+    OBR.scene.items.onChange(async (itens) => {
       if (!sheet) return;
+      lerEco(itens).catch(() => {});
       const sig = JSON.stringify(await statusDoToken());
       if (sig !== assinaturaStatus) { assinaturaStatus = sig; if (tab === "acoes") render(); }
     });

@@ -71,6 +71,7 @@ A extensão Dice oficial do Owlbear não aceita rolagens vindas de outras extens
 - `background.html`, `background.js` — notificações e histórico para todos na sala
 - `toast.html`, `toast.js` — cartão de notificação
 - `dicecloud.js` — API do DiceCloud, leitura da ficha e rolagem
+- `eco.js` — token do Cavaleiro do Eco (painel e segundo plano)
 - `ddp.js` — gravação das alterações na ficha do DiceCloud
 
 ## Efeitos do Embers
@@ -93,6 +94,25 @@ Na aba Combate, o cartão **🪓 Bárbaro** junta tudo:
 - **Embers:** explosão laranja ao entrar em Fúria, marcador vermelho no Ataque Descuidado, fogo no alvo no Frenesi, impacto no Atacante Selvagem e teia no alvo da Rede.
 - **Rede**: pede a resistência de Destreza (CD 8 + Des + proficiência) ao mestre; quem falha fica Contido.
 - "1 vez por turno" zera quando começa o seu turno no combate da Mesa do Mestre (fora de combate, depois de 20 s).
+
+## Cavaleiro do Eco (guerreiro)
+
+O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a subclasse como texto:
+- **Manifestar**: põe na cena o token "Eco", cópia do token do guerreiro com um véu azulado, com CA 14 + proficiência e 1 PV na Mesa do Mestre.
+  O guerreiro ganha o status 👥 enquanto o eco existir. Manifestar de novo troca o eco antigo pelo novo.
+- **Trocar**: inverte a posição dos dois tokens. **Você / Eco** escolhe de onde saem os ataques com arma e o golpe do Embers.
+- **Desencadear Encarnação**: gasta 1 uso e faz um ataque corpo a corpo a mais pelo eco.
+- O eco some sozinho com 0 PV, se o guerreiro cair ou ficar incapacitado, ou se terminar o turno a mais de 9 m (no combate da Mesa do Mestre).
+- Jogador sem permissão para criar ou mover tokens: a extensão pede ao mestre, que precisa estar na sala.
+
+## Lâmina da Alma (ladino, regra de 2024)
+
+- **Lâminas psíquicas** (1d6 e, na ação bônus, 1d4) com Vex e Ataque Furtivo. O Embers corta de perto e arremessa de longe.
+- **Dados psiônicos**: contador próprio; o descanso curto devolve 1 e o longo devolve todos.
+- **Reforço Psiônico**: depois de rolar uma perícia proficiente, o cartão oferece somar o dado, que só é gasto se o teste passar.
+- **Sussurros Psíquicos**: escolhe os alvos, rola as horas e usa primeiro o uso grátis do descanso longo.
+- **Mira Firme**: vantagem no próximo ataque.
+- O que a ficha não tiver (dados, lâminas, ações) a extensão completa com contadores locais.
 
 ## XP e inspiração
 

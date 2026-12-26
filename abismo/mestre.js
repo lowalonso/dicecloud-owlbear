@@ -7,14 +7,14 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, tokenDoCompanheiro, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.3.0";
-import { paragrafoPt } from "../pt.js?v=2.3.0";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.3.0";
-import { lerFicha } from "../mestre/parser.js?v=2.3.0";
-import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.3.0";
-import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.3.0";
-import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.3.0";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.3.0";
+} from "./comum.js?v=2.3.1";
+import { paragrafoPt } from "../pt.js?v=2.3.1";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.3.1";
+import { lerFicha } from "../mestre/parser.js?v=2.3.1";
+import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.3.1";
+import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.3.1";
+import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.3.1";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.3.1";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -1096,7 +1096,7 @@ function ligarCabecalho() {
 
 /** Personagens dos jogadores: quem está no combate como jogador ou tem token ligado à ficha do DiceCloud. */
 function nomesDeJogadores() {
-  const dosTokens = [...itens.values()].filter((i) => Object.keys(i.metadata || {}).some((k) => k.startsWith("dicecloud-roller/"))).map(nomeDoItem);
+  const dosTokens = [...itens.values()].filter((i) => Object.keys(i.metadata || {}).some((k) => k.startsWith("dicecloud-roller/")) && !i.metadata["dicecloud-roller/eco"]).map(nomeDoItem);
   return [...new Set([...combate.ordem.filter((e) => e.jog && e.itemId).map((e) => e.nome), ...dosTokens])];
 }
 
