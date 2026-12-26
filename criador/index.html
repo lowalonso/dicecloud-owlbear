@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Criador de personagem</title>
+<meta name="claude:search" content="Criador de personagem de D&amp;D 5e em português, com regras de 2024 e nível 3. O jogador escolhe classe, background, raça, atributos, perícias, equipamento e magias, vê a ficha calculada na hora e baixa o arquivo. Também conhecido como ficha automática ou character builder.">
+<link href="https://fonts.googleapis.com/css2?family=Almendra:wght@700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>Criador de personagem</h1>
+  <p>D&amp;D 5e, regras de 2024, nível 3. Escolha, veja a ficha pronta e baixe.</p>
+  <div class="topo"><button id="sortear" type="button">Sortear um</button><button id="abrir" type="button">Abrir ficha salva</button><button id="limpar" type="button">Começar de novo</button><input id="arquivo" type="file" accept=".json,application/json" hidden></div>
+</header>
+<main>
+  <section id="passos" aria-label="Escolhas"></section>
+  <section id="ficha" aria-label="Ficha"></section>
+</main>
+<div id="barra"><span id="resumo"></span><a href="#ficha">Ver ficha</a></div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<footer>Resumos próprios. As regras completas estão nos seus livros. Inclui material do System Reference Document 5.2.1, da Wizards of the Coast LLC, sob a licença <a href="https://creativecommons.org/licenses/by/4.0/legalcode">CC BY 4.0</a>.</footer>
+<script src="dados.js"></script>
+<script src="regras.js"></script>
+<script src="ficha.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

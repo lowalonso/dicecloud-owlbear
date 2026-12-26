@@ -1,0 +1,242 @@
+// Tela do criador: desenha os passos, guarda as escolhas neste navegador e baixa a ficha.
+{
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[x]);
+  const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/~(.+?)~/g, "<i>$1</i>");
+  const m1 = (n) => String(n).replace(".", ",") + " m";
+  const GUARDA = "criador-de-personagem/1";
+  const PADRAO = [15, 14, 13, 12, 10, 8];
+  const PONTOS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+
+  let e = escolhasVazias(), metodo = "padrao", aberto = "classe", limparEm = 0;
+
+  // ---------- Guardar e abrir ----------
+  function aceita(o) {
+    if (!o || typeof o !== "object") return null;
+    const v = escolhasVazias(), n = { ...v };
+    for (const k in v) if (Array.isArray(v[k]) ? Array.isArray(o[k]) : typeof o[k] === typeof v[k]) n[k] = o[k];
+    if (!REGRAS[n.classe] || !acha(RACAS, n.raca) || (n.bg !== "antigo" && !acha(BACKGROUNDS, n.bg))) return null;
+    const nums = (l, min, max) => l.length === 6 && l.every((x) => Number.isInteger(x) && x >= min && x <= max);
+    if (!nums(n.base, 3, 18) || !nums(n.bonus, 0, 2)) return null;
+    const per = (l) => l.filter((k) => TODAS.includes(k));
+    n.pericias = per(n.pericias); n.extras = per(n.extras); n.esp = per(n.esp); n.bgPer = per(n.bgPer);
+    n.armas = n.armas.filter((x) => acha(ARMAS, x));
+    for (const k of ["truques", "magias"]) n[k] = n[k].filter((x) => MAGIAS.some((g) => g[1] === x));
+    n.idiomas = [0, 1].map((i) => String(n.idiomas[i] || ""));
+    return n;
+  }
+  const salvar = () => { try { localStorage.setItem(GUARDA, JSON.stringify({ e, metodo })); } catch { /* sem armazenamento */ } };
+  const ler = (d) => { const n = aceita(d?.e); if (n) { e = n; metodo = ["padrao", "pontos", "livre"].includes(d.metodo) ? d.metodo : "padrao"; } };
+  try { ler(JSON.parse(localStorage.getItem(GUARDA))); } catch { /* nada salvo */ }
+
+  let some;
+  function avisar(t) { $("aviso").textContent = t; $("aviso").classList.add("on"); clearTimeout(some); some = setTimeout(() => $("aviso").classList.remove("on"), 3500); }
+
+  // ---------- Regras de troca ----------
+  function trocarClasse(en) {
+    const R = REGRAS[en];
+    Object.assign(e, { classe: en, sub: "", ordem: "", estilo: "", pericias: [], esp: [], truques: [], magias: [], armadura: R.kit[0], escudo: !!R.kit[1], armas: [...R.kit[2]], equipamento: R.kit[3] });
+    if (metodo === "padrao") e.base = [...R.at];
+  }
+  function arrumar() {
+    const k = calcular(e);
+    e.pericias = e.pericias.filter((x) => !k.fixas.includes(x));
+    e.extras = e.extras.filter((x) => !k.fixas.includes(x) && !e.pericias.includes(x));
+    const n = calcular(e);
+    e.extras = e.extras.slice(0, n.nExtra);
+    e.esp = e.esp.filter((x) => calcular(e).prof.has(x)).slice(0, n.c.esp || 0);
+    if (n.magia) for (const [q, lim] of [["truques", n.magia.truques], ["magias", n.magia.prep]]) e[q] = e[q].filter((x) => MAGIAS.find((g) => g[1] === x)?.[3].includes(n.magia.letra)).slice(0, lim);
+    else e.truques = e.magias = [];
+  }
+  const um = (l) => l[Math.floor(Math.random() * l.length)];
+  const pega = (l, n) => { const x = [...l]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x.slice(0, n); };
+  function sortear() {
+    const { nome, jogador, historia, itemMagico } = e;
+    e = { ...escolhasVazias(), nome, jogador, historia, itemMagico }; metodo = "padrao";
+    trocarClasse(um(CLASSES).en);
+    const R = REGRAS[e.classe];
+    e.sub = um(acha(CLASSES, e.classe).sub)[1];
+    if (R.ordem) e.ordem = um(R.ordem);
+    if (R.estilo) e.estilo = um(["Arquearia", "Defesa", "Duelo", "Armas Grandes"]);
+    e.raca = um(RACAS.filter((r) => r.g === "Raças de 2024")).en;
+    e.bg = um(BACKGROUNDS.filter((b) => b.g === "Para qualquer aventura")).en;
+    const rx = RACA[e.raca] || {}, bons = TALENTOS.filter((t) => /Player/.test(t.g));
+    if (rx.o) e.opcao = um(rx.o);
+    if (rx.tal) e.talento2 = um(bons).n;
+    const ordem = [0, 1, 2, 3, 4, 5].sort((a, b) => e.base[b] - e.base[a]);
+    e.bonus[ordem[0]] = 2; e.bonus[ordem[1]] = 1;
+    let k = calcular(e);
+    e.pericias = pega(R.p[1].filter((x) => !k.fixas.includes(x)), R.p[0]);
+    k = calcular(e);
+    e.extras = pega((rx.el || TODAS).filter((x) => !k.prof.has(x)), Math.min(k.nExtra, rx.e || 0));
+    e.extras.push(...pega(TODAS.filter((x) => !k.prof.has(x) && !e.extras.includes(x)), k.nExtra - e.extras.length));
+    if (R.esp) e.esp = pega([...calcular(e).prof], R.esp);
+    if (k.magia) {
+      const M = MAGIAS.filter((x) => x[3].includes(k.magia.letra));
+      e.truques = pega(M.filter((x) => !x[2]), k.magia.truques).map((x) => x[1]);
+      e.magias = pega(M.filter((x) => x[2] && x[2] <= k.magia.max), k.magia.prep).map((x) => x[1]);
+    }
+    e.idiomas = pega(["Anão", "Élfico", "Gigante", "Gnômico", "Goblin", "Halfling", "Orc", "Dracônico"], 2);
+  }
+
+  // ---------- Peças da tela ----------
+  const sel = (id, rot, ops, val, vazio) => `<label for="${id}">${rot}</label><select id="${id}">${vazio ? `<option value="">${vazio}</option>` : ""}${ops.map((o) => (o.grupo ? `<optgroup label="${esc(o.grupo)}">${o.l.map(opt(val)).join("")}</optgroup>` : opt(val)(o))).join("")}</select>`;
+  const opt = (val) => ([v, t]) => `<option value="${esc(v)}"${v === val ? " selected" : ""}>${esc(t)}</option>`;
+  const grupos = (l, f) => [...new Set(l.map((x) => x.g))].map((g) => ({ grupo: g, l: l.filter((x) => x.g === g).map(f) }));
+  const texto = (id, rot, val, dica = "") => `<label for="${id}">${rot}</label><input type="text" id="${id}" maxlength="120" value="${esc(val)}" placeholder="${esc(dica)}" autocomplete="off">`;
+  const marcas = (nome, l, tem, max, trava = () => false) => `<div class="grade">${l.map(([v, t, s]) => { const on = tem.includes(v), tr = trava(v); return `<label class="op"><input type="checkbox" id="${nome}-${esc(v).replace(/[^\w]/g, "")}" data-lista="${nome}" value="${esc(v)}"${on || tr ? " checked" : ""}${tr || (!on && tem.length >= max) ? " disabled" : ""}><span>${esc(t)}</span>${s ? `<small>${esc(s)}</small>` : ""}</label>`; }).join("")}</div>`;
+  const nomePer = (k) => PER.find((x) => x[0] === k)[1];
+  const talentoSel = (id, rot, val) => sel(id, rot, grupos(TALENTOS, (t) => [t.n, t.n]), val, "Escolha") + (val ? `<div class="info"><b>${esc(val)}:</b> ${esc(TALENTOS.find((t) => t.n === val)?.d || "")}.</div>` : "");
+
+  function passoClasse(k) {
+    const s = k.sub, R = k.c;
+    return sel("classe", "Classe", CLASSES.map((c) => [c.en, `${c.n} (${c.dif})`]), e.classe)
+      + `<div class="info"><p>${esc(k.C.o)} <b>Para quem</b> ${esc(k.C.q)}</p><p>Atributo principal: ${esc(k.C.at)}. Dado de vida: ${k.C.dado}.</p></div>`
+      + sel("sub", "Subclasse", [{ grupo: "De 2024", l: k.C.sub.map((x) => [x[1], `${x[0]} (${x[1]})`]) }, { grupo: "De livros antigos: fale com o mestre", l: k.C.ant.map((x) => [x[1], `${x[0]} (${x[1]})`]) }], e.sub, "Escolha")
+      + (s ? `<div class="info"><b>${esc(s[0])}:</b> ${esc(s[2])}.</div>` : "")
+      + (R.ordem ? sel("ordem", "Ordem", R.ordem.map((x) => [x, x === "Protetor" ? "Protetor: armas marciais e armadura melhor" : `${x}: um truque a mais e bônus em perícias`]), e.ordem, "Escolha") : "")
+      + (R.estilo ? sel("estilo", "Estilo de luta", Object.keys(ESTILOS).map((x) => [x, x]), e.estilo, "Escolha") + (e.estilo ? `<div class="info">${esc(ESTILOS[e.estilo])}</div>` : "") : "");
+  }
+  function passoBg(k) {
+    const b = k.bg;
+    return `<p class="dica">O que o personagem fazia antes. Os atributos são livres, então escolha pela história.</p>`
+      + sel("bg", "Background", [...grupos(BACKGROUNDS, (x) => [x.en, `${x.n} (${x.en})`]), ["antigo", "Outro, de livro antigo"]], e.bg)
+      + (k.antigo ? texto("bgNome", "Nome do background", e.bgNome, "Ex.: Herói do Povo") + `<span class="rot">Perícias dele (2)</span>` + marcas("bgPer", PER.map((x) => [x[0], x[1]]), e.bgPer, 2)
+        : `<div class="info"><p>${esc(b.o)}</p><p><b>Perícias:</b> ${esc(b.p.join(", "))}. <b>Ferramenta:</b> ${esc(b.f)}.</p><p><b>Talento:</b> ${esc(b.t)}. ${esc(k.tal[0]?.d && !k.talLivre ? k.tal[0].d + "." : "")}</p></div>`)
+      + (k.talLivre ? talentoSel("talento", "Talento de origem", e.talento) : "");
+  }
+  function passoRaca(k) {
+    const r = k.r, rx = k.rx;
+    return sel("raca", "Raça", grupos(RACAS, (x) => [x.en + (x.a ? "" : ""), x.n === x.en ? x.n : `${x.n} (${x.en})`]), e.raca)
+      + `<div class="info"><p>${esc(r.o)}</p>${r.h.length ? `<ul>${r.h.map((h) => `<li>${md(h)}</li>`).join("")}</ul>` : ""}${r.a ? "<p>Raça de livro antigo: pode usar, mas ignore o bônus de atributo dela. Os poderes estão no livro.</p>" : ""}</div>`
+      + (rx.o ? sel("opcao", rx.t, rx.o.map((x) => [x, x]), e.opcao, "Escolha") : "")
+      + (rx.tal ? talentoSel("talento2", "Talento extra do humano", e.talento2) : "");
+  }
+  function passoAtr(k) {
+    const gasto = e.base.reduce((s, b) => s + (PONTOS[b] ?? 99), 0);
+    const ops = metodo === "padrao" ? PADRAO : metodo === "pontos" ? [15, 14, 13, 12, 11, 10, 9, 8] : Array.from({ length: 16 }, (_, i) => 18 - i);
+    return `<div class="mod">${[["padrao", "Valores prontos"], ["pontos", "Comprar pontos"], ["livre", "Digitar os meus"]].map(([v, t]) => `<button type="button" id="met-${v}" data-metodo="${v}" aria-pressed="${metodo === v}">${t}</button>`).join("")}</div>`
+      + `<p class="dica">${metodo === "padrao" ? "Distribua 15, 14, 13, 12, 10 e 8. Já deixei a ordem sugerida para a classe. Ao escolher um valor, ele troca de lugar com o outro." : metodo === "pontos" ? `Você tem 27 pontos. Gastou <b>${gasto}</b>${gasto > 27 ? ", passou do limite" : ""}.` : "Use se o mestre pediu para rolar dados."}</p>`
+      + `<div class="atr"><b>Atributo</b><b>Valor</b><b>Bônus</b><b>Total</b></div>`
+      + ATR.map(([, n], i) => `<div class="atr"><label for="base-${i}" style="margin:0">${n}</label><select id="base-${i}">${ops.map((v) => opt(String(e.base[i]))([String(v), v])).join("")}</select><select id="bonus-${i}" aria-label="Bônus em ${n}">${[0, 1, 2].map((v) => opt(String(e.bonus[i]))([String(v), v ? "+" + v : "–"])).join("")}</select><b>${k.at[i]}</b></div>`).join("")
+      + `<p class="dica">Bônus: +2 em um atributo e +1 em outro, ou +1 em três. Você escolhe quais.</p>`;
+  }
+  function passoPer(k) {
+    const ja = (v) => k.fixas.includes(v), [n, l] = k.c.p, porN = (x, y) => nomePer(x).localeCompare(nomePer(y));
+    let h = `<p class="dica">Já vêm do background e da raça: <b>${k.fixas.map(nomePer).join(", ") || "nenhuma"}</b>.</p><span class="rot">Da classe: escolha ${n}</span>`
+      + marcas("pericias", l.filter((x) => !ja(x)).sort(porN).map((x) => [x, nomePer(x)]), e.pericias, n, (v) => e.extras.includes(v));
+    if (k.nExtra) h += `<span class="rot">Extras, de raça, talento ou repetição: escolha ${k.nExtra}</span>${k.rx.el ? `<p class="dica">${esc(k.r.n)}: ${k.rx.e} ${k.rx.e > 1 ? "delas" : "dela"} entre ${k.rx.el.map(nomePer).join(", ")}.</p>` : ""}` + marcas("extras", TODAS.filter((x) => !ja(x) && !e.pericias.includes(x)).map((x) => [x, nomePer(x)]), e.extras, k.nExtra);
+    if (k.c.esp) h += `<span class="rot">Especialização, que dobra o bônus: escolha ${k.c.esp}</span>` + marcas("esp", [...k.prof].sort(porN).map((x) => [x, nomePer(x)]), e.esp, k.c.esp);
+    return h;
+  }
+  function passoEq(k) {
+    return `<p class="dica">Já coloquei o equipamento inicial da classe. Mude se quiser.</p>`
+      + sel("armadura", "Armadura", ARMADURAS.map((a) => [a[1], `${a[0]}${a[1] ? ` (CA ${a[2]}${a[3] > 5 ? " + DES" : a[3] ? " + DES até 2" : ""})` : ""}`]), e.armadura)
+      + `<label class="op" style="margin-top:10px"><input type="checkbox" id="escudo"${e.escudo ? " checked" : ""}>Escudo (+2 na CA)</label>`
+      + `<span class="rot">Armas (até 6)</span>` + marcas("armas", ARMAS.map((w) => [w.en, w.n, w.dado]), e.armas, 6)
+      + `<label for="equipamento">Resto do equipamento</label><textarea id="equipamento" maxlength="2000">${esc(e.equipamento)}</textarea>`
+      + texto("itemMagico", "Item mágico inicial", e.itemMagico, "Combine com o mestre");
+  }
+  function passoMag(k) {
+    const g = k.magia, M = MAGIAS.filter((x) => x[3].includes(g.letra)), de = (n) => M.filter((x) => x[2] === n).map((x) => [x[1], x[0]]);
+    return `<p class="dica">Os nomes em inglês aparecem na ficha. As magias da subclasse, da raça e dos talentos entram além destas.</p>`
+      + (g.truques ? `<span class="rot">Truques: ${e.truques.length} de ${g.truques}</span>` + marcas("truques", de(0), e.truques, g.truques) : "")
+      + `<span class="rot">Magias preparadas: ${e.magias.length} de ${g.prep}</span><p class="dica">1º círculo</p>` + marcas("magias", de(1), e.magias, g.prep)
+      + (g.max > 1 ? `<p class="dica">2º círculo</p>` + marcas("magias", de(2), e.magias, g.prep) : "");
+  }
+  const passoFim = () => texto("nome", "Nome do personagem", e.nome) + texto("jogador", "Nome do jogador", e.jogador)
+    + `<span class="rot">Idiomas: Comum e mais dois</span><div class="grade"><input type="text" id="idioma-0" aria-label="Primeiro idioma" maxlength="40" value="${esc(e.idiomas[0])}" placeholder="Ex.: Anão"><input type="text" id="idioma-1" aria-label="Segundo idioma" maxlength="40" value="${esc(e.idiomas[1])}" placeholder="Ex.: Élfico"></div>`
+    + `<label for="historia">História e aparência</label><textarea id="historia" maxlength="8000" placeholder="Quem é, de onde veio, o que quer">${esc(e.historia)}</textarea>`;
+
+  // ---------- Desenho ----------
+  const passos = (k) => [
+    ["classe", "Classe", k.C.n + (k.sub ? `, ${k.sub[0]}` : ""), passoClasse], ["bg", "Background", k.bg.n, passoBg], ["raca", "Raça", k.r.n + (e.opcao ? `, ${e.opcao}` : ""), passoRaca],
+    ["atributos", "Atributos", k.at.join(" "), passoAtr], ["pericias", "Perícias", `${k.prof.size} treinadas`, passoPer], ["equipamento", "Equipamento", `CA ${k.ca}`, passoEq],
+    ...(k.magia ? [["magias", "Magias", `${e.truques.length + e.magias.length} escolhidas`, passoMag]] : []), ["fim", "Nome e história", e.nome, passoFim],
+  ];
+
+  function ficha(k) {
+    const li = (n, d) => `<li><b>${esc(n)}.</b> ${d}</li>`, g = k.magia;
+    const nomes = (l) => l.map((x) => MAGIAS.find((m) => m[1] === x)).sort((a, b) => a[2] - b[2] || a[0].localeCompare(b[0])).map((m) => `${esc(m[0])} <small>(${esc(m[1])})</small>`).join(", ") || "nenhum escolhido";
+    return `${k.av.length ? `<div class="pend"><b>Falta para terminar</b>${k.av.map(([p, t]) => `<button type="button" data-ir="${p}">${esc(t)}</button>`).join("")}</div>` : ""}
+<h2>${esc(e.nome || "Sem nome ainda")}</h2><p class="sub">${esc(k.r.n)}${e.opcao ? ` (${esc(e.opcao)})` : ""}, ${esc(k.C.n)} 3${k.sub ? ` (${esc(k.sub[0])})` : ""}, ${esc(k.bg.n)}${e.jogador ? `. Jogador: ${esc(e.jogador)}` : ""}</p>
+<div class="hab">${ATR.map((a, i) => `<div><small>${a[2]}</small><b>${sinal(k.m[i])}</b><small>${k.at[i]}</small></div>`).join("")}</div>
+<div class="num">${[[k.pv, "Pontos de vida"], [k.ca, "CA"], [sinal(k.ini), "Iniciativa"], [m1(k.vel), "Deslocamento"], ["+2", "Proficiência"], [k.passiva, "Percepção passiva"], [`3d${k.c.d}`, "Dados de vida"]].map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join("")}</div>
+<h3>Ataques</h3><table><tr><th>Arma</th><th>Ataque</th><th>Dano</th></tr>${k.armas.map((w) => `<tr><td>${esc(w.n)}${w.mae && k.c.mae ? `<br><small>${esc(w.mae)}</small>` : ""}</td><td>${sinal(w.atk)}${w.p ? "" : "<br><small>sem treino</small>"}</td><td>${w.dano} ${DANO[w.tipo][0]}</td></tr>`).join("") || "<tr><td colspan=3>Nenhuma arma escolhida</td></tr>"}</table>${k.c.mae ? `<p><small>Maestria: escolha ${k.c.mae} tipos de arma para usar o efeito.</small></p>` : ""}
+<h3>Resistências</h3><div class="cols">${ATR.map((a, i) => `<div class="${k.c.r.includes(i) ? "p" : ""}">${a[1]}<b>${sinal(k.res[i])}</b></div>`).join("")}</div>
+<h3>Perícias</h3><div class="cols">${k.per.map((p) => `<div class="${p.p ? "p" : ""} ${p.x ? "x" : ""}">${p.n}<b>${sinal(p.v)}</b></div>`).join("")}</div>
+${g ? `<h3>Magias</h3><p><b>CD ${g.cd}</b>, ataque ${sinal(g.atk)}, com ${ATR[g.a][1]}. Espaços: ${[g.esp1 && `${g.esp1} de 1º`, g.esp2 && `${g.esp2} de 2º`].filter(Boolean).join(" e ")}.</p>${g.truques ? `<p><b>Truques:</b> ${nomes(e.truques)}.</p>` : ""}<p><b>Preparadas:</b> ${nomes(e.magias)}.</p>` : ""}
+<h3>Poderes da classe</h3><ul>${k.c.f.map(([n, d, r]) => li(n, esc(d) + (r && /^\d+$/.test(r[1]) ? ` <b>${r[1]} por descanso ${r[2] === "shortRest" ? "curto" : "longo"}.</b>` : ""))).join("")}${e.ordem ? li(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Armas marciais e armadura melhor.") : ""}${e.estilo ? li(e.estilo, esc(ESTILOS[e.estilo])) : ""}${k.sub ? li(k.sub[0], `Subclasse: ${esc(k.sub[2])}. Veja os poderes de nível 3 no livro.`) : ""}</ul>
+<h3>Raça e talentos</h3><ul>${k.r.h.map((h) => `<li>${md(h)}</li>`).join("") || li(k.r.n, esc(k.r.o))}${k.tal.map((t) => li(t.n, t.d ? esc(t.d[0].toUpperCase() + t.d.slice(1)) + "." : "")).join("")}</ul>
+<h3>Equipamento e idiomas</h3><p>${esc([k.arm[1] && k.arm[0], e.escudo && "escudo", ...k.armas.filter((w) => w.en !== "Unarmed Strike").map((w) => w.n.toLowerCase())].filter(Boolean).join(", "))}${e.equipamento ? ", " + esc(e.equipamento) : ""}</p>${e.itemMagico ? `<p><b>Item mágico:</b> ${esc(e.itemMagico)}</p>` : ""}<p><b>Ferramentas:</b> ${esc([k.bg.f, k.c.fer].filter(Boolean).join(", "))}.</p><p><b>Idiomas:</b> ${esc(["Comum", ...e.idiomas].filter(Boolean).join(", "))}.</p>
+${e.historia ? `<h3>História</h3><p style="white-space:pre-wrap">${esc(e.historia)}</p>` : ""}
+<div class="baixar"><button type="button" class="pri" id="baixar">Baixar ficha</button><button type="button" id="imprimir">Imprimir ou PDF</button></div><p class="dica">O arquivo baixado é o que você manda para o mestre. Dá para abrir de novo aqui e continuar.</p>`;
+  }
+
+  function desenhar(soFicha) {
+    const k = calcular(e);
+    if (!soFicha) {
+      const foco = document.activeElement?.id;
+      $("passos").innerHTML = passos(k).map(([id, t, r, f], i, l) => `<details id="p-${id}"${id === aberto ? " open" : ""}><summary><h2>${t}</h2><span>${k.av.some((a) => a[0] === id) ? '<b class="falta">falta</b>' : esc(r)}</span></summary>${id === aberto ? `<div class="corpo">${f(k)}<div class="nav">${l[i + 1] ? `<button type="button" id="prox" data-ir="${l[i + 1][0]}">Próximo: ${l[i + 1][1].toLowerCase()}</button>` : `<button type="button" id="prox" data-ir="ficha">Ver a ficha</button>`}</div></div>` : ""}</details>`).join("");
+      if (foco) $(foco)?.focus({ preventScroll: true });
+    }
+    const y = $("ficha").scrollTop;
+    $("ficha").innerHTML = ficha(k); $("ficha").scrollTop = y;
+    $("resumo").textContent = `PV ${k.pv}  CA ${k.ca}${k.av.length ? `  Faltam ${k.av.length}` : "  Pronta"}`;
+    salvar();
+  }
+  function ir(id) {
+    if (id === "ficha") return $("ficha").scrollIntoView();
+    aberto = id; desenhar(); $(`p-${id}`)?.scrollIntoView(); $(`p-${id}`)?.querySelector("summary").focus({ preventScroll: true });
+  }
+
+  // ---------- Eventos ----------
+  $("passos").addEventListener("click", (ev) => {
+    const s = ev.target.closest("summary");
+    if (s) { ev.preventDefault(); const id = s.parentElement.id.slice(2); aberto = aberto === id ? "" : id; desenhar(); $(`p-${id}`).querySelector("summary").focus({ preventScroll: true }); if (aberto && $(`p-${id}`).getBoundingClientRect().top < 0) $(`p-${id}`).scrollIntoView(); return; }
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.ir) return ir(b.dataset.ir);
+    if (b.dataset.metodo) { metodo = b.dataset.metodo; if (metodo === "padrao" || (metodo === "pontos" && e.base.some((x) => !(x in PONTOS)))) e.base = [...REGRAS[e.classe].at]; desenhar(); }
+  });
+  $("passos").addEventListener("change", (ev) => {
+    const x = ev.target, id = x.id;
+    if (x.type === "text" || x.tagName === "TEXTAREA") return;
+    if (x.dataset.lista) { const l = e[x.dataset.lista]; e[x.dataset.lista] = x.checked ? [...l, x.value] : l.filter((v) => v !== x.value); }
+    else if (id === "classe") trocarClasse(x.value);
+    else if (id === "escudo") e.escudo = x.checked;
+    else if (id === "raca") Object.assign(e, { raca: x.value, opcao: "", talento2: "" });
+    else if (id === "bg") Object.assign(e, { bg: x.value, talento: "", bgPer: [] });
+    else if (id.startsWith("base-")) { const i = +id.slice(5), v = +x.value; if (metodo === "padrao") { const j = e.base.indexOf(v); if (j >= 0) e.base[j] = e.base[i]; } e.base[i] = v; }
+    else if (id.startsWith("bonus-")) e.bonus[+id.slice(6)] = +x.value;
+    else e[id] = x.value;
+    arrumar(); desenhar();
+  });
+  $("passos").addEventListener("input", (ev) => {
+    const x = ev.target;
+    if (x.type !== "text" && x.tagName !== "TEXTAREA") return;
+    if (x.id.startsWith("idioma-")) e.idiomas[+x.id.slice(7)] = x.value; else e[x.id] = x.value;
+    desenhar(true);
+  });
+  $("ficha").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.ir) return ir(b.dataset.ir);
+    if (b.id === "imprimir") return window.print();
+    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(montarFicha(e))], { type: "application/json" }));
+    a.href = url; a.download = `${(e.nome.trim() || "Personagem").replace(/[\\/:*?"<>|]/g, "")} - ficha.json`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const n = calcular(e).av.length;
+    avisar(n ? `Baixei, mas ainda falta preencher ${n} ${n > 1 ? "itens" : "item"}.` : "Ficha baixada. Mande o arquivo para o mestre.");
+  });
+  $("sortear").onclick = () => { sortear(); desenhar(); avisar("Personagem sorteado. Mude o que quiser."); };
+  $("abrir").onclick = () => $("arquivo").click();
+  $("arquivo").onchange = async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+    try { const n = aceita(JSON.parse(await f.text())?.meta?.criador); if (!n) throw 0; e = n; metodo = "livre"; const o = [...e.base].sort((a, b) => b - a); if (o.join() === PADRAO.join()) metodo = "padrao"; desenhar(); avisar("Ficha aberta."); }
+    catch { avisar("Esse arquivo não é uma ficha feita aqui."); }
+  };
+  $("limpar").onclick = () => {
+    if (Date.now() - limparEm > 4000) { limparEm = Date.now(); $("limpar").textContent = "Apagar tudo? Toque de novo"; setTimeout(() => { $("limpar").textContent = "Começar de novo"; }, 4000); return; }
+    limparEm = 0; $("limpar").textContent = "Começar de novo"; e = escolhasVazias(); metodo = "padrao"; aberto = "classe"; desenhar();
+  };
+  desenhar();
+}
