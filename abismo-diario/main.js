@@ -1,12 +1,12 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import * as db from "./db.js?v=1.3.0";
+import * as db from "./db.js?v=1.4.0";
 import {
-  ID, META_CONFIG, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, PENDENTE_KEY,
+  ID, META_CONFIG, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_MISSAO, CH_ABRIR, PENDENTE_KEY,
   TIPOS_DIARIO, ATITUDES, STATUS_NPC, STATUS_MISSAO, GRUPOS,
   esc, formatar, resumo, iniciais, corDoNome, quando, ms, sha256, lerConfig, normalizar,
   GRUPOS_NEUTROS, CATEGORIAS_MISSAO, categoriaDa, encerrada, xpGanho, xpTotal, xpTexto, TIPOS_LUGAR, MESA_VIAGEM, MESA_FIREBASE, CAMPANHA_PADRAO,
-} from "./util.js?v=1.3.0";
-import { versaoNova, trocarPara } from "./versao.js?v=1.3.0";
+} from "./util.js?v=1.4.0";
+import { versaoNova, trocarPara } from "./versao.js?v=1.4.0";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -256,7 +256,8 @@ async function encerrarMissao(id, status, xp) {
   const m = st.missoes.find((x) => x.id === id);
   await db.salvar("missoes", id, { status, xpGanho: xp }, m, st.eu.nome);
   const ganho = xp ? ` +${xpTexto(xp)} para cada um.` : "";
-  aviso(`${status === "concluida" ? "Missão concluída" : "Missão falhou"}: ${m.titulo}.${ganho}`);
+  // O cartão abre na tela de todos, com o Diário fechado ou não. "ALL" inclui o mestre.
+  if (st.obr) OBR.broadcast.sendMessage(CH_MISSAO, { titulo: m.titulo, status, xp }, { destination: "ALL" }).catch(console.error);
   toast(`${status === "concluida" ? "Concluída" : "Falhou"}.${ganho || " Sem XP."}`);
 }
 
@@ -1057,7 +1058,7 @@ function sheetCatalogo() {
 // ---------- PDF ----------
 // Usa só as listas públicas, as mesmas que os jogadores leem: nem o PDF baixado pelo mestre tem o catálogo ou os segredos.
 function sheetPdf() {
-  const link = new URL("./pdf.html?v=1.3.0", location.href);
+  const link = new URL("./pdf.html?v=1.4.0", location.href);
   link.hash = encodeURIComponent(JSON.stringify({ firebase: st.cfg.firebase, campanha: st.cfg.campanha || CAMPANHA_PADRAO }));
   setSheet("Baixar o diário", "", `<div class="painel">
       <h3>Diário em PDF</h3>
@@ -1070,7 +1071,7 @@ function sheetPdf() {
     b.disabled = true;
     b.textContent = "Montando o PDF...";
     try {
-      const { baixarPdf } = await import("./pdf.js?v=1.3.0");
+      const { baixarPdf } = await import("./pdf.js?v=1.4.0");
       const { semRetrato } = await baixarPdf(st, db.lerNotas);
       toast(semRetrato ? `PDF pronto. ${semRetrato} retratos não puderam entrar.` : "PDF pronto.");
     } catch (err) {

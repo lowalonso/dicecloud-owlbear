@@ -1,11 +1,13 @@
 // Roda para todos na sala, mesmo com o painel fechado:
 // - menu de contexto nos tokens vinculados a NPCs;
 // - cartão "Mostrar à mesa" com o retrato do NPC;
+// - cartão de missão completa ou falhada;
 // - avisos quando alguém escreve no diário.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { ID, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, CARD_ID, CARTAO_KEY, PENDENTE_KEY } from "./util.js?v=1.3.0";
+import { ID, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_MISSAO, CH_ABRIR, CARD_ID, CARTAO_KEY, MISSAO_ID, MISSAO_KEY, PENDENTE_KEY } from "./util.js?v=1.4.0";
 
-const CARD_URL = new URL("./card.html?v=1.3.0", location.href).href; // o versionar.py sempre deixa um ?v= aqui
+const CARD_URL = new URL("./card.html?v=1.4.0", location.href).href; // o versionar.py sempre deixa um ?v= aqui
+const MISSAO_URL = new URL("./missao.html?v=1.4.0", location.href).href;
 const ICONE = new URL("./icon.svg", location.href).href;
 let fecharTimer;
 
@@ -29,7 +31,29 @@ async function mostrarCartao(npc) {
   fecharTimer = setTimeout(() => OBR.popover.close(CARD_ID).catch(() => {}), 20000);
 }
 
+// O cartão ocupa só o alto da tela e não prende o clique: o mapa continua livre em volta.
+async function mostrarMissao(missao) {
+  const w = await OBR.viewport.getWidth();
+  const h = await OBR.viewport.getHeight();
+  try { await OBR.popover.close(MISSAO_ID); } catch { /* não estava aberto */ }
+  localStorage.setItem(MISSAO_KEY, JSON.stringify(missao));
+  await OBR.popover.open({
+    id: MISSAO_ID,
+    url: `${MISSAO_URL}&t=${Date.now()}`,
+    width: Math.min(440, w - 16),
+    height: Math.min(300, h - 16),
+    anchorReference: "POSITION",
+    anchorPosition: { left: Math.round(w / 2), top: Math.round(Math.max(8, h * 0.1)) },
+    anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
+    transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
+    hidePaper: true,
+    disableClickAway: true,
+    marginThreshold: 8,
+  });
+}
+
 OBR.onReady(() => {
+  OBR.broadcast.onMessage(CH_MISSAO, (e) => mostrarMissao(e.data).catch(console.error));
   OBR.broadcast.onMessage(CH_MOSTRAR, (e) => mostrarCartao(e.data).catch(console.error));
   OBR.broadcast.onMessage(CH_AVISO, (e) => {
     if (e.data?.texto) OBR.notification.show(e.data.texto, "INFO");

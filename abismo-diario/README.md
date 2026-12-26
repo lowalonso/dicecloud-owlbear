@@ -13,6 +13,8 @@ Diário, NPCs, lugares e missões da campanha, adaptado do [Diário da Tumba](ht
 - **Missões principais e secundárias**, separadas na lista. As antigas, sem tipo, contam como secundárias.
 - **XP**: cada missão vale um XP por personagem (`xp`), que os jogadores veem quando ela é revelada. O mestre conclui (ganham esse valor) ou
   marca que falhou e escolhe quanto dar, o que só aparece depois. O ganho vai em `xpGanho` e o total é sempre somado das missões encerradas: reabrir tira.
+- **Aviso de missão**: ao concluir ou falhar, um cartão (`missao.html`) abre na tela de todos, mesmo com o Diário fechado, e some em 9 segundos
+  ou com um toque. Reabrir não avisa, e uma missão oculta não pode ser encerrada.
 - **Versão nova**: ao abrir, o painel compara o `?v=` dele com a `version` do manifest publicado e troca sozinho; se já estava aberto, avisa.
 - **PDF**: o botão ao lado do dia baixa um arquivo só, com diário, missões, NPCs e lugares. Usa apenas o que os jogadores leem, também
   quando quem baixa é o mestre. Se o Owlbear bloquear o download, o link abre `pdf.html` em outra aba e baixa por lá.

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missão</title>
+<style>
+  :root { --cor: #f0c465; --cor2: #b9782a; --fundo: #2b2110; --brilho: rgba(240, 196, 101, .34); }
+  .falhou { --cor: #f08a7c; --cor2: #7d2620; --fundo: #251012; --brilho: rgba(200, 60, 50, .26); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .c {
+    position: relative; margin: 10px; height: calc(100% - 20px); padding: 16px 20px; border-radius: 20px; overflow: hidden; color: #f8f1de; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(circle at 50% 28%, var(--brilho), transparent 62%), linear-gradient(170deg, var(--fundo), #100d0b 78%);
+    box-shadow: inset 0 0 0 2px var(--cor), inset 0 0 0 6px #100d0b, inset 0 0 0 7px var(--cor2), 0 6px 10px rgba(0, 0, 0, .5);
+    animation: entra .55s cubic-bezier(.2, .9, .3, 1.25) both;
+  }
+  .sai .c { animation: sai .35s ease-in both; }
+  @keyframes entra { from { transform: translateY(-24px) scale(.86); opacity: 0; } }
+  @keyframes sai { to { transform: translateY(-14px) scale(.96); opacity: 0; } }
+  .raios {
+    position: absolute; left: 50%; top: 68px; width: 640px; height: 640px; margin: -320px; opacity: .16;
+    background: repeating-conic-gradient(var(--cor) 0 7deg, transparent 7deg 20deg);
+    -webkit-mask: radial-gradient(circle, #000 8%, transparent 58%); mask: radial-gradient(circle, #000 8%, transparent 58%);
+    animation: gira 50s linear infinite;
+  }
+  @keyframes gira { to { transform: rotate(1turn); } }
+  .falhou .raios { display: none; }
+  .c > :not(.raios) { position: relative; }
+  .selo { flex: none; width: 76px; height: 76px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); animation: selo .6s .15s cubic-bezier(.2, .8, .3, 1.4) both; }
+  @keyframes selo { from { transform: scale(2.1) rotate(-18deg); opacity: 0; } }
+  .falhou .selo { animation: treme .7s .15s ease-out both; }
+  @keyframes treme { 0% { opacity: 0; transform: translateY(-16px); } 35% { opacity: 1; transform: none; } 50% { transform: translateX(-5px) rotate(-4deg); } 65% { transform: translateX(4px) rotate(3deg); } 80% { transform: translateX(-2px); } }
+  .k { margin-top: 8px; font-size: 13px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--cor); }
+  h1 {
+    margin: 4px 0 10px; font: 600 25px/1.15 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-wrap: balance; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  }
+  h1.longo { font-size: 19px; }
+  .xp { display: flex; align-items: baseline; gap: 8px; padding: 5px 18px 6px; border-radius: 99px; background: rgba(0, 0, 0, .42); box-shadow: inset 0 0 0 1px var(--cor2); }
+  .xp b { font: 700 27px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color: var(--cor); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .xp span { color: #d9ceb4; font-size: 13px; }
+  .xp span:empty { display: none; }
+  @media (prefers-reduced-motion: reduce) { *, .falhou .selo { animation: none !important; } }
+</style>
+</head>
+<body>
+  <div class="c" id="c" role="status" title="Toque para fechar">
+    <div class="raios"></div>
+    <svg class="selo" id="selo" viewBox="0 0 80 80" aria-hidden="true"></svg>
+    <div class="k" id="k"></div>
+    <h1 id="n"></h1>
+    <div class="xp"><b id="x"></b><span id="p"></span></div>
+  </div>
+  <script type="module">
+    import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
+    import { MISSAO_ID, MISSAO_KEY, xpTexto } from "./util.js?v=1.4.0";
+    const $ = (id) => document.getElementById(id);
+    const d = JSON.parse(localStorage.getItem(MISSAO_KEY) || "{}");
+    const falhou = d.status === "falhou", xp = Number(d.xp) || 0;
+    document.body.classList.toggle("falhou", falhou);
+    // Selo de cera: inteiro com um visto, ou rachado ao meio.
+    const cera = `<path d="M40 4c7 0 9 5 15 7s12 1 15 8-1 10 1 16 6 9 4 16-9 7-13 12-6 12-13 13-9-3-15-3-11 3-17-1-5-10-9-14-9-8-7-15 5-9 6-15 1-13 8-16 11 0 16-3 5-5 9-5z" fill="var(--cor2)" stroke="var(--cor)" stroke-width="2"/><circle cx="40" cy="41" r="22" fill="none" stroke="var(--cor)" stroke-width="1.6" opacity=".7"/>`;
+    $("selo").innerHTML = cera + (falhou
+      ? `<path d="M43 1l-8 17 10 9-12 14 11 9-9 13 5 16" fill="none" stroke="#100d0b" stroke-width="5" stroke-linejoin="round"/>`
+      : `<path d="M28 42l9 9 16-19" fill="none" stroke="#fff6dc" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`);
+    $("k").textContent = falhou ? "Missão falhou" : "Missão completa";
+    $("n").textContent = d.titulo || "";
+    $("n").classList.toggle("longo", (d.titulo || "").length > 48);
+    $("p").textContent = xp ? "para cada personagem" : "";
+    // O XP sobe contando até o valor.
+    const fim = xp ? `+${xpTexto(xp)}` : "Sem XP";
+    if (!xp || matchMedia("(prefers-reduced-motion: reduce)").matches) $("x").textContent = fim;
+    else {
+      $("x").textContent = `+${xpTexto(0)}`;
+      const t0 = performance.now() + 450;
+      const conta = (t) => {
+        const k = Math.min(1, Math.max(0, (t - t0) / 900));
+        $("x").textContent = k < 1 ? `+${xpTexto(Math.round(xp * (1 - (1 - k) ** 3)))}` : fim;
+        if (k < 1) requestAnimationFrame(conta);
+      };
+      requestAnimationFrame(conta);
+      setTimeout(() => ($("x").textContent = fim), 1600); // aba em segundo plano não anima
+    }
+    OBR.onReady(() => {
+      const fechar = () => { document.body.classList.add("sai"); setTimeout(() => OBR.popover.close(MISSAO_ID), 330); };
+      $("c").addEventListener("click", fechar);
+      setTimeout(fechar, 9000);
+    });
+  </script>
+</body>
+</html>

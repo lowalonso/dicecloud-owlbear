@@ -5,7 +5,7 @@ const EM_USO = new URL(import.meta.url).searchParams.get("v");
 /** A versão publicada, se for mais nova que a em uso. */
 export async function versaoNova() {
   try {
-    const r = await fetch(new URL("./manifest.json?v=1.3.0", location.href).href + `?t=${Date.now()}`, { cache: "no-store" });
+    const r = await fetch(new URL("./manifest.json?v=1.4.0", location.href).href + `?t=${Date.now()}`, { cache: "no-store" });
     const { version } = await r.json();
     return EM_USO && version.localeCompare(EM_USO, undefined, { numeric: true }) > 0 ? version : null;
   } catch { return null; } // sem rede: segue com a que tem
