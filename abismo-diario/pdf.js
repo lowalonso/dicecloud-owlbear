@@ -1,5 +1,5 @@
 // Monta o PDF do diário no navegador, só com as listas públicas (as que os jogadores leem) e só com os campos escolhidos aqui.
-import { TIPOS_DIARIO, TIPOS_LUGAR, ATITUDES, STATUS_NPC, STATUS_MISSAO, CATEGORIAS_MISSAO, categoriaDa, GRUPOS, iniciais, ms, normalizar } from "./util.js?v=1.2.0";
+import { TIPOS_DIARIO, TIPOS_LUGAR, ATITUDES, STATUS_NPC, STATUS_MISSAO, CATEGORIAS_MISSAO, categoriaDa, encerrada, xpGanho, xpTotal, xpTexto, GRUPOS, iniciais, ms, normalizar } from "./util.js?v=1.3.0";
 
 const LARG = 210, ALT = 297, MARG = 18, UTIL = LARG - MARG * 2; // A4 em mm
 const TINTA = [42, 34, 22], CINZA = [115, 103, 82], OURO = [150, 100, 20];
@@ -9,7 +9,7 @@ let carregando;
 function carregarJsPDF() {
   carregando ??= new Promise((ok, erro) => {
     const s = document.createElement("script");
-    s.src = new URL("./vendor/jspdf.umd.min.js?v=1.2.0", import.meta.url).href;
+    s.src = new URL("./vendor/jspdf.umd.min.js?v=1.3.0", import.meta.url).href;
     s.onload = () => ok(window.jspdf.jsPDF);
     s.onerror = () => { carregando = null; erro(new Error("jsPDF não carregou")); };
     document.head.append(s);
@@ -148,12 +148,13 @@ export async function gerarPdf({ diario, missoes, npcs }, lerNotas) {
   const quests = vivos(missoes).sort((a, b) => ms(a.criado) - ms(b.criado));
   if (quests.length) {
     secao("Missões");
+    if (xpTotal(quests)) paragrafo(`**XP ganho em missões:** ${xpTexto(xpTotal(quests))} por personagem`, { tam: 12, depois: 4 });
     for (const [cat, nome] of [["principal", "Missões principais"], ["secundaria", "Missões secundárias"]]) {
       const lista = quests.filter((m) => categoriaDa(m) === cat);
       if (!lista.length) continue;
       grupo(nome);
       for (const m of lista) {
-        titulo(m.titulo, junta((STATUS_MISSAO[m.status] || STATUS_MISSAO.ativa).nome, m.origem && `Pedido de ${m.origem}`));
+        titulo(m.titulo, junta((STATUS_MISSAO[m.status] || STATUS_MISSAO.ativa).nome, m.origem && `Pedido de ${m.origem}`, encerrada(m) ? `Ganharam ${xpTexto(xpGanho(m))} por personagem` : m.xp && `Vale ${xpTexto(m.xp)} por personagem`));
         if (m.recompensa) paragrafo(`**Recompensa:** ${m.recompensa}`);
         texto(m.texto);
         y += 5;

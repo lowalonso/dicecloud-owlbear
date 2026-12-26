@@ -62,6 +62,12 @@ export const STATUS_MISSAO = {
 export const CATEGORIAS_MISSAO = { principal: "Principal", secundaria: "Secundária" };
 export const categoriaDa = (m) => (m.categoria === "principal" ? "principal" : "secundaria"); // as anotadas antes desta divisão ficam nas secundárias
 
+/** XP que cada personagem ganhou: só missões encerradas valem, então reabrir uma tira o XP dela da soma. */
+export const encerrada = (m) => m.status === "concluida" || m.status === "falhou";
+export const xpGanho = (m) => (encerrada(m) ? Number(m.xpGanho) || 0 : 0);
+export const xpTotal = (missoes) => missoes.reduce((t, m) => t + (m.apagado ? 0 : xpGanho(m)), 0);
+export const xpTexto = (n) => `${Number(n || 0).toLocaleString("pt-BR")} XP`;
+
 export const GRUPOS = [
   "Companheiros de prisão",
   "Drows",

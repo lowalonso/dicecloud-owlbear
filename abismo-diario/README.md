@@ -11,6 +11,9 @@ Diário, NPCs, lugares e missões da campanha, adaptado do [Diário da Tumba](ht
   digitada na Mesa também abre o catálogo de NPCs.
 - **Catálogo do mestre** com NPCs, lugares e missões: tudo começa oculto e aparece para os jogadores com **Revelar**. O segredo nunca vai junto.
 - **Missões principais e secundárias**, separadas na lista. As antigas, sem tipo, contam como secundárias.
+- **XP**: cada missão vale um XP por personagem (`xp`), que os jogadores veem quando ela é revelada. O mestre conclui (ganham esse valor) ou
+  marca que falhou e escolhe quanto dar, o que só aparece depois. O ganho vai em `xpGanho` e o total é sempre somado das missões encerradas: reabrir tira.
+- **Versão nova**: ao abrir, o painel compara o `?v=` dele com a `version` do manifest publicado e troca sozinho; se já estava aberto, avisa.
 - **PDF**: o botão ao lado do dia baixa um arquivo só, com diário, missões, NPCs e lugares. Usa apenas o que os jogadores leem, também
   quando quem baixa é o mestre. Se o Owlbear bloquear o download, o link abre `pdf.html` em outra aba e baixa por lá.
 - **Usar retratos dos tokens da cena** (aba Mestre): acha os tokens pelo nome, usa a imagem deles como retrato e liga os tokens às
