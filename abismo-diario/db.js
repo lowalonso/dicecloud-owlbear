@@ -5,7 +5,7 @@
 //   campanhas/{campanha}/npcs/{id}         NPCs que os jogadores conhecem
 //   campanhas/{campanha}/npcs/{id}/notas   anotações dos jogadores sobre o NPC
 //   campanhas/{campanha}/historico/{id}    versões anteriores (para desfazer)
-//   campanhas/{campanha}/mestre/{sha256 da senha}/npcs/{id}   catálogo do mestre (ocultos + segredos)
+//   campanhas/{campanha}/mestre/{sha256 da senha}/{npcs|lugares|missoes}/{id}   catálogo do mestre (ocultos + segredos)
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 
 let F = null; // funções do Firestore
@@ -13,7 +13,13 @@ let fs = null;
 let campanha = "fora-do-abismo";
 export let uid = null;
 
-export const CAMPOS_PUBLICOS = ["nome", "pronuncia", "grupo", "papel", "local", "faccao", "atitude", "status", "texto", "retrato", "ordem"];
+// Cada catálogo do mestre: para onde vai ao revelar e quais campos os jogadores recebem (`segredo` e `capitulo` nunca vão).
+// As regras do Firestore só abrem diario, missoes, npcs e historico: um lugar revelado é uma entrada do diário do tipo "lugar".
+export const CATALOGOS = {
+  npcs: { publica: "npcs", campos: ["nome", "pronuncia", "grupo", "papel", "local", "faccao", "atitude", "status", "texto", "retrato", "ordem"] },
+  lugares: { publica: "diario", campos: ["lugar", "tipoLugar", "titulo", "texto", "dia", "sessao", "fixado", "ordem"], fixos: { tipo: "lugar" } },
+  missoes: { publica: "missoes", campos: ["titulo", "categoria", "status", "origem", "recompensa", "texto", "ordem"] },
+};
 
 export async function conectar(config, camp) {
   const [{ initializeApp, getApps }, auth, firestore] = await Promise.all([
@@ -89,46 +95,55 @@ export async function apagarNota(npcId, notaId) {
 }
 
 // ---------- Catálogo do mestre ----------
-export function ouvirCatalogo(chave, cb, erro) {
-  return F.onSnapshot(col("mestre", chave, "npcs"), (s) => cb(lista(s)), erro);
+export function ouvirCatalogo(chave, tipo, cb, erro) {
+  return F.onSnapshot(col("mestre", chave, tipo), (s) => cb(lista(s)), erro);
 }
 
-export async function salvarCatalogo(chave, id, campos) {
-  await F.setDoc(ref("mestre", chave, "npcs", id), { ...campos, editado: F.serverTimestamp() }, { merge: true });
+export async function salvarCatalogo(chave, tipo, id, campos) {
+  await F.setDoc(ref("mestre", chave, tipo, id), { ...campos, editado: F.serverTimestamp() }, { merge: true });
 }
 
-export async function importarCatalogo(chave, npcs) {
-  let feitos = 0;
-  for (let i = 0; i < npcs.length; i += 400) {
+/** Grava itens novos, sempre ocultos. */
+export async function importarCatalogo(chave, tipo, itens) {
+  for (let i = 0; i < itens.length; i += 400) {
     const lote = F.writeBatch(fs);
-    for (const { id: idOriginal, ...n } of npcs.slice(i, i + 400)) {
-      const id = idOriginal || slug(n.nome);
-      lote.set(ref("mestre", chave, "npcs", id), limpo({ ...n, revelado: n.revelado, ordem: n.ordem ?? feitos, editado: F.serverTimestamp() }), { merge: true });
-      feitos++;
+    for (const { id, ...x } of itens.slice(i, i + 400)) {
+      lote.set(ref("mestre", chave, tipo, id), limpo({ ...x, revelado: false, editado: F.serverTimestamp() }), { merge: true });
     }
     await lote.commit();
   }
-  return feitos;
+  return itens.length;
 }
 
-export function camposPublicos(n) {
-  return Object.fromEntries(CAMPOS_PUBLICOS.filter((k) => n?.[k] !== undefined).map((k) => [k, n[k]]));
+export function camposPublicos(tipo, x) {
+  return Object.fromEntries(CATALOGOS[tipo].campos.filter((k) => x?.[k] !== undefined).map((k) => [k, x[k]]));
 }
 
-export async function revelar(chave, npc, quem) {
+export async function revelar(chave, tipo, x, quem) {
+  const { publica, fixos } = CATALOGOS[tipo];
   await F.setDoc(
-    ref("npcs", npc.id),
-    { ...camposPublicos(npc), apagado: false, revelado: true, autor: quem, autorUid: uid, criado: F.serverTimestamp(), editado: F.serverTimestamp(), editadoPor: quem },
+    ref(publica, x.id),
+    { ...camposPublicos(tipo, x), ...fixos, apagado: false, revelado: true, autor: quem, autorUid: uid, criado: F.serverTimestamp(), editado: F.serverTimestamp(), editadoPor: quem },
     { merge: true },
   );
-  await salvarCatalogo(chave, npc.id, { revelado: true });
+  await salvarCatalogo(chave, tipo, x.id, { revelado: true });
 }
 
 // Antes de ocultar, leva para o catálogo o que está público: os jogadores podem ter escrito ali,
 // e revelar de novo grava por cima com o que está no catálogo.
-export async function ocultar(chave, npc, publico, quem) {
-  await F.updateDoc(ref("npcs", npc.id), { apagado: true, editado: F.serverTimestamp(), editadoPor: quem });
-  await salvarCatalogo(chave, npc.id, { ...camposPublicos(publico), revelado: false });
+export async function ocultar(chave, tipo, id, publico, quem) {
+  if (publico) await F.updateDoc(ref(CATALOGOS[tipo].publica, id), { apagado: true, editado: F.serverTimestamp(), editadoPor: quem });
+  await salvarCatalogo(chave, tipo, id, { ...camposPublicos(tipo, publico), revelado: false });
+}
+
+/** Todas as anotações de um NPC, uma vez só (para o PDF). */
+export async function lerNotas(npcId) {
+  return lista(await F.getDocs(col("npcs", npcId, "notas")));
+}
+
+/** Uma coleção pública inteira, uma vez só (para o PDF em outra aba). */
+export async function ler(nome) {
+  return lista(await F.getDocs(col(nome)));
 }
 
 export function novoId() {

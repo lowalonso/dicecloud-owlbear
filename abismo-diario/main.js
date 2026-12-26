@@ -1,11 +1,11 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import * as db from "./db.js?v=1.1.0";
+import * as db from "./db.js?v=1.2.0";
 import {
   ID, META_CONFIG, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, PENDENTE_KEY,
   TIPOS_DIARIO, ATITUDES, STATUS_NPC, STATUS_MISSAO, GRUPOS,
-  esc, formatar, resumo, iniciais, corDoNome, quando, ms, sha256, lerConfig, normalizar, 
-  TIPOS_LUGAR, MESA_VIAGEM, MESA_FIREBASE, CAMPANHA_PADRAO,
-} from "./util.js?v=1.1.0";
+  esc, formatar, resumo, iniciais, corDoNome, quando, ms, sha256, lerConfig, normalizar,
+  GRUPOS_NEUTROS, CATEGORIAS_MISSAO, categoriaDa, TIPOS_LUGAR, MESA_VIAGEM, MESA_FIREBASE, CAMPANHA_PADRAO,
+} from "./util.js?v=1.2.0";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -26,12 +26,13 @@ const st = {
   missoes: [],
   npcs: [],
   historico: [],
-  catalogo: [],
+  cat: { npcs: [], lugares: [], missoes: [] }, // catálogo do mestre
+  catAba: "npcs",
   notas: [],
   chave: localStorage.getItem(CHAVE_LS) || "",
   sheet: null, // { tipo: 'diario'|'missao'|'npc'|'cat', id, editar }
   subs: [],
-  subCat: null,
+  subCat: [],
   subNotas: null,
   sheetPendente: false,
   sala: {}, // metadados da sala (a Mesa do Mestre guarda lá o dia da viagem)
@@ -188,9 +189,79 @@ async function conectar() {
 }
 
 function ouvirCatalogo() {
-  st.subCat?.();
+  fecharCatalogo();
+  const faltam = new Set(Object.keys(st.cat));
+  st.subCat = Object.keys(st.cat).map((tipo) => db.ouvirCatalogo(st.chave, tipo, (l) => {
+    st.cat[tipo] = l;
+    faltam.delete(tipo);
+    st.catalogoPronto = !faltam.size;
+    atualizar();
+  }, () => toast("Não consegui abrir o catálogo do mestre.")));
+}
+
+function fecharCatalogo() {
+  st.subCat.forEach((u) => u());
+  st.subCat = [];
+  st.cat = { npcs: [], lugares: [], missoes: [] };
   st.catalogoPronto = false;
-  st.subCat = db.ouvirCatalogo(st.chave, (l) => { st.catalogo = l; st.catalogoPronto = true; atualizar(); }, () => toast("Não consegui abrir o catálogo do mestre."));
+}
+
+// ---------- Itens do catálogo ----------
+const ROTULOS = {
+  npcs: { um: "NPC", varios: "NPCs", ganhou: "Novo NPC no diário" },
+  lugares: { um: "lugar", varios: "lugares", ganhou: "Novo lugar no diário" },
+  missoes: { um: "missão", varios: "missões", ganhou: "Nova missão no diário" },
+};
+const publicos = (tipo) => st[db.CATALOGOS[tipo].publica];
+const nomeDo = (tipo, x) => (tipo === "npcs" ? x.nome : tipo === "missoes" ? x.titulo : x.titulo && x.titulo !== x.lugar ? `${x.lugar}: ${x.titulo}` : x.lugar) || "Sem nome";
+
+/** O item como está valendo: se foi revelado, com o que os jogadores já mudaram nele. */
+function vista(tipo, c) {
+  const pub = c.revelado && publicos(tipo).find((x) => x.id === c.id);
+  return pub ? { ...c, ...db.camposPublicos(tipo, pub), revelado: !pub.apagado } : c;
+}
+
+async function revelarItem(tipo, id) {
+  const x = vista(tipo, st.cat[tipo].find((c) => c.id === id));
+  if (tipo === "lugares") x.dia ??= diaAtual();
+  await db.revelar(st.chave, tipo, x, st.eu.nome);
+  aviso(`${ROTULOS[tipo].ganhou}: ${nomeDo(tipo, x)}`);
+  toast(`${nomeDo(tipo, x)} agora aparece para os jogadores.`);
+}
+
+async function ocultarItem(tipo, id) {
+  const pub = publicos(tipo).find((x) => x.id === id);
+  await db.ocultar(st.chave, tipo, id, pub, st.eu.nome);
+  toast(`${nomeDo(tipo, pub)} saiu da vista dos jogadores. O que eles escreveram continua guardado.`);
+}
+
+/** Segredo e Ocultar, nas fichas públicas de lugares e missões que vieram do catálogo. */
+function blocoMestre(tipo, id) {
+  const c = ehMestre() && st.chave && st.cat[tipo].find((x) => x.id === id);
+  if (!c) return "";
+  return `<label class="campo segredo"><span>🔒 Segredo do mestre</span><textarea id="fSegredo" rows="6" placeholder="Só você vê isto.">${esc(c.segredo || "")}</textarea><small class="dica">Fica no catálogo protegido pela sua senha.</small></label>
+    ${c.revelado ? `<div class="acoes"><button class="btn mini" id="btnOcultar">🙈 Ocultar dos jogadores</button></div>` : ""}`;
+}
+
+function ligarBlocoMestre(tipo, id) {
+  $("#fSegredo")?.addEventListener("change", async (e) => {
+    try {
+      await db.salvarCatalogo(st.chave, tipo, id, { segredo: e.target.value });
+      toast("Segredo salvo.");
+    } catch (err) { console.error(err); toast("Não consegui salvar o segredo."); }
+  });
+  $("#btnOcultar")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    await ocultarItem(tipo, id);
+    fecharSheet();
+  });
+}
+
+/** Os jogadores só veem os nomes de grupo que não entregam a história e os de quem já foi revelado. */
+function gruposVisiveis(atual) {
+  if (ehMestre()) return GRUPOS;
+  const vistos = new Set([...GRUPOS_NEUTROS, atual, ...st.npcs.filter((n) => !n.apagado).map((n) => n.grupo)]);
+  return GRUPOS.filter((g) => vistos.has(g));
 }
 
 function atualizarTopo() {
@@ -206,7 +277,7 @@ function atualizar() {
   if (st.sheet) {
     const foco = document.activeElement;
     if (foco && $("#sheet").contains(foco) && /INPUT|TEXTAREA|SELECT/.test(foco.tagName)) st.sheetPendente = true;
-    else renderSheet();
+    else if (st.sheet.tipo !== "pdf") renderSheet();
   }
 }
 
@@ -216,6 +287,7 @@ function ligarEventos() {
   $("#busca").addEventListener("input", (e) => { st.busca = normalizar(e.target.value); render(); });
   $("#filtro").addEventListener("change", (e) => { st.filtro = e.target.value; render(); });
   $("#fab").addEventListener("click", novo);
+  $("#btnPdf").addEventListener("click", () => abrirSheet({ tipo: "pdf" }));
   $("#sheetBack").addEventListener("click", fecharSheet);
   $("#dia").addEventListener("click", () => { if (ehMestre()) trocarAba("mestre"); });
   $("#btnSync").addEventListener("click", () => {
@@ -252,12 +324,13 @@ function trocarAba(tab) {
 function montarFiltro() {
   const op = {
     diario: [["", "Tudo"], ...Object.entries(TIPOS_DIARIO).map(([k, v]) => [k, k === "lugar" ? "Lugares" : k === "sessao" ? "Sessões" : v.nome + "s"])],
-    npcs: [["", "Todos"], ...GRUPOS.map((g) => [`g:${g}`, g]), ["a:aliado", "Aliados"], ["a:hostil", "Hostis"], ["s:morto", "Mortos"]],
+    npcs: [["", "Todos"], ...gruposVisiveis().map((g) => [`g:${g}`, g]), ["a:aliado", "Aliados"], ["a:hostil", "Hostis"], ["s:morto", "Mortos"]],
     lugares: [["", "Todos os lugares"], ...Object.entries(TIPOS_LUGAR)],
-    missoes: [["", "Todas"], ...Object.entries(STATUS_MISSAO).map(([k, v]) => [k, v.nome])],
-    mestre: [["", "Catálogo inteiro"], ["ocultos", "Só ocultos"], ["revelados", "Só revelados"], ...GRUPOS.map((g) => [`g:${g}`, g])],
+    missoes: [["", "Todas"], ["c:principal", "Principais"], ["c:secundaria", "Secundárias"], ...Object.entries(STATUS_MISSAO).map(([k, v]) => [k, v.nome])],
+    mestre: [["", "Catálogo inteiro"], ["ocultos", "Só ocultos"], ["revelados", "Só revelados"], ...(st.catAba === "npcs" ? GRUPOS.map((g) => [`g:${g}`, g]) : [])],
   }[st.tab];
-  $("#filtro").innerHTML = op.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  const html = op.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  if (html !== st.filtroHtml) $("#filtro").innerHTML = st.filtroHtml = html;
   $("#filtro").value = st.filtro;
 }
 
@@ -269,6 +342,8 @@ function bate(...campos) {
 
 function render() {
   const el = $("#lista");
+  if (st.tab === "npcs") montarFiltro(); // os grupos aparecem conforme os NPCs são revelados
+  $("#btnPdf").hidden = !st.conectado;
   $("#fab").hidden = !st.conectado || (st.tab === "mestre" && !st.chave);
   if (!st.cfg?.firebase) { el.innerHTML = ""; return; }
   if (!st.conectado) { el.innerHTML = vazio(ICONE_LIVRO, "Conectando ao diário...", "Se demorar, toque no ponto no canto de cima."); return; }
@@ -378,23 +453,27 @@ function renderNpcs(el) {
 
 function renderMissoes(el) {
   const ordem = { ativa: 0, pausada: 1, concluida: 2, falhou: 3 };
+  // Em aberto: principais e depois secundárias. As encerradas vão para o fim, pela situação.
+  const secao = (m) => ((ordem[m.status] ?? 0) < 2 ? (categoriaDa(m) === "principal" ? 0 : 1) : ordem[m.status]);
+  const titulos = ["Principais", "Secundárias", "Concluídas", "Falharam"];
   const itens = st.missoes
     .filter((m) => !m.apagado)
-    .filter((m) => !st.filtro || (m.status || "ativa") === st.filtro)
+    .filter((m) => !st.filtro || (st.filtro.startsWith("c:") ? categoriaDa(m) === st.filtro.slice(2) : (m.status || "ativa") === st.filtro))
     .filter((m) => bate(m.titulo, m.texto, m.origem, m.recompensa))
-    .sort((a, b) => (ordem[a.status] ?? 0) - (ordem[b.status] ?? 0) || ms(b.criado) - ms(a.criado));
+    .sort((a, b) => secao(a) - secao(b) || (ordem[a.status] ?? 0) - (ordem[b.status] ?? 0) || ms(b.criado) - ms(a.criado));
   if (!itens.length) {
     el.innerHTML = vazio(ICONE_BANDEIRA, st.busca || st.filtro ? "Nada encontrado" : "Nenhuma missão ainda",
       st.busca || st.filtro ? "Tente outra busca." : "Toque em + para anotar um objetivo, um contrato ou uma promessa.");
     return;
   }
-  let grupoAtual = null;
+  let atual = null;
   el.innerHTML = itens.map((m) => {
     const s = STATUS_MISSAO[m.status] || STATUS_MISSAO.ativa;
-    const cab = grupoAtual !== s.nome ? `<div class="grupo-titulo">${esc(s.nome)}</div>` : "";
-    grupoAtual = s.nome;
-    return `${cab}<button class="card" data-id="${m.id}">
-      <div class="linha">${chipCor(s.nome, s.cor)}${m.origem ? `<span>de ${esc(m.origem)}</span>` : ""}</div>
+    const sec = secao(m);
+    const cab = atual !== sec ? `<div class="grupo-titulo">${titulos[sec]}</div>` : "";
+    atual = sec;
+    return `${cab}<button class="card ${sec === 0 ? "principal" : ""}" data-id="${m.id}">
+      <div class="linha">${chipCor(s.nome, s.cor)}${sec > 1 ? `<span>${CATEGORIAS_MISSAO[categoriaDa(m)]}</span>` : ""}${m.origem ? `<span>de ${esc(m.origem)}</span>` : ""}</div>
       <h4>${esc(m.titulo || "Sem título")}</h4>
       ${m.recompensa ? `<p class="res">💰 ${esc(m.recompensa)}</p>` : ""}
       ${m.texto ? `<p class="res">${esc(resumo(m.texto, 160))}</p>` : ""}
@@ -405,9 +484,46 @@ function renderMissoes(el) {
 }
 
 // ---------- Aba do mestre ----------
+function htmlCatalogo() {
+  const tipo = st.catAba, r = ROTULOS[tipo], todos = st.cat[tipo].map((c) => vista(tipo, c));
+  const vazioTudo = !Object.values(st.cat).some((l) => l.length);
+  const itens = todos
+    .filter((x) => st.filtro !== "ocultos" || !x.revelado)
+    .filter((x) => st.filtro !== "revelados" || x.revelado)
+    .filter((x) => !st.filtro.startsWith("g:") || (x.grupo || "Outros") === st.filtro.slice(2))
+    .filter((x) => bate(nomeDo(tipo, x), x.papel, x.local, x.grupo, x.origem, x.capitulo, x.texto, x.segredo))
+    .sort((a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || nomeDo(tipo, a).localeCompare(nomeDo(tipo, b)));
+  const detalhe = {
+    npcs: (n) => [n.grupo, n.papel],
+    lugares: (l) => [TIPOS_LUGAR[l.tipoLugar]],
+    missoes: (m) => [CATEGORIAS_MISSAO[categoriaDa(m)], m.revelado && STATUS_MISSAO[m.status]?.nome, m.origem && `de ${m.origem}`],
+  }[tipo];
+  let capitulo = "";
+  const linha = (x) => {
+    const cab = x.capitulo && x.capitulo !== capitulo ? `<div class="grupo-titulo">${esc(x.capitulo)}</div>` : "";
+    capitulo = x.capitulo || capitulo;
+    return `${cab}<div class="linha-cat ${x.revelado ? "revelado" : ""}" data-id="${x.id}">
+      ${tipo === "npcs" ? `<div class="mini-ret" style="${retratoStyle(x)}">${x.retrato ? "" : esc(iniciais(x.nome))}</div>` : ""}
+      <div class="txt" data-abrir="${x.id}"><b>${esc(nomeDo(tipo, x))}</b><small>${esc(detalhe(x).filter(Boolean).join(" · "))}</small></div>
+      ${x.revelado ? `<button class="btn mini" data-ocultar="${x.id}">Ocultar</button>` : `<button class="btn mini pri" data-revelar="${x.id}">Revelar</button>`}
+    </div>`;
+  };
+  return `<div class="painel">
+      <h3>Catálogo do mestre</h3>
+      <div class="seg">${Object.entries(ROTULOS).map(([k, x]) => `<button data-cat="${k}" class="${k === tipo ? "on" : ""}">${x.varios[0].toUpperCase()}${x.varios.slice(1)} <small>${st.cat[k].length}</small></button>`).join("")}</div>
+      <p>${todos.length} ${todos.length === 1 ? r.um : r.varios}, ${todos.filter((x) => x.revelado).length} à vista dos jogadores. O texto aparece ao tocar em <b>Revelar</b>; o segredo continua só com você.</p>
+      <div class="acoes">
+        <label class="btn mini ${vazioTudo ? "pri" : ""}">Importar arquivo<input type="file" id="importar" accept=".json,application/json" hidden></label>
+        ${tipo === "npcs" && st.obr && todos.length ? `<button class="btn mini" id="retratosCena">Usar retratos dos tokens da cena</button>` : ""}
+        <button class="btn mini" id="sairMestre">Sair do catálogo</button>
+      </div>
+    </div>
+    ${itens.map(linha).join("") || `<p class="vazio">${todos.length ? "Nada com esse filtro." : "Nada aqui ainda. Importe o arquivo ou crie com o +."}</p>`}`;
+}
+
 function renderMestre(el) {
   let html = `<div class="painel">
-      <h3>Dias no Subterrâneo</h3>
+      <h3>Dia da campanha</h3>
       <p>Aparece no topo para todos e entra nas novas entradas do diário.${diaDaMesa() != null ? " Ele acompanha o dia da aba Jornada da Mesa do Mestre; mude por lá." : ""}</p>
       <div class="contador">${diaDaMesa() != null ? `<b>${esc(diaAtual())}</b>` : `<button class="btn" data-dia="-1">−</button><b>${esc(diaAtual())}</b><button class="btn" data-dia="1">+</button>`}</div>
     </div>`;
@@ -415,33 +531,11 @@ function renderMestre(el) {
   if (!st.chave) {
     html += `<div class="painel">
       <h3>Senha do mestre</h3>
-      <p>A senha guarda os NPCs ainda ocultos e os segredos de cada um. Use a mesma senha em todos os seus aparelhos. Quem não souber a senha não consegue ler esse catálogo.</p>
+      <p>A senha guarda os NPCs, lugares e missões ainda ocultos e os segredos de cada um. Use a mesma senha em todos os seus aparelhos. Quem não souber a senha não consegue ler esse catálogo.</p>
       <div class="nota-nova"><input id="senha" class="input" type="password" placeholder="Senha do mestre" autocomplete="off"><button class="btn pri" id="entrar">Entrar</button></div>
     </div>`;
   } else {
-    const cat = st.catalogo
-      .filter((n) => st.filtro !== "ocultos" || !n.revelado)
-      .filter((n) => st.filtro !== "revelados" || n.revelado)
-      .filter((n) => !st.filtro.startsWith("g:") || (n.grupo || "Outros") === st.filtro.slice(2))
-      .filter((n) => bate(n.nome, n.papel, n.local, n.grupo, n.texto, n.segredo))
-      .sort((a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || a.nome.localeCompare(b.nome));
-    const rev = st.catalogo.filter((n) => n.revelado).length;
-    html += `<div class="painel">
-      <h3>Catálogo de NPCs</h3>
-      <p>${st.catalogo.length} NPCs, ${rev} revelados aos jogadores. Toque em <b>Revelar</b> quando o grupo conhecer alguém; o segredo continua só com você.</p>
-      <div class="acoes">
-        <label class="btn mini ${st.catalogo.length ? "" : "pri"}">Importar arquivo de NPCs<input type="file" id="importar" accept=".json,application/json" hidden></label>
-        ${st.obr && st.catalogo.length ? `<button class="btn mini" id="retratosCena">Usar retratos dos tokens da cena</button>` : ""}
-        <button class="btn mini" id="sairMestre">Sair do catálogo</button>
-      </div>
-    </div>`;
-    html += cat.length
-      ? cat.map((n) => `<div class="linha-cat ${n.revelado ? "revelado" : ""}" data-id="${n.id}">
-          <div class="mini-ret" style="${retratoStyle(n)}">${n.retrato ? "" : esc(iniciais(n.nome))}</div>
-          <div class="txt" data-abrir="${n.id}"><b>${esc(n.nome)}</b><small>${esc(n.grupo || "")} · ${esc(n.papel || "")}</small></div>
-          ${n.revelado ? `<button class="btn mini" data-ocultar="${n.id}">Ocultar</button>` : `<button class="btn mini pri" data-revelar="${n.id}">Revelar</button>`}
-        </div>`).join("")
-      : `<p class="vazio">${st.catalogo.length ? "Nada com esse filtro." : "Catálogo vazio. Importe o arquivo de NPCs ou crie com o +."}</p>`;
+    html += htmlCatalogo();
   }
 
   // Histórico de edições
@@ -451,12 +545,9 @@ function renderMestre(el) {
       <div class="acoes" style="margin:6px 0 0"><button class="btn mini" data-desfazer="${h.id}">Desfazer</button></div></div>`).join("")}
   </div>`;
 
-  // Lixeira
-  const lixo = [
-    ...st.diario.filter((d) => d.apagado).map((d) => ({ col: "diario", id: d.id, nome: d.titulo, tipo: "Diário" })),
-    ...st.missoes.filter((d) => d.apagado).map((d) => ({ col: "missoes", id: d.id, nome: d.titulo, tipo: "Missão" })),
-    ...st.npcs.filter((d) => d.apagado && !st.catalogo.some((c) => c.id === d.id)).map((d) => ({ col: "npcs", id: d.id, nome: d.nome, tipo: "NPC" })),
-  ];
+  // Lixeira (o que o mestre ocultou volta pelo catálogo, não por aqui)
+  const lixo = [["diario", "Diário", "lugares"], ["missoes", "Missão", "missoes"], ["npcs", "NPC", "npcs"]].flatMap(([col, tipo, cat]) =>
+    st[col].filter((d) => d.apagado && !st.cat[cat].some((c) => c.id === d.id && !c.revelado)).map((d) => ({ col, id: d.id, nome: d.titulo || d.nome, tipo })));
   html += `<div class="painel"><h3>Lixeira</h3>${lixo.length ? "" : "<p>Vazia.</p>"}
     ${lixo.map((l) => `<div class="linha-cat"><div class="txt"><b>${esc(l.nome || "Sem título")}</b><small>${l.tipo}</small></div><button class="btn mini" data-restaurar="${l.col}:${l.id}">Restaurar</button></div>`).join("")}
   </div>`;
@@ -475,7 +566,7 @@ function renderMestre(el) {
   $("#entrar", el)?.addEventListener("click", entrarMestre);
   $("#senha", el)?.addEventListener("keydown", (e) => e.key === "Enter" && entrarMestre());
   $("#sairMestre", el)?.addEventListener("click", () => {
-    localStorage.setItem(CHAVE_LS, ""); st.chave = ""; st.catalogo = []; st.subCat?.(); render();
+    localStorage.setItem(CHAVE_LS, ""); st.chave = ""; fecharCatalogo(); render();
   });
   $("#importar", el)?.addEventListener("change", importar);
   $("#retratosCena", el)?.addEventListener("click", (e) => {
@@ -483,20 +574,17 @@ function renderMestre(el) {
     retratosDaCena().catch((err) => { console.error(err); toast("Não consegui ler os tokens da cena."); }).finally(() => (e.target.disabled = false));
   });
   $("#trocarCfg", el)?.addEventListener("click", () => mostrarSetup(true));
-  $$("[data-abrir]", el).forEach((b) => b.addEventListener("click", () => abrirNpc(b.dataset.abrir)));
-  $$("[data-revelar]", el).forEach((b) => b.addEventListener("click", async () => {
-    const n = st.catalogo.find((x) => x.id === b.dataset.revelar);
-    b.disabled = true;
-    await db.revelar(st.chave, n, st.eu.nome);
-    toast(`${n.nome} agora aparece para os jogadores.`);
-    aviso(`Novo NPC no diário: ${n.nome}`);
+  $$("[data-cat]", el).forEach((b) => b.addEventListener("click", () => { st.catAba = b.dataset.cat; st.filtro = ""; montarFiltro(); render(); }));
+  $$("[data-abrir]", el).forEach((b) => b.addEventListener("click", () => {
+    if (st.catAba === "npcs") abrirNpc(b.dataset.abrir);
+    else abrirSheet({ tipo: "cat", col: st.catAba, id: b.dataset.abrir });
   }));
-  $$("[data-ocultar]", el).forEach((b) => b.addEventListener("click", async () => {
-    const n = st.catalogo.find((x) => x.id === b.dataset.ocultar);
-    b.disabled = true;
-    await db.ocultar(st.chave, n, st.npcs.find((x) => x.id === n.id), st.eu.nome);
-    toast(`${n.nome} foi ocultado dos jogadores (as anotações deles continuam guardadas).`);
-  }));
+  for (const [attr, fn] of [["revelar", revelarItem], ["ocultar", ocultarItem]]) {
+    $$(`[data-${attr}]`, el).forEach((b) => b.addEventListener("click", () => {
+      b.disabled = true;
+      fn(st.catAba, b.dataset[attr]).catch((err) => { console.error(err); b.disabled = false; toast("Não deu certo. Verifique a conexão."); });
+    }));
+  }
   $$("[data-desfazer]", el).forEach((b) => b.addEventListener("click", async () => {
     const h = st.historico.find((x) => x.id === b.dataset.desfazer);
     await db.restaurarVersao(h, st.eu.nome);
@@ -519,20 +607,27 @@ async function entrarMestre() {
   render();
 }
 
-// Só grava os NPCs que ainda não estão no catálogo, para importar de novo não desfazer edições do mestre.
-// Nos que já estão, só completa o retrato que falta, também na ficha que os jogadores veem.
-async function gravarNovos(lista) {
+// Só grava o que ainda não está no catálogo, para importar de novo não desfazer edições do mestre.
+// Nos NPCs que já estão, só completa o retrato que falta, também na ficha que os jogadores veem.
+async function gravarNovos(dados) {
   if (!st.catalogoPronto) return toast("O catálogo ainda está abrindo. Tente de novo em instantes.");
-  const existentes = new Set(st.catalogo.map((n) => n.id));
-  const todos = lista.map((x, i) => ({ ...x, id: x.id || db.slug(x.nome), ordem: x.ordem ?? i }));
-  const novos = todos.filter((x) => !existentes.has(x.id));
-  let retratos = 0;
-  for (const { id, retrato } of todos.filter((x) => x.retrato && existentes.has(x.id))) {
-    if (await completarRetrato(st.catalogo.find((n) => n.id === id), retrato)) retratos++;
+  const entrou = [];
+  for (const tipo of Object.keys(ROTULOS)) {
+    const existentes = new Set(st.cat[tipo].map((x) => x.id));
+    const novos = (dados[tipo] || [])
+      .map((x, i) => ({ ...x, id: x.id || db.slug(tipo === "lugares" ? `${x.lugar} ${x.titulo || ""}` : nomeDo(tipo, x)), ordem: x.ordem ?? i }))
+      .filter((x) => !existentes.has(x.id));
+    if (!novos.length) continue;
+    const n = await db.importarCatalogo(st.chave, tipo, novos);
+    entrou.push(`${n} ${n === 1 ? ROTULOS[tipo].um : ROTULOS[tipo].varios}`);
   }
-  if (!novos.length) return toast(retratos ? `${retratos} retratos adicionados. O resto ficou como estava.` : "O catálogo já tem todos os NPCs do arquivo.");
-  const n = await db.importarCatalogo(st.chave, novos);
-  toast(n === 1 ? `${novos[0].nome} entrou no catálogo.` : `${n} NPCs entraram no catálogo. Revele conforme o grupo os conhecer.`);
+  let retratos = 0;
+  for (const x of (dados.npcs || []).filter((n) => n.retrato)) {
+    const c = st.cat.npcs.find((n) => n.id === (x.id || db.slug(x.nome)));
+    if (c && !c.retrato && await completarRetrato(c, x.retrato)) retratos++;
+  }
+  if (retratos) entrou.push(`${retratos} retratos`);
+  toast(entrou.length ? `Entraram no catálogo: ${entrou.join(", ")}. Nada foi revelado.` : "O catálogo já tem tudo o que está no arquivo.");
 }
 
 /** Põe o retrato onde faltar (catálogo e ficha pública), sem trocar o que alguém já escolheu. */
@@ -540,7 +635,7 @@ async function completarRetrato(n, retrato) {
   const pub = st.npcs.find((x) => x.id === n.id);
   const valor = pub?.retrato || n.retrato || retrato;
   if (n.retrato && (!pub || pub.retrato)) return false;
-  if (!n.retrato) await db.salvarCatalogo(st.chave, n.id, { retrato: valor });
+  if (!n.retrato) await db.salvarCatalogo(st.chave, "npcs", n.id, { retrato: valor });
   if (pub && !pub.retrato) await db.salvar("npcs", n.id, { retrato: valor }, pub, st.eu.nome);
   return true;
 }
@@ -552,10 +647,10 @@ async function retratosDaCena() {
   const nomesDo = (t) => [t.text?.plainText, t.name].map((x) => normalizar(x).trim()).filter(Boolean);
   const palavras = (s) => normalizar(s).split(/[^a-z0-9]+/).filter(Boolean);
   // "Sarith" serve para "Sarith Kzekarit", mas "Drow" não serve para dois NPCs diferentes.
-  const parecidos = (t) => st.catalogo.filter((n) => nomesDo(t).some((x) => palavras(x).every((p) => palavras(n.nome).includes(p))));
+  const parecidos = (t) => st.cat.npcs.filter((n) => nomesDo(t).some((x) => palavras(x).every((p) => palavras(n.nome).includes(p))));
   const donos = new Map();
   for (const t of tokens) {
-    const exato = st.catalogo.filter((n) => nomesDo(t).includes(normalizar(n.nome).trim()));
+    const exato = st.cat.npcs.filter((n) => nomesDo(t).includes(normalizar(n.nome).trim()));
     const achados = exato.length ? exato : parecidos(t);
     if (achados.length === 1) donos.set(t.id, achados[0]);
   }
@@ -579,13 +674,15 @@ async function importar(e) {
   if (!arq) return;
   try {
     const dados = JSON.parse(await arq.text());
-    const lista = Array.isArray(dados) ? dados : dados.npcs;
-    if (!Array.isArray(lista)) throw new Error("formato");
-    if (!lista.every((x) => x?.nome)) throw new Error("NPC sem nome");
-    await gravarNovos(lista);
+    const partes = Array.isArray(dados) ? { npcs: dados } : dados;
+    const presentes = Object.keys(ROTULOS).filter((k) => partes?.[k] !== undefined);
+    if (!presentes.length || !presentes.every((k) => Array.isArray(partes[k]))) throw new Error("formato");
+    const chaves = { npcs: "nome", lugares: "lugar", missoes: "titulo" };
+    if (!presentes.every((k) => partes[k].every((x) => x?.[chaves[k]]))) throw new Error("item sem nome");
+    await gravarNovos(partes);
   } catch (err) {
     console.error(err);
-    toast("Arquivo inválido. Use uma lista JSON de NPCs.");
+    toast("Não consegui importar. O arquivo precisa ser um JSON de NPCs, lugares ou missões.");
   }
 }
 
@@ -598,16 +695,21 @@ async function novo() {
   } else if (st.tab === "lugares") {
     abrirSheet({ tipo: "diario", id: null, editar: true, novoTipo: "lugar" });
   } else if (st.tab === "missoes") {
-    const id = await db.criar("missoes", { titulo: "Nova missão", status: "ativa", texto: "", origem: "", recompensa: "" }, quem);
+    const id = await db.criar("missoes", { titulo: "Nova missão", categoria: "secundaria", status: "ativa", texto: "", origem: "", recompensa: "" }, quem);
     aviso(`${quem} anotou uma nova missão.`);
     abrirSheet({ tipo: "missao", id, foco: "titulo" });
   } else if (st.tab === "npcs") {
     const id = await db.criar("npcs", { nome: "Novo NPC", papel: "", local: "", grupo: "Outros", atitude: "neutro", status: "vivo", texto: "", retrato: "" }, quem);
-    if (ehMestre() && st.chave) await db.salvarCatalogo(st.chave, id, { nome: "Novo NPC", grupo: "Outros", revelado: true });
+    if (ehMestre() && st.chave) await db.salvarCatalogo(st.chave, "npcs", id, { nome: "Novo NPC", grupo: "Outros", revelado: true });
     abrirSheet({ tipo: "npc", id, foco: "nome" });
   } else if (st.tab === "mestre" && st.chave) {
     const id = db.novoId();
-    await db.salvarCatalogo(st.chave, id, { nome: "NPC secreto", grupo: "Outros", atitude: "neutro", status: "vivo", texto: "", segredo: "", revelado: false, ordem: 999 });
+    if (st.catAba !== "npcs") {
+      const base = st.catAba === "lugares" ? { lugar: "Lugar secreto", titulo: "", tipoLugar: "" } : { titulo: "Missão secreta", categoria: "secundaria", status: "ativa", origem: "", recompensa: "" };
+      await db.salvarCatalogo(st.chave, st.catAba, id, { ...base, texto: "", segredo: "", revelado: false, ordem: 999 });
+      return abrirSheet({ tipo: "cat", col: st.catAba, id, foco: st.catAba === "lugares" ? "lugar" : "titulo" });
+    }
+    await db.salvarCatalogo(st.chave, "npcs", id, { nome: "NPC secreto", grupo: "Outros", atitude: "neutro", status: "vivo", texto: "", segredo: "", revelado: false, ordem: 999 });
     abrirSheet({ tipo: "cat", id, foco: "nome" });
   }
 }
@@ -638,7 +740,7 @@ function abrirNpc(id) {
   if (!id) return;
   const pub = st.npcs.find((n) => n.id === id && !n.apagado);
   if (pub) return abrirSheet({ tipo: "npc", id });
-  if (ehMestre() && st.catalogo.some((n) => n.id === id)) return abrirSheet({ tipo: "cat", id });
+  if (ehMestre() && st.cat.npcs.some((n) => n.id === id)) return abrirSheet({ tipo: "cat", id });
   if (st.conectado) toast("Esse NPC ainda não está no diário.");
   else st.abrirDepois = id;
 }
@@ -649,7 +751,7 @@ function abrirNpcPorNome(nome) {
   const pub = achar(st.npcs.filter((n) => !n.apagado));
   if (pub) return abrirSheet({ tipo: "npc", id: pub.id });
   if (ehMestre()) {
-    const c = achar(st.catalogo);
+    const c = achar(st.cat.npcs);
     if (c) return abrirSheet({ tipo: "cat", id: c.id });
   }
   toast(`"${nome}" ainda não está entre os NPCs conhecidos.`);
@@ -660,6 +762,8 @@ function renderSheet() {
   if (!s) return;
   if (s.tipo === "diario") return s.editar ? sheetDiarioEditar() : sheetDiarioVer();
   if (s.tipo === "missao") return sheetMissao();
+  if (s.tipo === "pdf") return sheetPdf();
+  if (s.tipo === "cat" && s.col) return sheetCatalogo();
   if (s.tipo === "npc" || s.tipo === "cat") return sheetNpc();
 }
 
@@ -672,19 +776,21 @@ function setSheet(titulo, acoes, corpo) {
 // Diário: leitura
 function sheetDiarioVer() {
   const d = st.diario.find((x) => x.id === st.sheet.id);
-  if (!d) return fecharSheet();
+  if (!d || d.apagado) return fecharSheet();
   const t = TIPOS_DIARIO[d.tipo] || TIPOS_DIARIO.nota;
   setSheet(d.titulo || "Sem título",
     `<button class="btn mini" id="btnEditar">Editar</button>`,
     `<div class="linha" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chipCor(t.nome, t.cor)}
        ${d.tipoLugar ? `<span class="chip">${esc(TIPOS_LUGAR[d.tipoLugar] || d.tipoLugar)}</span>` : ""}${d.lugar ? `<span class="chip">${esc(d.lugar)}</span>` : ""}
-       ${d.sessao ? `<span class="chip">Sessão ${esc(d.sessao)}</span>` : ""}${d.dia != null ? `<span class="chip">Dia ${esc(d.dia)} no Subterrâneo</span>` : ""}</div>
+       ${d.sessao ? `<span class="chip">Sessão ${esc(d.sessao)}</span>` : ""}${d.dia != null ? `<span class="chip">Dia ${esc(d.dia)}</span>` : ""}</div>
      <div class="leitura">${formatar(d.texto || "")}</div>
+     ${blocoMestre("lugares", d.id)}
      <div class="acoes">
        <button class="btn mini" id="btnFixar">${d.fixado ? "Desafixar" : "Fixar no topo"}</button>
        <button class="btn mini perigo" id="btnApagar">Mover para a lixeira</button>
      </div>
      <p class="rodape">Escrito por ${esc(d.autor || "?")} ${quando(d.criado)}${d.editadoPor ? ` · última edição de ${esc(d.editadoPor)} ${quando(d.editado)}` : ""}</p>`);
+  ligarBlocoMestre("lugares", d.id);
   $("#btnEditar").onclick = () => { st.sheet.editar = true; renderSheet(); };
   $("#btnFixar").onclick = () => db.salvar("diario", d.id, { fixado: !d.fixado }, d, st.eu.nome);
   duploToque($("#btnApagar"), "Toque de novo para confirmar", async () => {
@@ -709,10 +815,10 @@ function sheetDiarioEditar() {
        </div>
      </div>
      <div id="camposLugar" class="duas" ${v.tipo === "lugar" ? "" : "hidden"}>
-       <label class="campo"><span>Nome do lugar</span><input id="fLugar" class="input" value="${esc(v.lugar || "")}" maxlength="200" placeholder="Ex.: Velkynvelve"></label>
+       <label class="campo"><span>Nome do lugar</span><input id="fLugar" class="input" value="${esc(v.lugar || "")}" maxlength="200" placeholder="Ex.: Ponte do Moinho"></label>
        <label class="campo"><span>O que é</span><select id="fTipoLugar"><option value="">—</option>${Object.entries(TIPOS_LUGAR).map(([k, t]) => `<option value="${k}" ${v.tipoLugar === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
      </div>
-     <label class="campo"><span>Título</span><input id="fTitulo" class="input" value="${esc(v.titulo)}" placeholder="Ex.: Presos em Velkynvelve" maxlength="200"></label>
+     <label class="campo"><span>Título</span><input id="fTitulo" class="input" value="${esc(v.titulo)}" placeholder="Ex.: A chegada" maxlength="200"></label>
      <label class="campo"><span>Texto</span><textarea id="fTexto" rows="14" placeholder="O que aconteceu?">${esc(v.texto)}</textarea>
        <small class="dica">Use **negrito**, *itálico*, ## subtítulo, - listas, > citação e [[Nome do NPC]] para criar um link para a ficha do NPC.</small></label>
      ${d ? `<p class="rodape">Editar salva uma cópia da versão anterior; o mestre pode desfazer.</p>` : ""}`);
@@ -771,23 +877,42 @@ function autoSalvar(raiz, salvarFn) {
   });
 }
 
+function camposMissao(m) {
+  return `<label class="campo"><span>Missão</span><input class="input" data-campo="titulo" value="${esc(m.titulo)}" maxlength="200"></label>
+     <div class="duas">
+       <label class="campo"><span>Tipo</span><select data-campo="categoria">${Object.entries(CATEGORIAS_MISSAO).map(([k, x]) => `<option value="${k}" ${categoriaDa(m) === k ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+       <label class="campo"><span>Situação</span><select data-campo="status">${Object.entries(STATUS_MISSAO).map(([k, s]) => `<option value="${k}" ${m.status === k ? "selected" : ""}>${s.nome}</option>`).join("")}</select></label>
+     </div>
+     <div class="duas">
+       <label class="campo"><span>Quem pediu</span><input class="input" data-campo="origem" value="${esc(m.origem)}" placeholder="Ex.: O ferreiro da vila"></label>
+       <label class="campo"><span>Recompensa</span><input class="input" data-campo="recompensa" value="${esc(m.recompensa)}" placeholder="Ex.: 200 PO"></label>
+     </div>
+     <label class="campo"><span>Detalhes</span><textarea data-campo="texto" rows="9" placeholder="O que precisa ser feito, prazos, pistas...">${esc(m.texto)}</textarea>
+       <small class="dica">Salva sozinho ao sair do campo. Aceita [[Nome do NPC]].</small></label>`;
+}
+
+function camposLugar(l) {
+  return `<div class="duas">
+       <label class="campo"><span>Nome do lugar</span><input class="input" data-campo="lugar" value="${esc(l.lugar)}" maxlength="200"></label>
+       <label class="campo"><span>O que é</span><select data-campo="tipoLugar"><option value="">—</option>${Object.entries(TIPOS_LUGAR).map(([k, t]) => `<option value="${k}" ${l.tipoLugar === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+     </div>
+     <label class="campo"><span>Título</span><input class="input" data-campo="titulo" value="${esc(l.titulo)}" maxlength="200" placeholder="Ex.: A chegada"></label>
+     <label class="campo"><span>O que os jogadores leem</span><textarea data-campo="texto" rows="8">${esc(l.texto)}</textarea>
+       <small class="dica">Salva sozinho ao sair do campo. Aceita [[Nome do NPC]].</small></label>`;
+}
+
 function sheetMissao() {
   const m = st.missoes.find((x) => x.id === st.sheet.id);
-  if (!m) return fecharSheet();
+  if (!m || m.apagado) return fecharSheet();
   setSheet(m.titulo || "Missão",
     `<span class="salvo" id="salvoGeral">Salvo ✓</span>`,
-    `<label class="campo"><span>Missão</span><input class="input" data-campo="titulo" value="${esc(m.titulo)}" maxlength="200"></label>
-     <div class="duas">
-       <label class="campo"><span>Situação</span><select data-campo="status">${Object.entries(STATUS_MISSAO).map(([k, s]) => `<option value="${k}" ${m.status === k ? "selected" : ""}>${s.nome}</option>`).join("")}</select></label>
-       <label class="campo"><span>Quem pediu</span><input class="input" data-campo="origem" value="${esc(m.origem)}" placeholder="Ex.: Eldeth Feldrun"></label>
-     </div>
-     <label class="campo"><span>Recompensa</span><input class="input" data-campo="recompensa" value="${esc(m.recompensa)}" placeholder="Ex.: 200 PO"></label>
-     <label class="campo"><span>Detalhes</span><textarea data-campo="texto" rows="9" placeholder="O que precisa ser feito, prazos, pistas...">${esc(m.texto)}</textarea>
-       <small class="dica">Salva sozinho ao sair do campo. Aceita [[Nome do NPC]].</small></label>
+    `${camposMissao(m)}
      ${m.texto ? `<div class="leitura painel">${formatar(m.texto)}</div>` : ""}
+     ${blocoMestre("missoes", m.id)}
      <div class="acoes"><button class="btn mini perigo" id="btnApagar">Mover para a lixeira</button></div>
      <p class="rodape">Criada por ${esc(m.autor || "?")} ${quando(m.criado)}${m.editadoPor ? ` · última edição de ${esc(m.editadoPor)} ${quando(m.editado)}` : ""}</p>`);
   autoSalvar($("#sheetBody"), (campos) => db.salvar("missoes", m.id, campos, m, st.eu.nome));
+  ligarBlocoMestre("missoes", m.id);
   duploToque($("#btnApagar"), "Toque de novo para confirmar", async () => {
     await db.salvar("missoes", m.id, { apagado: true }, m, st.eu.nome);
     toast("Missão movida para a lixeira.");
@@ -795,9 +920,58 @@ function sheetMissao() {
   });
 }
 
+// Lugar ou missão aberto pelo catálogo do mestre.
+function sheetCatalogo() {
+  const { col, id } = st.sheet;
+  const c = st.cat[col].find((x) => x.id === id);
+  if (!c) return fecharSheet();
+  const x = vista(col, c);
+  setSheet(nomeDo(col, x),
+    `<span class="salvo" id="salvoGeral">Salvo ✓</span>`,
+    `<div class="painel" ${x.revelado ? "" : `style="border-color:var(--accent)"`}><p style="margin:0">${x.revelado
+      ? "Os jogadores já veem isto. O que você mudar aqui aparece para eles."
+      : `<b>Oculto.</b> Só você vê. <button class="btn mini pri" id="btnRevelar">Revelar aos jogadores</button>`}</p></div>
+     ${col === "missoes" ? camposMissao(x) : camposLugar(x)}
+     ${blocoMestre(col, id)}`);
+  autoSalvar($("#sheetBody"), (campos) => {
+    const pub = x.revelado && publicos(col).find((p) => p.id === id);
+    return pub ? db.salvar(db.CATALOGOS[col].publica, id, campos, pub, st.eu.nome) : db.salvarCatalogo(st.chave, col, id, campos);
+  });
+  ligarBlocoMestre(col, id);
+  $("#btnRevelar")?.addEventListener("click", async (e) => { e.target.disabled = true; await revelarItem(col, id); });
+}
+
+// ---------- PDF ----------
+// Usa só as listas públicas, as mesmas que os jogadores leem: nem o PDF baixado pelo mestre tem o catálogo ou os segredos.
+function sheetPdf() {
+  const link = new URL("./pdf.html?v=1.2.0", location.href);
+  link.hash = encodeURIComponent(JSON.stringify({ firebase: st.cfg.firebase, campanha: st.cfg.campanha || CAMPANHA_PADRAO }));
+  setSheet("Baixar o diário", "", `<div class="painel">
+      <h3>Diário em PDF</h3>
+      <p>Um arquivo só com o diário, as missões, os NPCs e os lugares que os jogadores já conhecem, com os retratos e as anotações.${ehMestre() ? " Os segredos e o que está oculto não entram." : ""}</p>
+      <div class="acoes"><button class="btn pri" id="gerarPdf">Baixar PDF</button></div>
+      <p style="margin:0">Não baixou? <a href="${esc(link.href)}" target="_blank" rel="noopener">Abra em outra aba</a> e baixe por lá.</p>
+    </div>`);
+  $("#gerarPdf").onclick = async (e) => {
+    const b = e.target;
+    b.disabled = true;
+    b.textContent = "Montando o PDF...";
+    try {
+      const { baixarPdf } = await import("./pdf.js?v=1.2.0");
+      const { semRetrato } = await baixarPdf(st, db.lerNotas);
+      toast(semRetrato ? `PDF pronto. ${semRetrato} retratos não puderam entrar.` : "PDF pronto.");
+    } catch (err) {
+      console.error(err);
+      toast("Não consegui montar o PDF.");
+    }
+    b.disabled = false;
+    b.textContent = "Baixar PDF";
+  };
+}
+
 function sheetNpc() {
   const s = st.sheet;
-  const cat = st.catalogo.find((x) => x.id === s.id);
+  const cat = st.cat.npcs.find((x) => x.id === s.id);
   const pub = st.npcs.find((x) => x.id === s.id);
   const n = s.tipo === "cat" ? cat : pub;
   if (!n || (s.tipo === "npc" && n.apagado)) return fecharSheet(); // o mestre ocultou enquanto a ficha estava aberta
@@ -821,12 +995,12 @@ function sheetNpc() {
         </div>
       </div>
     </div>
-    <label class="campo"><span>Quem é</span><input class="input" data-campo="papel" value="${esc(n.papel)}" placeholder="Ex.: Batedora anã, mercador..."></label>
+    <label class="campo"><span>Quem é</span><input class="input" data-campo="papel" value="${esc(n.papel)}" placeholder="Ex.: Capitã da guarda, mercador..."></label>
     <div class="duas">
       <label class="campo"><span>Onde encontrar</span><input class="input" data-campo="local" value="${esc(n.local)}"></label>
-      <label class="campo"><span>Grupo</span><select data-campo="grupo">${GRUPOS.map((g) => `<option ${n.grupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
+      <label class="campo"><span>Grupo</span><select data-campo="grupo">${gruposVisiveis(n.grupo).map((g) => `<option ${n.grupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
     </div>
-    <label class="campo"><span>Facção</span><input class="input" data-campo="faccao" value="${esc(n.faccao)}" placeholder="Ex.: Enclave Esmeralda"></label>
+    <label class="campo"><span>Facção</span><input class="input" data-campo="faccao" value="${esc(n.faccao)}" placeholder="Ex.: Guilda dos mercadores"></label>
     <label class="campo"><span>O que sabemos</span><textarea data-campo="texto" rows="6" placeholder="Aparência, o que disse, o que prometeu...">${esc(n.texto)}</textarea>
       <small class="dica">Todo mundo pode editar. Salva sozinho ao sair do campo.</small></label>
     ${mestre ? `<label class="campo segredo"><span>🔒 Segredo do mestre</span><textarea id="fSegredo" rows="5" placeholder="Só você vê isto.">${esc(cat?.segredo || "")}</textarea><small class="dica">Fica no catálogo protegido pela sua senha.</small></label>` : ""}
@@ -844,22 +1018,20 @@ function sheetNpc() {
   const salvarFn = async (campos) => {
     if (s.tipo === "npc") {
       await db.salvar("npcs", n.id, campos, n, st.eu.nome);
-      if (mestre && cat) await db.salvarCatalogo(st.chave, n.id, campos);
+      if (mestre && cat) await db.salvarCatalogo(st.chave, "npcs", n.id, campos);
     } else {
-      await db.salvarCatalogo(st.chave, n.id, campos);
+      await db.salvarCatalogo(st.chave, "npcs", n.id, campos);
       if (cat?.revelado && pub) await db.salvar("npcs", n.id, campos, pub, st.eu.nome);
     }
   };
   autoSalvar($("#sheetBody"), salvarFn);
   $("#fSegredo")?.addEventListener("change", async (e) => {
-    await db.salvarCatalogo(st.chave, n.id, { segredo: e.target.value, ...(cat ? {} : db.camposPublicos(n)) });
+    await db.salvarCatalogo(st.chave, "npcs", n.id, { segredo: e.target.value, ...(cat ? {} : db.camposPublicos("npcs", n)) });
     $("#salvoGeral").classList.add("on");
     setTimeout(() => $("#salvoGeral")?.classList.remove("on"), 1400);
   });
   $("#btnRevelar")?.addEventListener("click", async () => {
-    await db.revelar(st.chave, n, st.eu.nome);
-    aviso(`Novo NPC no diário: ${n.nome}`);
-    toast(`${n.nome} agora aparece para os jogadores.`);
+    await revelarItem("npcs", n.id);
     st.sheet = { tipo: "npc", id: n.id };
     abrirSheet(st.sheet);
   });
@@ -887,8 +1059,8 @@ function menuNpc(e, n, salvarFn) {
   itens.push(["link", "🔗 Colar link de imagem"]);
   if (n.retrato) itens.push(["semRetrato", "✖ Remover retrato"]);
   if (st.obr) itens.push(["vincular", "📍 Vincular ao token selecionado"]);
-  if (ehMestre() && st.chave && st.sheet?.tipo === "npc" && st.catalogo.some((c) => c.id === n.id)) itens.push(["ocultar", "🙈 Ocultar dos jogadores"]);
-  if (!ehMestre() || !st.catalogo.some((c) => c.id === n.id)) if (st.sheet?.tipo === "npc") itens.push(["lixeira", "🗑 Mover para a lixeira"]);
+  if (ehMestre() && st.chave && st.sheet?.tipo === "npc" && st.cat.npcs.some((c) => c.id === n.id)) itens.push(["ocultar", "🙈 Ocultar dos jogadores"]);
+  if (!ehMestre() || !st.cat.npcs.some((c) => c.id === n.id)) if (st.sheet?.tipo === "npc") itens.push(["lixeira", "🗑 Mover para a lixeira"]);
 
   const m = document.createElement("div");
   m.className = "menu";
@@ -938,8 +1110,7 @@ async function acaoNpc(acao, n, salvarFn) {
     });
     toast(`Token vinculado a ${n.nome}. Clique com o botão direito nele para abrir a ficha.`);
   } else if (acao === "ocultar") {
-    await db.ocultar(st.chave, n, n, st.eu.nome);
-    toast(`${n.nome} foi ocultado dos jogadores.`);
+    await ocultarItem("npcs", n.id);
     abrirSheet({ tipo: "cat", id: n.id });
   } else if (acao === "lixeira") {
     await db.salvar("npcs", n.id, { apagado: true }, n, st.eu.nome);
@@ -971,7 +1142,7 @@ function mostrarSetup(forcar = false) {
   const el = $("#setup");
   if (st.cfg?.firebase && !forcar) { el.hidden = true; return; }
   if (!ehMestre()) {
-    el.innerHTML = `<h2>Diário da Fuga</h2><p>O mestre ainda não conectou o diário desta sala. Assim que ele configurar, o diário aparece aqui sozinho.</p>`;
+    el.innerHTML = `<h2>Diário da Campanha</h2><p>O mestre ainda não conectou o diário desta sala. Assim que ele configurar, o diário aparece aqui sozinho.</p>`;
     el.hidden = false;
     return;
   }
