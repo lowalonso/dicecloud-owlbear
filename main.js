@@ -2,11 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.2.0";
-import { createSync } from "./ddp.js?v=2.2.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.2.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.2.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.2.0";
+} from "./dicecloud.js?v=2.2.1";
+import { createSync } from "./ddp.js?v=2.2.1";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.2.1";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.2.1";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.2.1";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -635,7 +635,7 @@ async function efeitoDe(a, isSpell) {
       nome: a.name, danos: a.damages, ataque: a.attackBonus != null, magia: isSpell,
       alcance: a.range || "", texto: `${a.summary || ""} ${a.description || ""}`,
     });
-    const receita = ehLaminaPsi(a) ? await receitaLaminaPsi(caster, alvos[0]) : receitaPara(info);
+    const receita = ehLaminaPsi(a) ? await receitaLaminaPsi(caster, alvos[0], a.name) : receitaPara(info);
     // Magia de área com centro num ponto (Escuridão, Bola de Fogo, Névoa…): o jogador mira no mapa.
     // Cone e cubo (Mãos Flamejantes, Onda Trovejante): sai do conjurador na direção que ele escolher.
     let rec = receita;
@@ -798,7 +798,7 @@ function modDaArma(a) {
   const forc = mod(/^str|^for/i), des = mod(/^dex|^des/i);
   const nome = baseArma(a.name);
   if (/bow|crossbow|sling|blowgun|dart|arco|besta|funda|zarabatana|dardo/i.test(nome)) return des;
-  if (/rapier|dagger|scimitar|shortsword|whip|rapieira|adaga|cimitarra|espada curta|chicote|psychic blade|l[aâ]mina ps[ií]quica/i.test(nome)) return Math.max(forc, des);
+  if (a.psi || /rapier|dagger|scimitar|shortsword|whip|rapieira|adaga|cimitarra|espada curta|chicote|psychic blade|l[aâ]mina ps[ií]quica/i.test(nome)) return Math.max(forc, des);
   return forc;
 }
 async function aplicarMaestria(a, acertou) {
@@ -1322,7 +1322,14 @@ function ecoCard(s) {
 const RE_LAMINA_PSI = /psychic blade|l[aâ]mina ps[ií]quica/i;
 const RE_SUSSURROS = /psychic whispers|sussurros ps[ií]quicos/i;
 const RE_REFORCO = /psi-?bolstered knack|refor[cç]o psi[oô]nico/i;
-const ehLaminaPsi = (a) => a.attackBonus != null && RE_LAMINA_PSI.test(a.name);
+const ehLaminaPsi = (a) => a.attackBonus != null && (a.psi || RE_LAMINA_PSI.test(a.name)); // psi: marcado por garantirPsi, para nomes próprios
+/** O jogador pode rebatizar as lâminas na ficha: vale o título em negrito do poder que dá 1d6 psíquico ("" = nome do livro). */
+function nomeDasLaminas(s) {
+  for (const f of s.features) for (const [, nome, corpo] of `${f.summary}\n${f.description}`.matchAll(/\*\*([^*]+?)[.:]?\*\*([^*]*)/g)) {
+    if (/1?d6[^.]*(ps[ií]quic|psychic)/i.test(corpo)) return RE_LAMINA_PSI.test(nome) || /l[aâ]minas ps[ií]quicas/i.test(nome) ? "" : nome.trim();
+  }
+  return "";
+}
 const ehLaminaDaAlma = (s) => nivelLadino(s) >= 3 && [...s.features, ...s.actions, ...s.classes].some((x) => /soulknife|l[aâ]mina da alma|psychic blades?|l[aâ]minas? ps[ií]quicas?/i.test(x.name || ""));
 const recursoPsi = (s) => (ehLaminaDaAlma(s) && s.resources.find((r) => /psionic|psychic energy|psi[oô]nic/i.test(`${r.key} ${r.name}`))) || null;
 const recursoSussurro = (s) => s.resources.find((r) => r.key === "psychicWhispersFree");
@@ -1345,11 +1352,18 @@ function garantirPsi(s, id) {
   };
   acaoLocal(RE_ARDILOSA, "ardilosa", "Cunning Action");
   acaoLocal(RE_MIRA, "mira", "Steady Aim");
+  const proprio = nomeDasLaminas(s);
+  const nomeDe = (bonus) => (proprio ? `${proprio}${bonus ? " (ação bônus)" : ""}` : bonus ? "Psychic Blade (second blade)" : "Psychic Blade");
+  for (const a of s.actions) {
+    if (a.attackBonus == null || !(RE_LAMINA_PSI.test(a.name) || a.damages[0]?.damageType === "psychic")) continue;
+    a.psi = true;
+    if (proprio && RE_LAMINA_PSI.test(a.name)) a.name = nomeDe(a.actionType === "bonus");
+  }
   if (s.actions.some(ehLaminaPsi)) return;
   const mod = Math.max(modDe(s, "strength"), modDe(s, "dexterity"));
-  const lamina = (name, actionType, dado) => ({ id: `local-lamina-${dado}-${id}`, usesUsed: 0, reset: "", consumes: [], name, actionType, summary: "", description: "", usesTotal: 0,
+  const lamina = (name, actionType, dado) => ({ id: `local-lamina-${dado}-${id}`, usesUsed: 0, reset: "", consumes: [], name, actionType, summary: "", description: "", usesTotal: 0, psi: true,
     attackBonus: mod + profDe(s), damages: [{ amount: `${dado}${mod ? fmtMod(mod).replace("−", "-") : ""}`, notation: `${dado}${mod ? fmtMod(mod).replace("−", "-") : ""}`, damageType: "psychic" }] });
-  s.actions.push(lamina("Psychic Blade", "attack", "1d6"), lamina("Psychic Blade (second blade)", "bonus", "1d4"));
+  s.actions.push(lamina(nomeDe(false), "attack", "1d6"), lamina(nomeDe(true), "bonus", "1d4"));
 }
 const RE_MIRA = /^(steady aim|mira firme)$/i;
 async function miraFirme(a) {
@@ -1358,8 +1372,9 @@ async function miraFirme(a) {
   buffsAtivos.push({ nome: "Mira Firme", ...prazo(6), vantagem: true, umaVez: true, qualquerAtaque: true, alvo: null });
   render();
 }
-/** Embers: de perto a lâmina corta; de longe é arremessada (até 18 m, 36 m com desvantagem). */
-async function receitaLaminaPsi(caster, alvo) {
+/** Embers: de perto a lâmina corta; de longe é arremessada (até 18 m, 36 m com desvantagem). Cartas são sempre arremessadas, em leque. */
+async function receitaLaminaPsi(caster, alvo, nome) {
+  if (/\bcartas?\b|baralho|\bcards?\b/i.test(nome)) return { kind: "proj", id: "generic.ranged_spell.overcharged_sphere.purple", copies: 3, then: { id: "generic.healing.purple", radius: 2.5 } };
   const perto = !caster || !alvo || quadrados(caster.position, alvo.position, await OBR.scene.grid.getDpi()) <= Math.max(1, (tamanhoToken(caster) + tamanhoToken(alvo)) / 2);
   return perto ? { kind: "golpe", id: "generic.weapon_attacks.melee.single.dagger", impacto: "generic.healing.purple" }
     : { kind: "proj", id: "generic.ranged_spell.overcharged_sphere.purple" };
@@ -1422,7 +1437,7 @@ function psiCard(s) {
       : linha(`Reforço Psiônico: falhou numa perícia em que é proficiente? O botão de somar 1${dado} aparece aqui.`),
     linha(`Sussurros Psíquicos: telepatia com até ${profDe(s)} criaturas por 1${dado} horas. ${livre && poolValue(livre) > 0 ? "Este uso é grátis." : "Gasta 1 dado."}`,
       el("button", { class: "use-btn", text: "Usar", disabled: n <= 0 && !(livre && poolValue(livre) > 0), onclick: sussurros })),
-    el("p", { class: "desc", text: "Lâminas psíquicas nas armas abaixo: 1d6 na ação, e a 2ª lâmina (1d4) na ação bônus. De perto ou arremessadas até 18 m." }));
+    el("p", { class: "desc", text: `${nomeDasLaminas(s) || "Lâminas psíquicas"} nas armas abaixo: 1d6 na ação, e o 2º ataque (1d4) na ação bônus. De perto ou à distância, até 18 m.` }));
 }
 
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
