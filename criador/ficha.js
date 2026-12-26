@@ -137,8 +137,8 @@ function montarArquivo(e, agora = new Date()) {
 
 // ---------- Das escolhas do criador para o arquivo ----------
 
-const RESISTENCIAS = { Dwarf: ["poison"], Aasimar: ["necrotic", "radiant"], Kalashtar: ["psychic"], Warforged: ["poison"], Dhampir: ["necrotic"], Flamekin: ["fire"], Rimekin: ["cold"], Earthen: ["poison"], Forsaken: ["necrotic"], Mechagnome: ["poison"], Vulpera: ["fire"] };
-const RESISTE_OPCAO = { Ácido: "acid", Elétrico: "lightning", Fogo: "fire", Frio: "cold", Veneno: "poison", Abissal: "poison", Ctônico: "necrotic", Infernal: "fire" };
+const RESISTENCIAS = { Dwarf: ["poison"], Aasimar: ["necrotic", "radiant"], Kalashtar: ["psychic"], Warforged: ["poison"], Dhampir: ["necrotic"], Flamekin: ["fire"], Rimekin: ["cold"], Earthen: ["poison"], Forsaken: ["necrotic"], Mechagnome: ["poison"], Vulpera: ["fire"], Duergar: ["poison"], "Sea Elf": ["cold"], Githyanki: ["psychic"], Githzerai: ["psychic"], "Shadar-kai": ["necrotic"], Triton: ["cold"], "Yuan-ti": ["poison"], Autognome: ["poison"], Plasmoid: ["acid", "poison"] };
+const RESISTE_OPCAO = { Ar: "lightning", Água: "acid", Ácido: "acid", Elétrico: "lightning", Fogo: "fire", Frio: "cold", Veneno: "poison", Abissal: "poison", Ctônico: "necrotic", Infernal: "fire" };
 const ESCOLA = { A: "abjuration", C: "conjuration", D: "divination", E: "enchantment", V: "evocation", I: "illusion", N: "necromancy", T: "transmutation" };
 const SAVE = { str: "strength", dex: "dexterity", con: "constitution", int: "intelligence", wis: "wisdom", cha: "charisma" };
 const limpo = (s) => s.replace(/\*\*|[~*]/g, "");
@@ -173,7 +173,7 @@ function pecaMagia([pt, en, nivel, , esc, tempo, alc, dur, ef], atr, sempre) {
 function montarFicha(e, agora = new Date()) {
   const k = calcular(e), R = k.c;
   const lista = (kind, nomes) => nomes.filter(Boolean).map((n, i) => treino(kind, n[0].toUpperCase() + n.slice(1), `${kind}Treino${i + 1}`));
-  const resist = [...(RESISTENCIAS[e.raca] || []), RESISTE_OPCAO[["Dragonborn", "Tiefling"].includes(e.raca) ? e.opcao.split(" ")[0] : ""]].filter(Boolean);
+  const resist = [...(RESISTENCIAS[e.raca] || []), RESISTE_OPCAO[["Dragonborn", "Tiefling", "Genasi"].includes(e.raca) ? e.opcao.split(" ")[0] : ""]].filter(Boolean);
   const poder = ([n, texto, rec, dona = e.classe]) => {
     const f = caracteristica(n, texto);
     if (!rec) return [f];
@@ -188,7 +188,7 @@ function montarFicha(e, agora = new Date()) {
     return [f, recurso(nome, v, total, descanso), ...usa];
   };
   const feats = [];
-  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. ` + (typeof SUB_MAIS === "object" && SUB_MAIS[k.sub[1]] ? SUB_MAIS[k.sub[1]].map(([n, d]) => `\n\n**${n}.** ${d.replace(/~/g, "*")}`).join("") : "Acrescente os poderes de nível 3 do livro.")));
+  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse${typeof SUB_LIVRO === "object" && SUB_LIVRO[`${e.classe}:${k.sub[1]}`] ? ` (${SUB_LIVRO[`${e.classe}:${k.sub[1]}`]})` : ""}. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. ` + (typeof poderesSub === "function" && poderesSub(e.classe, k.sub[1]) ? poderesSub(e.classe, k.sub[1]).map(([n, d]) => `\n\n**${n}.** ${d.replace(/~/g, "*")}`).join("") : "Acrescente os poderes de nível 3 do livro.")));
   if (e.ordem) feats.push(caracteristica(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Treino em armas marciais e em armadura melhor."));
   if (e.estilo) feats.push(caracteristica(`Estilo de luta: ${e.estilo}`, ESTILOS[e.estilo]));
 

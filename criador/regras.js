@@ -147,7 +147,14 @@ const RACA = {
   "Lorwyn Changeling": { e: 1, el: ["deception", "performance"] }, "Lorwyn-Shadowmoor Elf": { e: 1, el: ["insight", "perception", "survival"], t: "Linhagem", o: ["Lorwyn", "Shadowmoor"] },
   Bariaur: { v: 10.5, e: 1, el: ["animalHandling", "arcana", "nature", "survival"] }, Draenei: { t: "Linhagem", o: ["Draenei", "Krokul", "Forjado a Luz", "Man’ari"] },
   Haranir: { fixas: ["nature", "survival"] }, Tauren: { t: "Linhagem", o: ["Mulgore", "Alta Montanha", "Taunka"] }, Troll: { t: "Linhagem", o: ["Amani", "Lançanegra", "Zandalari"] },
-  "Half-Elf": { e: 2 }, Centaur: { v: 12 }, Satyr: { v: 10.5 }, Tortle: { casco: 17 },
+  "Half-Elf": { e: 2 }, "Half-Orc": { fixas: ["intimidation"] }, Bugbear: { fixas: ["stealth"] }, Centaur: { v: 12, e: 1, el: ["animalHandling", "medicine", "nature", "survival"] },
+  Eladrin: { fixas: ["perception"], t: "Estação", o: ["Outono", "Inverno", "Primavera", "Verão"] }, "Sea Elf": { fixas: ["perception"] }, Genasi: { t: "Elemento", o: ["Ar", "Terra", "Fogo", "Água"] },
+  Harengon: { fixas: ["perception"] }, Kenku: { e: 2 }, Lizardfolk: { nat: [13, 1], e: 2, el: ["animalHandling", "medicine", "nature", "perception", "stealth", "survival"] },
+  Satyr: { v: 10.5, fixas: ["performance", "persuasion"] }, "Shadar-kai": { fixas: ["perception"] }, Tabaxi: { fixas: ["perception", "stealth"] },
+  Tortle: { casco: 17, e: 1, el: ["animalHandling", "medicine", "nature", "perception", "stealth", "survival"] }, "Astral Elf": { fixas: ["perception"] }, Autognome: { nat: [13, 1] }, "Thri-kreen": { nat: [13, 1] },
+  "Pallid Elf, Lotusden Halfling": { t: "Qual dos dois", o: ["Elfo pálido", "Halfling Lotusden"] }, "Dragonborn (Fizban)": { t: "Tipo", o: ["Cromático", "Metálico", "De gema"] },
+  Grung: { v: 7.5, fixas: ["perception"] }, Kender: { e: 1, el: ["insight", "investigation", "sleightOfHand", "stealth", "survival"] }, Leonin: { v: 10.5, e: 1, el: ["athletics", "intimidation", "perception", "survival"] },
+  Locathah: { nat: [12, 1], fixas: ["athletics", "perception"] }, Loxodon: { nat: [12, 2] }, Owlin: { fixas: ["stealth"] }, Vedalken: { e: 1 }, Verdan: { fixas: ["persuasion"] },
 };
 
 const mod = (n) => Math.floor((n - 10) / 2);
@@ -194,6 +201,7 @@ function calcular(e) {
     if (tem("Monk") && !e.escudo) op.push([10 + m[1] + m[4], "10 + dexterity.modifier + wisdom.modifier"]);
     if ((e.classe === "Sorcerer" && eSub === "Draconic") || (e.classe === "Bard" && eSub === "Dance" && !e.escudo)) op.push([10 + m[1] + m[5], "10 + dexterity.modifier + charisma.modifier"]);
     if (rx.casco) op.push([rx.casco, String(rx.casco)]);
+    if (rx.nat) op.push([rx.nat[0] + m[rx.nat[1]], `${rx.nat[0]} + ${ATR[rx.nat[1]][0]}.modifier`]);
     [ca, caF] = op.sort((a, b) => b[0] - a[0])[0];
   }
   const caMais = (e.estilo === "Defesa" && !semArm ? 1 : 0) + (rx.ca || 0);
@@ -204,7 +212,7 @@ function calcular(e) {
   const dados = ordemCl.flatMap((cl) => Array(niveis[cl]).fill(cl)).map((cl, i) => [cl, i ? REGRAS[cl].d / 2 + 1 : REGRAS[cl].d]);
   const pv = dados.reduce((s, [, d]) => s + Math.max(1, d + m[2]), 0) + 3 * pvMais;
   let vel = rx.v || 9;
-  if (e.opcao === "Elfo da floresta") vel = 10.5;
+  if (e.opcao === "Elfo da floresta" || (e.raca === "Genasi" && e.opcao === "Ar")) vel = 10.5;
   if (tem("Monk", 2) && semArm && !e.escudo) vel += 3;
   if (arm[5] && at[0] < arm[5]) vel -= 3;
   if (temTal("Anatomia Transmutada") || temTal("Marca da Passagem")) vel += 1.5;
