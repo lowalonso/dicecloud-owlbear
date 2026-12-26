@@ -2,11 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.2.1";
-import { createSync } from "./ddp.js?v=2.2.1";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.2.1";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.2.1";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.2.1";
+} from "./dicecloud.js?v=2.3.0";
+import { createSync } from "./ddp.js?v=2.3.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.3.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.3.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.3.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -506,11 +506,17 @@ function actionCard(a, prefix) {
 function tabAcoes(s) {
   const isAttack = (a) => a.actionType === "attack" || a.attackBonus != null;
   const weapons = s.actions.filter(isAttack);
+  if (ehLaminaDaAlma(s)) { // as lâminas são a arma principal; o golpe desarmado fica por último
+    const ordem = (a) => (ehLaminaPsi(a) ? 0 : RE_DESARMADO.test(a.name) ? 2 : 1);
+    weapons.sort((x, y) => ordem(x) - ordem(y));
+  }
   const others = s.actions.filter((a) => !isAttack(a));
   const out = [hpCard(), tokenStatusLinha()];
   if (temSmite(s)) out.push(smiteCard());
   const fc = furtivoCard(s);
   if (fc) out.push(fc);
+  const sc = surpresaCard(s);
+  if (sc) out.push(sc);
   const ecc = ecoCard(s);
   if (ecc) out.push(ecc);
   const psc = psiCard(s);
@@ -740,10 +746,16 @@ function qtdMaestrias(s) {
 /** Armas que o personagem tem (equipadas primeiro), uma por nome. */
 function armasComMaestria(s) {
   const vistas = new Map();
+  // Fichas do criador anotam as escolhas em "Tipos escolhidos: Adaga (…) e Dardo (…)": valem mesmo sem a arma no inventário.
+  const texto = s.features.map((f) => `${f.summary}\n${f.description}`.match(/Tipos escolhidos:\s*([^\n]+)/i)?.[1]).find(Boolean) || "";
+  for (const parte of texto.replace(/\([^)]*\)/g, "").split(/,|\se\s|\./)) {
+    const b = parte.trim();
+    if (b && maestriaDaArma(b)) vistas.set(tr(b).toLowerCase(), b);
+  }
   for (const a of [...s.actions, ...s.items.flatMap((i) => i.actions)]) {
     if (a.attackBonus == null) continue;
     const b = baseArma(a.name);
-    if (b && maestriaDaArma(a.name) && !vistas.has(b.toLowerCase())) vistas.set(b.toLowerCase(), b);
+    if (b && maestriaDaArma(a.name) && !vistas.has(b.toLowerCase())) { vistas.delete(tr(b).toLowerCase()); vistas.set(b.toLowerCase(), b); }
   }
   return [...vistas.values()];
 }
@@ -1013,6 +1025,9 @@ function mesmoPersonagem(nome) {
 }
 async function aoMudarCombateMesa(meta) {
   const c = meta?.["mesa-do-mestre/combate"];
+  const vez = (x) => `${!!x?.ativo}:${x?.rodada}`, mudouVez = vez(c) !== vez(combateMesa);
+  combateMesa = c || null;
+  if (mudouVez && surpresaManual) { surpresaManual = false; if (sheet) render(); } // rodada nova: volta ao automático
   const antes = emCombate, rodAntes = rodadaMesa;
   const agora = !!c?.ativo;
   if (antes && !agora) ajustarPrazos(false); // usa a rodada em que o combate acabou
@@ -1352,6 +1367,11 @@ function garantirPsi(s, id) {
   };
   acaoLocal(RE_ARDILOSA, "ardilosa", "Cunning Action");
   acaoLocal(RE_MIRA, "mira", "Steady Aim");
+  if (!s.actions.some((a) => RE_DESARMADO.test(a.name))) {
+    const forca = modDe(s, "strength"), dano = Math.max(0, 1 + forca);
+    s.actions.push({ id: `local-desarmado-${id}`, usesUsed: 0, reset: "", consumes: [], name: "Unarmed Strike", actionType: "attack", summary: `Dano fixo de 1 + Força. No lugar do dano, pode agarrar ou empurrar: o alvo resiste com Força ou Destreza, CD ${8 + forca + profDe(s)}.`, description: "", usesTotal: 0, semFurtivo: true,
+      attackBonus: forca + profDe(s), damages: [{ amount: String(dano), notation: null, fixo: dano, damageType: "bludgeoning" }] });
+  }
   const proprio = nomeDasLaminas(s);
   const nomeDe = (bonus) => (proprio ? `${proprio}${bonus ? " (ação bônus)" : ""}` : bonus ? "Psychic Blade (second blade)" : "Psychic Blade");
   for (const a of s.actions) {
@@ -1438,6 +1458,33 @@ function psiCard(s) {
     linha(`Sussurros Psíquicos: telepatia com até ${profDe(s)} criaturas por 1${dado} horas. ${livre && poolValue(livre) > 0 ? "Este uso é grátis." : "Gasta 1 dado."}`,
       el("button", { class: "use-btn", text: "Usar", disabled: n <= 0 && !(livre && poolValue(livre) > 0), onclick: sussurros })),
     el("p", { class: "desc", text: `${nomeDasLaminas(s) || "Lâminas psíquicas"} nas armas abaixo: 1d6 na ação, e o 2º ataque (1d4) na ação bônus. De perto ou à distância, até 18 m.` }));
+}
+
+// ---------- Bugbear: Ataque Surpresa (+2d6 em cada acerto contra quem ainda não teve turno no combate) e Braços Longos ----------
+const temSurpresa = (s) => temTraco(s, /^(surprise attack|ataque surpresa)$/i);
+const temBracosLongos = (s) => temTraco(s, /^(long-?limbed|bra[cç]os longos)$/i);
+let combateMesa = null; // combate da Mesa do Mestre: { ativo, rodada, atual, ordem }
+let surpresaManual = false; // sem o combate da Mesa, quem diz que o alvo ainda não agiu é o jogador
+/** Pela Mesa: 1ª rodada e a vez do alvo ainda não chegou. Alvo fora da ordem conta como já agiu. */
+function alvoNaoAgiu(alvo) {
+  const c = combateMesa;
+  if (!c?.ativo || (Number(c.rodada) || 1) > 1 || !alvo) return false;
+  const ordem = [...(c.ordem || [])].sort((a, b) => (b.ini ?? -99) - (a.ini ?? -99) || (b.des ?? 0) - (a.des ?? 0) || String(a.k).localeCompare(String(b.k)));
+  const dele = ordem.findIndex((x) => x.itemId === alvo.id);
+  return dele >= 0 && dele > ordem.findIndex((x) => x.k === c.atual);
+}
+function surpresaCard(s) {
+  const surpresa = temSurpresa(s), bracos = temBracosLongos(s);
+  if (!surpresa && !bracos) return null;
+  const sozinho = !!combateMesa?.ativo && (Number(combateMesa.rodada) || 1) === 1;
+  return el("div", { class: `card smite${surpresa && (surpresaManual || sozinho) ? " armada" : ""}` },
+    surpresa && el("b", { text: "💥 Ataque Surpresa (2d6)" }),
+    surpresa && el("p", { class: "desc", text: surpresaManual
+      ? "Ligado: +2d6 em cada acerto. Desligue quando os alvos já tiverem agido."
+      : sozinho ? "1ª rodada: +2d6 entra sozinho em cada acerto contra quem ainda não teve turno."
+      : "Entra sozinho na 1ª rodada do combate da Mesa. Sem ela, ligue se o alvo ainda não agiu." }),
+    surpresa && el("button", { class: surpresaManual ? "chip-btn" : sozinho ? "chip-btn" : "use-btn", text: surpresaManual ? "Desligar" : "O alvo ainda não agiu", onclick: () => { surpresaManual = !surpresaManual; render(); } }),
+    bracos && el("p", { class: "desc", text: "🦾 Braços Longos: no seu turno, seus golpes corpo a corpo alcançam 1,5 m a mais (3 m com adaga ou soco)." }));
 }
 
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
@@ -1810,6 +1857,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
   const anota = (o, rotulo) => { if (o && typeof o.total === "number") partes.push({ total: o.total, rotulo }); };
   let cura = false;
   for (const d of a.damages) {
+    if (d.fixo) partes.push({ total: d.fixo, rotulo: damagePt(d.damageType) }); // golpe desarmado: dano sem dado
     if (!d.notation) continue;
     const ehCura = d.damageType === "healing" || d.damageType === "temporary";
     cura ||= ehCura;
@@ -1859,7 +1907,14 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
       const o = await rollDice(`${x.nome} (dano ${damagePt(x.dano.damageType)})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados(x.dano.notation) : x.dano.notation);
       anota(o, `${damagePt(x.dano.damageType)} (${x.nome})`);
     }
-    if (!isSpell && furtivoArmado) {
+    if (atk && !cura && temSurpresa(sheet) && (surpresaManual || alvoNaoAgiu((await alvosAtuais())[0]))) {
+      if (fx) enviar(instrucoesBuff("Ataque Surpresa", fx.caster, fx.alvo, 200), "ataque surpresa").catch(() => {});
+      const tipo = a.damages.find((d) => d.damageType && d.damageType !== "healing")?.damageType || "";
+      const o = await rollDice(`Ataque Surpresa (dano${tipo ? " " + damagePt(tipo) : ""})${critico ? " · CRÍTICO" : ""}`, critico ? dobrarDados("2d6") : "2d6");
+      anota(o, `${damagePt(tipo) || "dano"} (Ataque Surpresa)`);
+    }
+    if (!isSpell && furtivoArmado && a.semFurtivo) setTimeout(() => setStatus("O Ataque Furtivo não vale com golpe desarmado: continua armado."), 3800);
+    else if (!isSpell && furtivoArmado) {
       furtivoArmado = false;
       furtivoUsadoEm = Date.now();
       if (fx) enviar(instrucoesBuff("Ataque Furtivo", fx.caster, fx.alvo, 300), "ataque furtivo").catch(() => {});
@@ -2876,7 +2931,7 @@ async function loadSheet({ silent = false } = {}) {
     if (fichaCarregada && fichaCarregada !== id) {
       buffsAtivos = []; smite = null; furtivoArmado = false; arcanoArmado = null; arcanoPendente = null;
       laminaArmada = null; laminaPendente = null; ataquePendente = null; editandoMaestria = false;
-      ecoToken = null; origemEco = false; ultimoTeste = null;
+      ecoToken = null; origemEco = false; ultimoTeste = null; surpresaManual = false;
     }
     fichaCarregada = id;
     sheet = parseCreature(JSON.parse(text));
@@ -3066,9 +3121,21 @@ function setupUi() {
   }
 }
 
+/** O Owlbear guarda a versão com que a sala abriu: se já saiu outra, oferece trocar sem recarregar a sala. */
+async function avisarVersaoNova() {
+  const minha = new URL(import.meta.url).searchParams.get("v");
+  const { version } = await (await fetch(`./manifest.json?t=${Date.now()}`, { cache: "no-store" })).json();
+  const num = (v) => String(v).split(".").reduce((t, x) => t * 1000 + Number(x), 0);
+  if (!minha || !(num(version) > num(minha))) return;
+  $("versaoNova").replaceChildren(el("span", { class: "desc", text: `Saiu a versão ${version} (esta é a ${minha}).` }),
+    el("button", { class: "use-btn", text: "Atualizar", onclick: () => { const u = new URL(location.href); u.searchParams.set("v", version); location.replace(u); } }));
+  $("versaoNova").hidden = false;
+}
+
 setupUi();
 render();
 loadSheet();
+avisarVersaoNova().catch(() => {});
 // Recarrega sozinha para acompanhar mudanças feitas no DiceCloud.
 setInterval(() => { if (!document.hidden) loadSheet({ silent: true }); }, REFRESH_MS);
 

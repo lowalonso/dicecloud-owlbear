@@ -113,7 +113,14 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 - **Reforço Psiônico**: depois de rolar uma perícia proficiente, o cartão oferece somar o dado, que só é gasto se o teste passar.
 - **Sussurros Psíquicos**: escolhe os alvos, rola as horas e usa primeiro o uso grátis do descanso longo.
 - **Mira Firme**: vantagem no próximo ataque.
+- **Ação Ardilosa** com Disparada, Desengajar e Esconder (rola Furtividade), e **Golpe Desarmado** se a ficha não tiver um. As lâminas aparecem primeiro na lista de armas.
+- **Bugbear**: o Ataque Surpresa (+2d6 por acerto) entra sozinho na 1ª rodada do combate da Mesa contra quem ainda não teve turno. Fora dela, há um botão.
+- **Maestria**: as escolhas anotadas pelo criador ("Tipos escolhidos") valem mesmo sem a arma no inventário.
 - O que a ficha não tiver (dados, lâminas, ações) a extensão completa com contadores locais.
+
+## Versão nova
+
+O Owlbear guarda a versão com que a sala abriu. Se sair outra, o painel avisa e o botão **Atualizar** troca na hora.
 
 ## XP e inspiração
 

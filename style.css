@@ -384,3 +384,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .pergunta { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
 .pergunta .card { display: grid; gap: 10px; width: 100%; max-width: 320px; background: var(--bg); box-shadow: var(--shadow); }
 .pergunta h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; }
+
+/* Aviso de versão nova da extensão */
+.versao-nova { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.versao-nova[hidden] { display: none; }
