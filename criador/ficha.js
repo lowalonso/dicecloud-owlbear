@@ -236,7 +236,7 @@ function montarFicha(e, agora = new Date()) {
       ...lista("language", k.idiomas),
     ] },
     antecedente: { nome: `Background: ${k.bg.n}`, bonus: Object.fromEntries(e.bonus.map((b, i) => [ATR[i][0], b]).filter((x) => x[1])), pecas: [
-      ...lista("tool", [k.bg.f, R.fer]),
+      ...lista("tool", [k.bg.f, ...(R.fer || "").split(", ")]),
       ...k.tal.map((t) => caracteristica(t.n, t.d ? t.d[0].toUpperCase() + t.d.slice(1) + "." : "Talento de origem.")),
       ...(k.talentos.some((t) => t.startsWith("Alerta")) ? [efeito("Alerta", "add", "initiative", "proficiencyBonus")] : []),
       ...(e.historia ? [{ type: "note", name: "História", description: { text: e.historia } }] : []),
