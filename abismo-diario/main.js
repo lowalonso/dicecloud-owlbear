@@ -1,11 +1,12 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import * as db from "./db.js?v=1.2.0";
+import * as db from "./db.js?v=1.3.0";
 import {
   ID, META_CONFIG, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, PENDENTE_KEY,
   TIPOS_DIARIO, ATITUDES, STATUS_NPC, STATUS_MISSAO, GRUPOS,
   esc, formatar, resumo, iniciais, corDoNome, quando, ms, sha256, lerConfig, normalizar,
-  GRUPOS_NEUTROS, CATEGORIAS_MISSAO, categoriaDa, TIPOS_LUGAR, MESA_VIAGEM, MESA_FIREBASE, CAMPANHA_PADRAO,
-} from "./util.js?v=1.2.0";
+  GRUPOS_NEUTROS, CATEGORIAS_MISSAO, categoriaDa, encerrada, xpGanho, xpTotal, xpTexto, TIPOS_LUGAR, MESA_VIAGEM, MESA_FIREBASE, CAMPANHA_PADRAO,
+} from "./util.js?v=1.3.0";
+import { versaoNova, trocarPara } from "./versao.js?v=1.3.0";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -94,6 +95,10 @@ function duploToque(btn, rotulo, acao) {
 
 // ---------- Inicialização ----------
 async function iniciar() {
+  const nova = await versaoNova();
+  if (nova && trocarPara(nova)) return;
+  setInterval(avisarVersao, 15 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => !document.hidden && avisarVersao());
   if (OBR.isAvailable) {
     st.obr = true;
     document.body.classList.add("in-obr");
@@ -131,6 +136,15 @@ async function iniciar() {
   ligarEventos();
   atualizarTopo();
   render();
+}
+
+// Com o painel aberto não troca sozinho, para não apagar o que alguém está escrevendo.
+async function avisarVersao() {
+  const nova = await versaoNova();
+  if (!nova) return;
+  const b = $("#versao");
+  b.hidden = false;
+  b.onclick = () => { if (!trocarPara(nova)) toast("Recarregue a página do Owlbear para usar a versão nova."); };
 }
 
 function aplicarTema(t) {
@@ -233,6 +247,81 @@ async function ocultarItem(tipo, id) {
   const pub = publicos(tipo).find((x) => x.id === id);
   await db.ocultar(st.chave, tipo, id, pub, st.eu.nome);
   toast(`${nomeDo(tipo, pub)} saiu da vista dos jogadores. O que eles escreveram continua guardado.`);
+}
+
+const lerXp = (v) => { const n = Math.round(Number(v)); return String(v).trim() !== "" && n >= 0 ? n : null; };
+
+/** Encerra a missão e grava o XP que cada personagem ganhou. O total é sempre somado das missões, nunca acumulado. */
+async function encerrarMissao(id, status, xp) {
+  const m = st.missoes.find((x) => x.id === id);
+  await db.salvar("missoes", id, { status, xpGanho: xp }, m, st.eu.nome);
+  const ganho = xp ? ` +${xpTexto(xp)} para cada um.` : "";
+  aviso(`${status === "concluida" ? "Missão concluída" : "Missão falhou"}: ${m.titulo}.${ganho}`);
+  toast(`${status === "concluida" ? "Concluída" : "Falhou"}.${ganho || " Sem XP."}`);
+}
+
+async function reabrirMissao(id) {
+  const m = st.missoes.find((x) => x.id === id);
+  await db.salvar("missoes", id, { status: "ativa", xpGanho: null }, m, st.eu.nome);
+  toast(m.xpGanho ? `Missão reaberta. Os ${xpTexto(m.xpGanho)} saíram do total.` : "Missão reaberta.");
+}
+
+/** XP e encerramento, só para o mestre. Os jogadores veem antes o XP de completar; o de falha, só depois que ela falha. */
+function blocoXp(id) {
+  if (!ehMestre()) return "";
+  const pub = st.missoes.find((x) => x.id === id && !x.apagado);
+  const c = st.cat.missoes.find((x) => x.id === id);
+  if (pub && encerrada(pub)) {
+    return `<div class="painel xp"><h3>${STATUS_MISSAO[pub.status].nome}</h3>
+      <label class="campo"><span>XP que cada personagem ganhou</span><input class="input" id="fXpGanho" type="number" min="0" step="1" inputmode="numeric" value="${esc(pub.xpGanho ?? "")}" placeholder="0"></label>
+      <div class="acoes"><button class="btn mini" id="btnReabrir">Reabrir missão</button></div>
+      <p>Reabrir tira esse XP do total.</p></div>`;
+  }
+  return `<div class="painel xp"><h3>XP da missão</h3>
+    <label class="campo"><span>Para cada personagem, ao concluir</span><input class="input" id="fXp" type="number" min="0" step="1" inputmode="numeric" value="${esc(pub?.xp ?? c?.xp ?? "")}" placeholder="0">
+      <small class="dica">Os jogadores veem este valor assim que a missão é revelada.</small></label>
+    ${pub ? `<div class="acoes"><button class="btn mini pri" id="btnConcluir">✓ Concluir</button><button class="btn mini perigo" id="btnFalhar">✗ Falhou</button></div>
+    <div id="falha" hidden><label class="campo"><span>XP para cada um, mesmo falhando (eles só veem depois)</span><input class="input" id="fXpFalha" type="number" min="0" step="1" inputmode="numeric" value="0"></label>
+      <div class="acoes"><button class="btn mini perigo" id="btnConfirmaFalha">Confirmar falha</button></div></div>` : `<p>Revele a missão para poder concluir ou falhar.</p>`}</div>`;
+}
+
+function ligarBlocoXp(id) {
+  const pub = st.missoes.find((x) => x.id === id);
+  const c = st.cat.missoes.find((x) => x.id === id);
+  const tentar = (b, fn) => $(b)?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try { await fn(); } catch (err) { console.error(err); toast("Não consegui salvar. Verifique a conexão."); }
+    if (e.target.isConnected) e.target.disabled = false;
+  });
+  const valido = (sel) => {
+    const el = $(sel), n = el.value.trim() === "" && !el.validity.badInput ? 0 : lerXp(el.value);
+    if (n === null) toast("Use um número de XP, a partir de zero.");
+    return n;
+  };
+  $("#fXp")?.addEventListener("change", async () => {
+    const xp = valido("#fXp");
+    if (xp === null) return;
+    if (c) await db.salvarCatalogo(st.chave, "missoes", id, { xp });
+    if (pub && !pub.apagado) await db.salvar("missoes", id, { xp }, pub, st.eu.nome);
+    toast("XP salvo.");
+  });
+  $("#fXpGanho")?.addEventListener("change", async () => {
+    const xp = valido("#fXpGanho");
+    if (xp === null) return;
+    await db.salvar("missoes", id, { xpGanho: xp }, pub, st.eu.nome);
+    toast("XP corrigido.");
+  });
+  tentar("#btnConcluir", async () => { const xp = valido("#fXp"); if (xp !== null) await encerrarMissao(id, "concluida", xp); });
+  $("#btnFalhar")?.addEventListener("click", () => abrirFalha());
+  tentar("#btnConfirmaFalha", async () => { const xp = valido("#fXpFalha"); if (xp !== null) await encerrarMissao(id, "falhou", xp); });
+  tentar("#btnReabrir", () => reabrirMissao(id));
+  if (st.sheet.falhar) { delete st.sheet.falhar; abrirFalha(); }
+}
+
+function abrirFalha() {
+  $("#falha").hidden = false;
+  $("#fXpFalha").focus();
+  $("#fXpFalha").select();
 }
 
 /** Segredo e Ocultar, nas fichas públicas de lugares e missões que vieram do catálogo. */
@@ -467,13 +556,15 @@ function renderMissoes(el) {
     return;
   }
   let atual = null;
-  el.innerHTML = itens.map((m) => {
+  const total = xpTotal(st.missoes);
+  const placar = total ? `<div class="xp-total"><span>XP ganho em missões</span><b>${xpTexto(total)}</b><small>por personagem</small></div>` : "";
+  el.innerHTML = placar + itens.map((m) => {
     const s = STATUS_MISSAO[m.status] || STATUS_MISSAO.ativa;
     const sec = secao(m);
     const cab = atual !== sec ? `<div class="grupo-titulo">${titulos[sec]}</div>` : "";
     atual = sec;
     return `${cab}<button class="card ${sec === 0 ? "principal" : ""}" data-id="${m.id}">
-      <div class="linha">${chipCor(s.nome, s.cor)}${sec > 1 ? `<span>${CATEGORIAS_MISSAO[categoriaDa(m)]}</span>` : ""}${m.origem ? `<span>de ${esc(m.origem)}</span>` : ""}</div>
+      <div class="linha">${chipCor(s.nome, s.cor)}${sec > 1 ? `<span>${CATEGORIAS_MISSAO[categoriaDa(m)]}</span>` : ""}${m.origem ? `<span>de ${esc(m.origem)}</span>` : ""}${encerrada(m) ? `<span class="chip xp-chip">+${xpTexto(xpGanho(m))}</span>` : m.xp ? `<span class="chip">vale ${xpTexto(m.xp)}</span>` : ""}</div>
       <h4>${esc(m.titulo || "Sem título")}</h4>
       ${m.recompensa ? `<p class="res">💰 ${esc(m.recompensa)}</p>` : ""}
       ${m.texto ? `<p class="res">${esc(resumo(m.texto, 160))}</p>` : ""}
@@ -496,7 +587,7 @@ function htmlCatalogo() {
   const detalhe = {
     npcs: (n) => [n.grupo, n.papel],
     lugares: (l) => [TIPOS_LUGAR[l.tipoLugar]],
-    missoes: (m) => [CATEGORIAS_MISSAO[categoriaDa(m)], m.revelado && STATUS_MISSAO[m.status]?.nome, m.origem && `de ${m.origem}`],
+    missoes: (m) => [CATEGORIAS_MISSAO[categoriaDa(m)], m.revelado && encerrada(m) ? `ganharam ${xpTexto(xpGanho(m))}` : m.xp != null && xpTexto(m.xp), m.revelado && STATUS_MISSAO[m.status]?.nome, m.origem && `de ${m.origem}`],
   }[tipo];
   let capitulo = "";
   const linha = (x) => {
@@ -505,13 +596,17 @@ function htmlCatalogo() {
     return `${cab}<div class="linha-cat ${x.revelado ? "revelado" : ""}" data-id="${x.id}">
       ${tipo === "npcs" ? `<div class="mini-ret" style="${retratoStyle(x)}">${x.retrato ? "" : esc(iniciais(x.nome))}</div>` : ""}
       <div class="txt" data-abrir="${x.id}"><b>${esc(nomeDo(tipo, x))}</b><small>${esc(detalhe(x).filter(Boolean).join(" · "))}</small></div>
-      ${x.revelado ? `<button class="btn mini" data-ocultar="${x.id}">Ocultar</button>` : `<button class="btn mini pri" data-revelar="${x.id}">Revelar</button>`}
+      ${x.revelado && tipo === "missoes"
+        ? encerrada(x)
+          ? `<button class="btn mini" data-reabrir="${x.id}">Reabrir</button>`
+          : `<div class="par"><button class="btn mini pri" data-concluir="${x.id}">✓ Concluir</button><button class="btn mini perigo" data-falhar="${x.id}">✗ Falhou</button></div>`
+        : x.revelado ? `<button class="btn mini" data-ocultar="${x.id}">Ocultar</button>` : `<button class="btn mini pri" data-revelar="${x.id}">Revelar</button>`}
     </div>`;
   };
   return `<div class="painel">
       <h3>Catálogo do mestre</h3>
       <div class="seg">${Object.entries(ROTULOS).map(([k, x]) => `<button data-cat="${k}" class="${k === tipo ? "on" : ""}">${x.varios[0].toUpperCase()}${x.varios.slice(1)} <small>${st.cat[k].length}</small></button>`).join("")}</div>
-      <p>${todos.length} ${todos.length === 1 ? r.um : r.varios}, ${todos.filter((x) => x.revelado).length} à vista dos jogadores. O texto aparece ao tocar em <b>Revelar</b>; o segredo continua só com você.</p>
+      <p>${todos.length} ${todos.length === 1 ? r.um : r.varios}, ${todos.filter((x) => x.revelado).length} à vista dos jogadores. O texto aparece ao tocar em <b>Revelar</b>; o segredo continua só com você.${tipo === "missoes" ? ` O XP é para cada personagem. Ganho até agora: <b>${xpTexto(xpTotal(st.missoes))}</b>.` : ""}</p>
       <div class="acoes">
         <label class="btn mini ${vazioTudo ? "pri" : ""}">Importar arquivo<input type="file" id="importar" accept=".json,application/json" hidden></label>
         ${tipo === "npcs" && st.obr && todos.length ? `<button class="btn mini" id="retratosCena">Usar retratos dos tokens da cena</button>` : ""}
@@ -579,7 +674,9 @@ function renderMestre(el) {
     if (st.catAba === "npcs") abrirNpc(b.dataset.abrir);
     else abrirSheet({ tipo: "cat", col: st.catAba, id: b.dataset.abrir });
   }));
-  for (const [attr, fn] of [["revelar", revelarItem], ["ocultar", ocultarItem]]) {
+  $$("[data-falhar]", el).forEach((b) => b.addEventListener("click", () => abrirSheet({ tipo: "cat", col: "missoes", id: b.dataset.falhar, falhar: true })));
+  const concluir = (_, id) => encerrarMissao(id, "concluida", vista("missoes", st.cat.missoes.find((x) => x.id === id)).xp || 0);
+  for (const [attr, fn] of [["revelar", revelarItem], ["ocultar", ocultarItem], ["concluir", concluir], ["reabrir", (_, id) => reabrirMissao(id)]]) {
     $$(`[data-${attr}]`, el).forEach((b) => b.addEventListener("click", () => {
       b.disabled = true;
       fn(st.catAba, b.dataset[attr]).catch((err) => { console.error(err); b.disabled = false; toast("Não deu certo. Verifique a conexão."); });
@@ -608,7 +705,7 @@ async function entrarMestre() {
 }
 
 // Só grava o que ainda não está no catálogo, para importar de novo não desfazer edições do mestre.
-// Nos NPCs que já estão, só completa o retrato que falta, também na ficha que os jogadores veem.
+// No que já está, só completa o que falta: o retrato dos NPCs (também na ficha que os jogadores veem) e o XP das missões.
 async function gravarNovos(dados) {
   if (!st.catalogoPronto) return toast("O catálogo ainda está abrindo. Tente de novo em instantes.");
   const entrou = [];
@@ -627,6 +724,17 @@ async function gravarNovos(dados) {
     if (c && !c.retrato && await completarRetrato(c, x.retrato)) retratos++;
   }
   if (retratos) entrou.push(`${retratos} retratos`);
+  let xps = 0;
+  for (const x of (dados.missoes || []).filter((m) => m.xp != null)) {
+    const c = st.cat.missoes.find((m) => m.id === (x.id || db.slug(x.titulo)));
+    if (!c || c.xp != null) continue;
+    const pub = st.missoes.find((m) => m.id === c.id);
+    const xp = pub?.xp ?? x.xp;
+    await db.salvarCatalogo(st.chave, "missoes", c.id, { xp });
+    if (pub && pub.xp == null) await db.salvar("missoes", c.id, { xp }, pub, st.eu.nome); // já revelada: os jogadores também passam a ver
+    xps++;
+  }
+  if (xps) entrou.push(`XP de ${xps} missões`);
   toast(entrou.length ? `Entraram no catálogo: ${entrou.join(", ")}. Nada foi revelado.` : "O catálogo já tem tudo o que está no arquivo.");
 }
 
@@ -881,8 +989,9 @@ function camposMissao(m) {
   return `<label class="campo"><span>Missão</span><input class="input" data-campo="titulo" value="${esc(m.titulo)}" maxlength="200"></label>
      <div class="duas">
        <label class="campo"><span>Tipo</span><select data-campo="categoria">${Object.entries(CATEGORIAS_MISSAO).map(([k, x]) => `<option value="${k}" ${categoriaDa(m) === k ? "selected" : ""}>${x}</option>`).join("")}</select></label>
-       <label class="campo"><span>Situação</span><select data-campo="status">${Object.entries(STATUS_MISSAO).map(([k, s]) => `<option value="${k}" ${m.status === k ? "selected" : ""}>${s.nome}</option>`).join("")}</select></label>
+       <label class="campo"><span>Situação</span><select data-campo="status" ${encerrada(m) ? "disabled" : ""}>${Object.entries(STATUS_MISSAO).filter(([k]) => encerrada({ status: k }) === encerrada(m)).map(([k, s]) => `<option value="${k}" ${m.status === k ? "selected" : ""}>${s.nome}</option>`).join("")}</select></label>
      </div>
+     ${!ehMestre() && (encerrada(m) || m.xp) ? `<div class="xp-total"><span>${encerrada(m) ? "XP ganho nesta missão" : "XP ao completar"}</span><b>${xpTexto(encerrada(m) ? xpGanho(m) : m.xp)}</b><small>por personagem</small></div>` : ""}
      <div class="duas">
        <label class="campo"><span>Quem pediu</span><input class="input" data-campo="origem" value="${esc(m.origem)}" placeholder="Ex.: O ferreiro da vila"></label>
        <label class="campo"><span>Recompensa</span><input class="input" data-campo="recompensa" value="${esc(m.recompensa)}" placeholder="Ex.: 200 PO"></label>
@@ -908,10 +1017,12 @@ function sheetMissao() {
     `<span class="salvo" id="salvoGeral">Salvo ✓</span>`,
     `${camposMissao(m)}
      ${m.texto ? `<div class="leitura painel">${formatar(m.texto)}</div>` : ""}
+     ${blocoXp(m.id)}
      ${blocoMestre("missoes", m.id)}
      <div class="acoes"><button class="btn mini perigo" id="btnApagar">Mover para a lixeira</button></div>
      <p class="rodape">Criada por ${esc(m.autor || "?")} ${quando(m.criado)}${m.editadoPor ? ` · última edição de ${esc(m.editadoPor)} ${quando(m.editado)}` : ""}</p>`);
   autoSalvar($("#sheetBody"), (campos) => db.salvar("missoes", m.id, campos, m, st.eu.nome));
+  ligarBlocoXp(m.id);
   ligarBlocoMestre("missoes", m.id);
   duploToque($("#btnApagar"), "Toque de novo para confirmar", async () => {
     await db.salvar("missoes", m.id, { apagado: true }, m, st.eu.nome);
@@ -932,11 +1043,13 @@ function sheetCatalogo() {
       ? "Os jogadores já veem isto. O que você mudar aqui aparece para eles."
       : `<b>Oculto.</b> Só você vê. <button class="btn mini pri" id="btnRevelar">Revelar aos jogadores</button>`}</p></div>
      ${col === "missoes" ? camposMissao(x) : camposLugar(x)}
+     ${col === "missoes" ? blocoXp(id) : ""}
      ${blocoMestre(col, id)}`);
   autoSalvar($("#sheetBody"), (campos) => {
     const pub = x.revelado && publicos(col).find((p) => p.id === id);
     return pub ? db.salvar(db.CATALOGOS[col].publica, id, campos, pub, st.eu.nome) : db.salvarCatalogo(st.chave, col, id, campos);
   });
+  if (col === "missoes") ligarBlocoXp(id);
   ligarBlocoMestre(col, id);
   $("#btnRevelar")?.addEventListener("click", async (e) => { e.target.disabled = true; await revelarItem(col, id); });
 }
@@ -944,7 +1057,7 @@ function sheetCatalogo() {
 // ---------- PDF ----------
 // Usa só as listas públicas, as mesmas que os jogadores leem: nem o PDF baixado pelo mestre tem o catálogo ou os segredos.
 function sheetPdf() {
-  const link = new URL("./pdf.html?v=1.2.0", location.href);
+  const link = new URL("./pdf.html?v=1.3.0", location.href);
   link.hash = encodeURIComponent(JSON.stringify({ firebase: st.cfg.firebase, campanha: st.cfg.campanha || CAMPANHA_PADRAO }));
   setSheet("Baixar o diário", "", `<div class="painel">
       <h3>Diário em PDF</h3>
@@ -957,7 +1070,7 @@ function sheetPdf() {
     b.disabled = true;
     b.textContent = "Montando o PDF...";
     try {
-      const { baixarPdf } = await import("./pdf.js?v=1.2.0");
+      const { baixarPdf } = await import("./pdf.js?v=1.3.0");
       const { semRetrato } = await baixarPdf(st, db.lerNotas);
       toast(semRetrato ? `PDF pronto. ${semRetrato} retratos não puderam entrar.` : "PDF pronto.");
     } catch (err) {

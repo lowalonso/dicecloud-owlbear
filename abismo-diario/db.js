@@ -18,7 +18,7 @@ export let uid = null;
 export const CATALOGOS = {
   npcs: { publica: "npcs", campos: ["nome", "pronuncia", "grupo", "papel", "local", "faccao", "atitude", "status", "texto", "retrato", "ordem"] },
   lugares: { publica: "diario", campos: ["lugar", "tipoLugar", "titulo", "texto", "dia", "sessao", "fixado", "ordem"], fixos: { tipo: "lugar" } },
-  missoes: { publica: "missoes", campos: ["titulo", "categoria", "status", "origem", "recompensa", "texto", "ordem"] },
+  missoes: { publica: "missoes", campos: ["titulo", "categoria", "status", "origem", "recompensa", "texto", "xp", "xpGanho", "ordem"] },
 };
 
 export async function conectar(config, camp) {

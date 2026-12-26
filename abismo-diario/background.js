@@ -3,9 +3,9 @@
 // - cartão "Mostrar à mesa" com o retrato do NPC;
 // - avisos quando alguém escreve no diário.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { ID, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, CARD_ID, CARTAO_KEY, PENDENTE_KEY } from "./util.js?v=1.2.0";
+import { ID, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, CARD_ID, CARTAO_KEY, PENDENTE_KEY } from "./util.js?v=1.3.0";
 
-const CARD_URL = new URL("./card.html?v=1.2.0", location.href).href; // o versionar.py sempre deixa um ?v= aqui
+const CARD_URL = new URL("./card.html?v=1.3.0", location.href).href; // o versionar.py sempre deixa um ?v= aqui
 const ICONE = new URL("./icon.svg", location.href).href;
 let fecharTimer;
 

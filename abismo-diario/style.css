@@ -211,6 +211,13 @@ textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
 .painel { padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); margin: 10px 0; }
 .painel h3 { margin: 0 0 8px; font: 600 15px var(--serif); }
 .painel p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+#versao { white-space: normal; }
+.xp-total { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; margin: 8px 0 12px; border-radius: var(--radius); background: var(--accent-soft); }
+.xp-total span { flex: 1; font-weight: 600; }
+.xp-total b { font: 600 19px var(--serif); color: var(--accent); }
+.xp-total small { color: var(--muted); }
+.xp-chip { color: var(--accent); }
+.par { display: flex; flex-direction: column; gap: 4px; }
 .seg { display: flex; gap: 4px; margin: 0 0 10px; }
 .seg button { flex: 1; padding: 7px 4px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; }
 .seg button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }

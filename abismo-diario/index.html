@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Diário da Campanha</title>
-    <link rel="stylesheet" href="./style.css?v=1.2.0" />
-    <script type="module" src="./main.js?v=1.2.0"></script>
+    <link rel="stylesheet" href="./style.css?v=1.3.0" />
+    <script type="module" src="./main.js?v=1.3.0"></script>
   </head>
   <body>
     <div class="app">
@@ -24,6 +24,7 @@
           <button id="btnPdf" class="icon-btn" title="Baixar o diário em PDF" aria-label="Baixar o diário em PDF" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></svg></button>
           <button id="btnSync" class="icon-btn" title="Conexão" aria-label="Conexão"><span id="syncDot" class="dot"></span></button>
         </div>
+        <button id="versao" class="btn pri" hidden>Há uma versão nova do Diário. Toque para atualizar</button>
         <nav class="tabs" role="tablist">
           <button data-tab="diario" class="on">Diário</button>
           <button data-tab="npcs">NPCs</button>
