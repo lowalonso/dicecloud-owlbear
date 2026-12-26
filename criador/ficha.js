@@ -232,7 +232,7 @@ function montarFicha(e, agora = new Date()) {
       ...(e.opcao ? [caracteristica(`${(RACA[e.raca] || {}).t || "Escolha"}: ${e.opcao}`, "Escolha da raça.")] : []),
       ...(resist.length ? [{ type: "damageMultiplier", name: k.r.n, damageTypes: resist, value: 0.5 }] : []),
       ...(k.pvMais ? [efeito("Vida extra por nível", "add", "hitPoints", `${k.pvMais} * level`)] : []),
-      ...lista("language", ["Comum", ...e.idiomas, k.fx.idi]),
+      ...lista("language", k.idiomas),
     ] },
     antecedente: { nome: `Background: ${k.bg.n}`, bonus: Object.fromEntries(e.bonus.map((b, i) => [ATR[i][0], b]).filter((x) => x[1])), pecas: [
       ...lista("tool", [k.bg.f, R.fer]),
