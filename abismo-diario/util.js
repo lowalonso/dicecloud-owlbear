@@ -7,6 +7,9 @@ export const CH_AVISO = `${ID}/aviso`; // aviso rápido ("Fulano escreveu no di�
 export const CH_ABRIR = `${ID}/abrir`; // pede ao painel para abrir um NPC
 export const CARD_ID = `${ID}/cartao`;
 export const CARTAO_KEY = `${ID}/cartao-npc`; // navegador: o NPC que o cartão aberto mostra
+export const CH_MISSAO = `${ID}/missao`; // mostra a todos que uma missão terminou: { titulo, status, xp }
+export const MISSAO_ID = `${ID}/missao-cartao`;
+export const MISSAO_KEY = `${ID}/missao-encerrada`; // navegador: a missão que o cartão aberto mostra
 export const PENDENTE_KEY = `${ID}/abrir-pendente`;
 
 export const TIPOS_DIARIO = {
