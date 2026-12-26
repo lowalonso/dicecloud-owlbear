@@ -1,11 +1,11 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import * as db from "./db.js?v=1.0.0";
+import * as db from "./db.js?v=1.1.0";
 import {
   ID, META_CONFIG, ITEM_KEY, CH_MOSTRAR, CH_AVISO, CH_ABRIR, PENDENTE_KEY,
   TIPOS_DIARIO, ATITUDES, STATUS_NPC, STATUS_MISSAO, GRUPOS,
   esc, formatar, resumo, iniciais, corDoNome, quando, ms, sha256, lerConfig, normalizar, 
   TIPOS_LUGAR, MESA_VIAGEM, MESA_FIREBASE, CAMPANHA_PADRAO,
-} from "./util.js?v=1.0.0";
+} from "./util.js?v=1.1.0";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -40,7 +40,8 @@ const st = {
 const ehMestre = () => st.eu.papel === "GM";
 const diaDaMesa = () => st.sala[MESA_VIAGEM]?.dia;
 const diaAtual = () => diaDaMesa() ?? st.cfg?.dia ?? 1;
-const vinculo = (n) => ({ id: n.id, nome: n.nome, papel: n.papel || "", retrato: n.retrato || "", local: n.local || "" });
+// Retrato que veio dentro do arquivo de NPCs (data:) fica fora do token: pesaria na cena, e o token já tem a própria imagem.
+const vinculo = (n) => ({ id: n.id, nome: n.nome, papel: n.papel || "", retrato: n.retrato?.startsWith("data:") ? "" : n.retrato || "", local: n.local || "" });
 
 /** O que a Mesa do Mestre deixou neste navegador para esta sala: { firebase, campanha, chave }. Só o mestre tem. */
 function conexaoDaMesa() {
@@ -519,13 +520,29 @@ async function entrarMestre() {
 }
 
 // Só grava os NPCs que ainda não estão no catálogo, para importar de novo não desfazer edições do mestre.
+// Nos que já estão, só completa o retrato que falta, também na ficha que os jogadores veem.
 async function gravarNovos(lista) {
   if (!st.catalogoPronto) return toast("O catálogo ainda está abrindo. Tente de novo em instantes.");
   const existentes = new Set(st.catalogo.map((n) => n.id));
-  const novos = lista.map((x, i) => ({ ...x, id: x.id || db.slug(x.nome), ordem: x.ordem ?? i })).filter((x) => !existentes.has(x.id));
-  if (!novos.length) return toast("O catálogo já tem todos os NPCs do arquivo.");
+  const todos = lista.map((x, i) => ({ ...x, id: x.id || db.slug(x.nome), ordem: x.ordem ?? i }));
+  const novos = todos.filter((x) => !existentes.has(x.id));
+  let retratos = 0;
+  for (const { id, retrato } of todos.filter((x) => x.retrato && existentes.has(x.id))) {
+    if (await completarRetrato(st.catalogo.find((n) => n.id === id), retrato)) retratos++;
+  }
+  if (!novos.length) return toast(retratos ? `${retratos} retratos adicionados. O resto ficou como estava.` : "O catálogo já tem todos os NPCs do arquivo.");
   const n = await db.importarCatalogo(st.chave, novos);
   toast(n === 1 ? `${novos[0].nome} entrou no catálogo.` : `${n} NPCs entraram no catálogo. Revele conforme o grupo os conhecer.`);
+}
+
+/** Põe o retrato onde faltar (catálogo e ficha pública), sem trocar o que alguém já escolheu. */
+async function completarRetrato(n, retrato) {
+  const pub = st.npcs.find((x) => x.id === n.id);
+  const valor = pub?.retrato || n.retrato || retrato;
+  if (n.retrato && (!pub || pub.retrato)) return false;
+  if (!n.retrato) await db.salvarCatalogo(st.chave, n.id, { retrato: valor });
+  if (pub && !pub.retrato) await db.salvar("npcs", n.id, { retrato: valor }, pub, st.eu.nome);
+  return true;
 }
 
 // Usa a imagem dos tokens da cena como retrato de quem está sem, e liga esses tokens às fichas já reveladas.
@@ -545,11 +562,7 @@ async function retratosDaCena() {
   const url = (n) => tokens.find((t) => donos.get(t.id) === n)?.image?.url;
   const comRetrato = new Set();
   for (const n of new Set(donos.values())) {
-    const pub = st.npcs.find((x) => x.id === n.id && !x.apagado);
-    if (n.retrato || pub?.retrato) continue;
-    await db.salvarCatalogo(st.chave, n.id, { retrato: url(n) });
-    if (pub) await db.salvar("npcs", n.id, { retrato: url(n) }, pub, st.eu.nome);
-    comRetrato.add(n.id);
+    if (await completarRetrato(n, url(n))) comRetrato.add(n.id);
   }
   // Só os revelados: os dados do token chegam ao navegador dos jogadores.
   const ligar = tokens.filter((t) => donos.get(t.id)?.revelado && !t.metadata[ITEM_KEY]).map((t) => t.id);

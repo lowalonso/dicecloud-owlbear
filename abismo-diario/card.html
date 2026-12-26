@@ -28,8 +28,8 @@
   </div>
   <script type="module">
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-    import { CARD_ID } from "./util.js?v=1.0.0";
-    const d = JSON.parse(new URLSearchParams(location.search).get("d") || "{}");
+    import { CARD_ID, CARTAO_KEY } from "./util.js?v=1.1.0";
+    const d = JSON.parse(localStorage.getItem(CARTAO_KEY) || "{}");
     document.getElementById("n").textContent = d.nome || "";
     document.getElementById("p").textContent = [d.papel, d.local].filter(Boolean).join(" · ");
     if (d.por) document.getElementById("k").textContent = `Apresentado por ${d.por}`;

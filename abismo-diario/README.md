@@ -11,7 +11,8 @@ Diário, NPCs, lugares e missões da campanha, adaptado do [Diário da Tumba](ht
   digitada na Mesa também abre o catálogo de NPCs.
 - **Usar retratos dos tokens da cena** (aba Mestre): acha os tokens pelo nome, usa a imagem deles como retrato e liga os tokens às
   fichas já reveladas. Fichas ocultas não são ligadas, porque os dados do token chegam aos jogadores.
-- Importar o mesmo arquivo de NPCs de novo só acrescenta os que faltam. Ocultar e revelar um NPC mantém o que os jogadores escreveram.
+- O arquivo de NPCs pode trazer o retrato em `retrato`, como link ou imagem pequena embutida (`data:`, até uns 13 mil caracteres: o aviso do Owlbear à mesa aceita 16 KB).
+- Importar o mesmo arquivo de NPCs de novo só acrescenta os NPCs e os retratos que faltam. Ocultar e revelar um NPC mantém o que os jogadores escreveram.
 
 ## Dados
 Usa as mesmas regras do Firestore do Diário da Tumba. Tudo fica em `campanhas/{campanha}`: `diario`, `missoes`, `npcs` e `historico`,
