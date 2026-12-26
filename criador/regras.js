@@ -38,7 +38,7 @@ Arco Longo|Longbow|1d8|p|mtdp|Lentidão (Slow)
 Besta de Mão|Hand Crossbow|1d6|p|mtl|Afligir (Vex)
 Besta Pesada|Heavy Crossbow|1d10|p|mtdp|Empurrar (Push)`.split("\n").map((l) => { const [n, en, dado, tipo, pr, mae] = l.split("|"); return { n, en, dado, tipo, pr, mae }; });
 const DANO = { c: ["cortante", "slashing"], p: ["perfurante", "piercing"], e: ["esmagamento", "bludgeoning"] };
-const DANO_PT = { acid: "ácido", force: "energia", necrotic: "necrótico", fire: "fogo", psychic: "psíquico", poison: "veneno", cold: "frio", radiant: "radiante", lightning: "raio", piercing: "perfurante", thunder: "trovão", slashing: "cortante" };
+const DANO_PT = { acid: "ácido", force: "energia", necrotic: "necrótico", fire: "fogo", psychic: "psíquico", poison: "veneno", cold: "frio", radiant: "radiante", lightning: "raio", piercing: "perfurante", thunder: "trovão", slashing: "cortante", bludgeoning: "esmagamento" };
 
 // nome, inglês, CA, máximo de Destreza, tipo (l leve, m média, p pesada), Força mínima
 const ARMADURAS = [["Sem armadura", "", 10, 9, ""], ["Couro", "Leather Armor", 11, 9, "l"], ["Couro Batido", "Studded Leather Armor", 12, 9, "l"], ["Gibão de Peles", "Hide Armor", 12, 2, "m"], ["Camisão de Malha", "Chain Shirt", 13, 2, "m"], ["Brunea", "Scale Mail", 14, 2, "m"], ["Peitoral", "Breastplate", 14, 2, "m"], ["Cota de Malha", "Chain Mail", 16, 0, "p", 13]];

@@ -146,18 +146,19 @@
       + `<label for="equipamento">Resto do equipamento</label><textarea id="equipamento" maxlength="2000">${esc(e.equipamento)}</textarea>`
       + texto("itemMagico", "Item mágico inicial", e.itemMagico, "Combine com o mestre");
   }
+  const LIVRO = { XGE: "Xanathar", TCE: "Tasha", SCC: "Strixhaven", FTD: "Fizban", AAG: "Spelljammer", AI: "Acquisitions Inc.", AU: "Arcana Unleashed", LLK: "Kwalish", IDRotF: "Icewind Dale", FRHoF: "Heroes of Faerûn", EFA: "Eberron", BMT: "Many Things", SatO: "Sigil", WoW: "Warcraft" };
   function resumoMagia(x) {
     const t = { a: "ação", b: "ação bônus", r: "reação" }[x[5]] || x[5].replace("m", " min").replace("h", " h");
     const al = x[6] === "S" ? "pessoal" : x[6] === "T" ? "toque" : m1(Math.round(x[6] * 3) / 10);
     const d = x[7] === "i" ? "" : (x[7][0] === "C" ? "concentração, " : "") + x[7].replace("C", "").replace(/(\d+)m/, "$1 min").replace(/(\d+)h/, "$1 h").replace(/(\d+)r/, "$1 rodada");
     const [q, dado, tipo] = (x[8] || "").split(":"), SG = { str: "FOR", dex: "DES", con: "CON", int: "INT", wis: "SAB", cha: "CAR" };
     const ef = !q ? "" : q === "cura" ? `cura ${dado}` : (q === "atk" ? "ataque" : `resiste com ${SG[q]}`) + (dado ? `, ${dado} ${DANO_PT[tipo] || ""}` : "");
-    return [t, al, d, ef].filter(Boolean).join(" · ");
+    return [t, al, d, ef, LIVRO[x[9]] || x[9]].filter(Boolean).join(" · ");
   }
   function passoMag(k) {
     const g = k.magia, M = MAGIAS.filter((x) => x[3].includes(g.letra));
     const lista = (nome, n, tem, max) => `<div class="grade mag">${M.filter((x) => x[2] === n).map((x) => { const on = tem.includes(x[1]); return `<label class="op"><input type="checkbox" id="${nome}-${x[1].replace(/\W/g, "")}" data-lista="${nome}" value="${esc(x[1])}"${on ? " checked" : ""}${!on && tem.length >= max ? " disabled" : ""}><span><b>${esc(x[0])}</b> <i>${esc(x[1])}</i><small>${esc(resumoMagia(x))}</small></span></label>`; }).join("")}</div>`;
-    return `<p class="dica">Você conjura com ${ATR[g.a][1]}. CD ${g.cd}, ataque ${sinal(g.atk)}. As magias da subclasse, da raça e dos talentos entram além destas. O efeito completo de cada uma está no livro.</p>`
+    return `<p class="dica">Você conjura com ${ATR[g.a][1]}. CD ${g.cd}, ataque ${sinal(g.atk)}. As magias da subclasse, da raça e dos talentos entram além destas. O efeito completo de cada uma está no livro. As que não mostram livro são do Player’s Handbook de 2024.</p>`
       + (g.truques ? `<span class="rot">Truques: ${e.truques.length} de ${g.truques}</span><p class="dica">Truques não gastam nada e podem ser usados à vontade.</p>` + lista("truques", 0, e.truques, g.truques) : "")
       + `<span class="rot">Magias preparadas: ${e.magias.length} de ${g.prep}</span><p class="dica">1º círculo. Você tem ${g.esp1} espaços por dia.</p>` + lista("magias", 1, e.magias, g.prep)
       + (g.max > 1 ? `<p class="dica">2º círculo. Você tem ${g.esp2} espaços por dia.</p>` + lista("magias", 2, e.magias, g.prep) : "");
