@@ -1,11 +1,11 @@
 """Põe ?v=VERSAO em todos os imports locais, scripts e CSS, para o iframe do Owlbear não ficar preso no cache.
 Uso: python3 versionar.py 1.1.1  (rode a cada publicação).
-     python3 versionar.py 1.1.1 abismo  (só uma extensão: abismo ou mestre; as outras ficam como estão)."""
+     python3 versionar.py 1.1.1 abismo  (só uma extensão: abismo, abismo-diario ou mestre; as outras ficam como estão)."""
 import re, sys, pathlib
 v = sys.argv[1]
 so = sys.argv[2] if len(sys.argv) > 2 else None
 raiz = pathlib.Path(__file__).parent
-for f in list(raiz.glob("*.js")) + list(raiz.glob("*.html")) + [f for p in ("mestre", "abismo") for e in ("js", "html") for f in raiz.glob(f"{p}/*.{e}")]:
+for f in list(raiz.glob("*.js")) + list(raiz.glob("*.html")) + [f for p in ("mestre", "abismo", "abismo-diario") for e in ("js", "html") for f in raiz.glob(f"{p}/*.{e}")]:
     if so and f.parent.name != so:
         continue
     s = f.read_text()
@@ -16,7 +16,7 @@ for f in list(raiz.glob("*.js")) + list(raiz.glob("*.html")) + [f for p in ("mes
 
 # Manifests: a página do painel e a de fundo também levam a versão.
 import json
-for f in [raiz / "manifest.json", raiz / "mestre" / "manifest.json", raiz / "abismo" / "manifest.json"]:
+for f in [raiz / "manifest.json", raiz / "mestre" / "manifest.json", raiz / "abismo" / "manifest.json", raiz / "abismo-diario" / "manifest.json"]:
     if so and f.parent.name != so:
         continue
     m = json.loads(f.read_text())

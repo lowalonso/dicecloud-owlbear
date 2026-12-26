@@ -1,0 +1,16 @@
+{
+  "name": "Diário: Fora do Abismo",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "author": "lowalonso",
+  "description": "Diário da campanha, NPCs, lugares e missões. Os jogadores editam juntos e tudo fica salvo no Firebase.",
+  "icon": "/dicecloud-owlbear/abismo-diario/icon.svg",
+  "action": {
+    "title": "Diário",
+    "icon": "/dicecloud-owlbear/abismo-diario/icon.svg",
+    "popover": "/dicecloud-owlbear/abismo-diario/index.html?v=1.0.0",
+    "height": 760,
+    "width": 440
+  },
+  "background_url": "/dicecloud-owlbear/abismo-diario/background.html?v=1.0.0"
+}
