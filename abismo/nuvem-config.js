@@ -1,6 +1,6 @@
 // Conexão com o Firebase: o que o painel e o segundo plano dividem. A senha nunca é salva, só o resumo dela, e só neste navegador.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { ID } from "./comum.js?v=2.2.0";
+import { ID } from "./comum.js?v=2.3.0";
 
 export const K_FIREBASE = `${ID}/firebase`;      // navegador (por sala): { firebase, campanha, chave }; sala: { firebase, campanha }
 export const K_ESTADO = `${ID}/nuvem-estado`;    // navegador: { st, em, msg } escrito pelo segundo plano

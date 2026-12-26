@@ -1,6 +1,6 @@
 // Peças compartilhadas da Mesa do Mestre de Fora do Abismo: chaves, bestiário, fichas nos tokens e estado do combate.
 import OBR, { buildText, buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { SRD_ABISMO, APELIDOS } from "./campanha.js?v=2.2.0";
+import { SRD_ABISMO, APELIDOS, ehOCompanheiro, personagemDoCompanheiro } from "./campanha.js?v=2.3.0";
 
 export const ID = "mesa-abismo";
 // A ficha do DiceCloud lê do token e da cena estas duas chaves (CA, condições, turno). Por isso elas mantêm o nome
@@ -38,7 +38,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("../mestre/bestiario-srd.json?v=2.2.0", import.meta.url)).then((r) => r.json())
+  if (!srd) srd = await fetch(new URL("../mestre/bestiario-srd.json?v=2.3.0", import.meta.url)).then((r) => r.json())
     .then((ms) => ms.map(({ toa, ...m }) => ({ ...m, camp: SRD_ABISMO.has(m.id) ? 1 : 0, ap: APELIDOS[m.id] }))); // "toa" marca a campanha da Tumba
   return srd;
 }
@@ -94,6 +94,30 @@ export function aplicarPV(f, valor) {
   }
   return r;
 }
+
+// ---------- Companheiros de viagem ----------
+
+/** "Gnomo das Profundezas (Svirfneblin)" atende pelo nome inteiro, pelo de fora e pelo de dentro dos parênteses. */
+const nomesDaFicha = (m) => [m.n, m.en, ...(m.ap || [])].filter(Boolean).flatMap((n) => [n, n.replace(/\(.*\)/, ""), n.match(/\(([^)]+)\)/)?.[1]]).map(norm);
+/** Ficha do companheiro: a escolhida pelo mestre, a que tem o nome dele ou a da criatura dele. */
+export function fichaDoCompanheiro(c, monstros) {
+  if (c.m) return monstros.find((m) => m.id === c.m) || null;
+  const [completo, criatura] = personagemDoCompanheiro(c.n) || [];
+  for (const nome of [c.n, completo, criatura].filter(Boolean).map(norm)) {
+    const m = monstros.find((x) => nomesDaFicha(x).includes(nome));
+    if (m) return m;
+  }
+  return null;
+}
+/** Token do companheiro na cena, menos os ligados à ficha do DiceCloud (são de jogador). Com dois de mesmo nome, vale o que já tem ficha. */
+export function tokenDoCompanheiro(n, itens) {
+  const iguais = [...itens].filter((i) => i.layer === "CHARACTER" && !Object.keys(i.metadata || {}).some((k) => k.startsWith("dicecloud-roller/")) && (ehOCompanheiro(i.name, n) || ehOCompanheiro(i.text?.plainText, n)));
+  return iguais.find((i) => fichaDe(i)?.max) || iguais[0] || null;
+}
+export const gravavelDaFicha = ({ pv, max, tmp = 0, cond = [] }) => ({ pv, max, tmp, cond });
+export const fichaSemToken = (c, m) => ({ m: m.id, n: c.n, pv: m.pv, max: m.pv, tmp: 0, ca: m.ca, cond: [], ...c.v });
+export const combatenteDoCompanheiro = (combate, n, token) =>
+  combate.ordem.find((e) => e.comp === n || (token && e.itemId === token.id)) || combate.ordem.find((e) => !e.itemId && ehOCompanheiro(e.nome, n)) || null;
 
 // ---------- Combate (metadado da cena) ----------
 

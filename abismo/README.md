@@ -11,7 +11,13 @@ Combate, bestiário, ataques, condições, marcadores e Dice+/Embers funcionam c
   com o grupo) e aplica o ritmo na perseguição. *Desfazer* vale até a próxima mudança na viagem ou na perseguição.
 - **Perseguição drow:** nível de 0 a 5, começa em 4. Em 0 o rastro está perdido e nada sobe até os drows o reencontrarem.
 - **Loucura:** *Falhou no teste* sobe o nível (do 3 volta ao 1) e rola efeito e duração em segredo. Tabelas do SRD 5.1.
-- **Companheiros:** situação, quem controla e nota.
+
+## Aba NPCs (só o mestre vê)
+- Os companheiros de viagem: situação, quem controla, nota, ficha com ataques, vida e condições. Os dez da aventura já vêm na lista.
+- A ficha é a da criatura (`FICHA_DO_PERSONAGEM`) ou a que tiver o nome do NPC; **Trocar ficha** escolhe outra do bestiário. As que não são do SRD precisam ser importadas.
+- **Iniciativa dos NPCs**, nesta aba e no Combate, rola a iniciativa em segredo de quem está com o grupo e põe no combate, com ou sem token.
+  O Stool só entra se *Entra com o grupo* estiver marcado; **🎲 Iniciativa** rola a de um só.
+- Com token na cena, a vida é a do token. O segundo plano copia as mudanças para a lista, e um token novo já entra com a vida guardada.
 
 ## Salvar no Firebase
 No cartão **☁ Salvar no Firebase** da aba Jornada, cole o `firebaseConfig` (pode ser o do Diário; se ele estiver na sala, já vem

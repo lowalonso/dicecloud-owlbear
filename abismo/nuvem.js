@@ -3,9 +3,9 @@
 //   campanhas/{campanha}/mestre/{sha256 de "campanha::senha"}/{coleção}/{id}   → { json, em, apagado }
 // Só quem sabe a senha monta esse caminho. Coleções: mesa-jornada, mesa-fichas, mesa-notas, mesa-tokens, mesa-cenas.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { ID, K_COMBATE, K_FICHA, K_MARCADOR, K_MEUS, K_NOTAS, K_TOKENS, fichaDe, nomeDoItem, novaChave } from "./comum.js?v=2.2.0";
-import { CHAVES_JORNADA } from "./campanha.js?v=2.2.0";
-import { CANAL_NUVEM, K_CENAS, K_ESTADO, configDaSala, lerLocal } from "./nuvem-config.js?v=2.2.0";
+import { ID, K_COMBATE, K_FICHA, K_MARCADOR, K_MEUS, K_NOTAS, K_TOKENS, fichaDe, nomeDoItem, novaChave } from "./comum.js?v=2.3.0";
+import { CHAVES_JORNADA } from "./campanha.js?v=2.3.0";
+import { CANAL_NUVEM, K_CENAS, K_ESTADO, configDaSala, lerLocal } from "./nuvem-config.js?v=2.3.0";
 
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 const K_BASE_SALA = `${ID}/nuvem-base`; // sala: { c: conexão, d: { doc: { em, h } } }
