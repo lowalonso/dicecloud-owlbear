@@ -188,7 +188,7 @@ function montarFicha(e, agora = new Date()) {
       ?? [acao(n, /^Ação bônus/.test(texto) ? "bonus" : "action", texto, gasto)];
     return [f, recurso(nome, v, total, descanso), ...usa];
   });
-  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. Acrescente os poderes de nível 3 do livro.`));
+  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. ` + (typeof SUB_MAIS === "object" && SUB_MAIS[k.sub[1]] ? SUB_MAIS[k.sub[1]].map(([n, d]) => `\n\n**${n}.** ${d.replace(/~/g, "*")}`).join("") : "Acrescente os poderes de nível 3 do livro.")));
   if (e.ordem) feats.push(caracteristica(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Treino em armas marciais e em armadura melhor."));
   if (e.estilo) feats.push(caracteristica(`Estilo de luta: ${e.estilo}`, ESTILOS[e.estilo]));
 

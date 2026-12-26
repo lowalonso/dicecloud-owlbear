@@ -1,50 +1,68 @@
-:root{color-scheme:light dark;--campo:#6d1526;--campo2:#8a2036;--papel:light-dark(#fff,#241a1d);--fundo:light-dark(#f1e9ea,#171013);--tinta:light-dark(#24161a,#f3e9ea);--fraca:light-dark(#6a5359,#bfa9ae);--linha:light-dark(#d9c8cc,#4a363c);--marca:light-dark(#6d1526,#f0a0ae);--suave:light-dark(#f7eff0,#33242a);--ouro:#f2b632}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--vinho:#7a1f14;--vinho2:#5c150d;--tinta:#2c1a0e;--fraca:#5d4327;--ouro:#a9803f;--papel:#f1e3bf;--papel2:#e6d3a3;--campo:#fbf4de;--madeira:#2a1a10;--luz:#f6c453}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html{scroll-padding-top:16px}
-body{margin:0;background:var(--fundo);color:var(--tinta);font:17px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Almendra,Georgia,serif;line-height:1.05;margin:0}
-header{background:var(--campo);color:#fff;padding:28px max(4vw,16px) 84px}
-h1{font-size:clamp(32px,5vw,48px)}header p{margin:8px 0 16px;max-width:60ch}
-button,.bt{font:700 16px/1.2 "Alegreya Sans",system-ui,sans-serif;min-height:44px;padding:8px 16px;border:1px solid var(--linha);border-radius:6px;background:var(--papel);color:var(--tinta);cursor:pointer}
-.topo{display:flex;flex-wrap:wrap;gap:8px}.topo button{background:transparent;color:#fff;border-color:#ffffff80}.topo button:hover{background:var(--campo2)}
-:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:24px;max-width:1280px;margin:-60px auto 0;padding:0 max(2vw,12px) 40px;align-items:start}
-details,#ficha{background:var(--papel);border-radius:8px;box-shadow:0 1px 4px #0003}
-details{margin-bottom:10px}
-summary{cursor:pointer;list-style:none;padding:14px 18px;display:flex;gap:10px;align-items:baseline;min-height:52px}
-summary::-webkit-details-marker{display:none}
-summary h2{font-size:23px;color:var(--marca)}summary span{margin-left:auto;text-align:right;color:var(--fraca)}
-summary .falta{color:var(--tinta);background:var(--ouro);color:#24161a;border-radius:4px;padding:1px 8px;font-weight:700;font-size:15px}
-.corpo{padding:0 18px 18px}
-label,.rot{display:block;font-weight:700;margin:14px 0 4px}
-select,input[type=text],textarea{width:100%;min-height:46px;font:16px/1.3 "Alegreya Sans",system-ui,sans-serif;padding:9px 10px;border:1px solid var(--linha);border-radius:6px;background:var(--papel);color:var(--tinta)}
-textarea{min-height:92px;resize:vertical}
-.dica{color:var(--fraca);margin:6px 0}
-.info{background:var(--suave);border-radius:6px;padding:10px 14px;margin-top:10px}.info p{margin:0 0 6px}.info ul,#ficha ul{margin:0;padding-left:18px}.info li{margin-bottom:3px}
-.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.op{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border:1px solid var(--linha);border-radius:6px;font-weight:500;margin:0;cursor:pointer;line-height:1.15}
-.op:has(:checked){background:var(--campo);border-color:var(--campo);color:#fff}.op:has(:disabled){opacity:.55;cursor:default}
-.op input{accent-color:var(--ouro);width:18px;height:18px;flex:none;margin:0}.op small{opacity:.8;margin-left:auto;font-size:13px}
-.atr{display:grid;grid-template-columns:1fr 84px 92px 74px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--linha)}.atr select{padding:6px;min-height:44px}.atr b:last-child{text-align:center;font-size:19px}
-.mod{display:flex;gap:8px;flex-wrap:wrap}.mod button[aria-pressed=true]{background:var(--campo);color:#fff}
-.nav{margin-top:16px;display:flex;justify-content:flex-end}.nav button,.pri{background:var(--campo);color:#fff;border-color:var(--campo)}
+html{scroll-padding-top:8px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--madeira) radial-gradient(ellipse at 50% 0,#4a2f1c,#20130b 70%) fixed;color:var(--tinta);font:18px/1.4 "EB Garamond",Georgia,serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:Almendra,Georgia,serif;line-height:1.1;margin:0;color:var(--vinho)}
+header{color:var(--papel);padding:22px 16px 14px;text-align:center}
+h1{font-size:clamp(30px,7vw,46px);color:var(--luz)}header p{margin:6px auto 14px;max-width:46ch}
+button{font:700 17px/1.15 "EB Garamond",Georgia,serif;min-height:46px;padding:8px 16px;border:1px solid var(--ouro);border-radius:6px;background:var(--campo);color:var(--tinta);cursor:pointer;touch-action:manipulation}
+.topo{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.topo button{background:transparent;color:var(--papel);min-height:44px;font-weight:400;font-size:16px;padding:6px 11px}
+:focus-visible{outline:3px solid var(--luz);outline-offset:2px}
+main{display:grid;gap:18px;max-width:1280px;margin:0 auto;padding:0 10px 32px;align-items:start}
+/* trilha de passos */
+.trilha{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;position:sticky;top:0;z-index:4;background:linear-gradient(#24160d 80%,#24160d00)}
+.trilha::-webkit-scrollbar{display:none}
+.trilha button{flex:none;display:flex;align-items:center;gap:7px;min-height:44px;padding:5px 13px 5px 6px;border-radius:23px;background:#3b2717;color:var(--papel);border-color:#6b4a2b;font-weight:400}
+.trilha i{font:700 15px/26px Almendra,serif;width:26px;height:26px;border-radius:50%;background:#6b4a2b;color:var(--papel);text-align:center;font-style:normal}
+.trilha .ok i{background:#4d6b2f}.trilha [aria-current]{background:var(--papel);color:var(--tinta);border-color:var(--luz);font-weight:700}.trilha [aria-current] i{background:var(--vinho)}
+/* pergaminho */
+.painel,#ficha{background:radial-gradient(ellipse at 30% 20%,#f7ecd0,transparent 60%),radial-gradient(ellipse at 80% 90%,#dcc48f88,transparent 55%),var(--papel);border-radius:4px;padding:20px 16px;position:relative;box-shadow:0 0 0 1px #0006,0 6px 18px #0008,inset 0 0 40px #b58b4a55;outline:1.5px solid var(--vinho);outline-offset:-8px}
+.painel>h2{font-size:30px;display:flex;align-items:center;gap:10px;margin:4px 0 6px;padding-bottom:8px;border-bottom:1px solid var(--vinho)}
+.painel>h2 i{font:700 19px/34px Almendra,serif;width:34px;height:34px;border-radius:50%;background:var(--vinho);color:var(--papel);text-align:center;font-style:normal;flex:none}
+label,.rot{display:block;font:17px "IM Fell English SC",Georgia,serif;color:var(--vinho);margin:16px 0 4px;letter-spacing:.02em}
+select,input[type=text],textarea{width:100%;min-height:48px;font:17px/1.3 "EB Garamond",Georgia,serif;padding:9px 10px;border:1px solid var(--ouro);border-radius:6px;background:var(--campo);color:var(--tinta)}
+textarea{min-height:100px;resize:vertical}
+.dica{color:var(--fraca);margin:6px 0;font-size:16.5px}
+.info{background:#fff8e2aa;border:1px solid var(--ouro);border-left:4px solid var(--vinho);border-radius:4px;padding:12px 14px;margin-top:12px;overflow:hidden}
+.info p{margin:0 0 8px}.info ul,#ficha ul{margin:4px 0 0;padding-left:20px}.info li,#ficha li{margin-bottom:5px}li::marker{color:var(--vinho)}
+.info h3{font-size:25px;margin-bottom:6px}.info h3 small{font:italic 400 16px "EB Garamond",serif;color:var(--fraca)}
+.info h4{font-size:18px;margin:12px 0 2px}
+.fatos{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin:8px 0 10px}.fatos div{border-bottom:1px solid #a9803f80;padding:4px 0}.fatos dt{font:14px "IM Fell English SC",serif;color:var(--vinho)}.fatos dd{margin:0;line-height:1.2}
+/* cartas de classe e raças */
+.cartas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.carta{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:9px 12px;min-height:58px}.carta b{font:700 19px Almendra,serif;color:var(--vinho)}.carta small{font-weight:400;font-size:14.5px;color:var(--fraca)}
+.carta[aria-pressed=true],.tile[aria-pressed=true]{background:var(--vinho);border-color:var(--vinho2);box-shadow:0 0 0 2px var(--luz)}.carta[aria-pressed=true] *{color:var(--papel)}
+.rolo{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 10px;margin:0 -6px;scroll-snap-type:x proximity}
+.tile{flex:none;width:92px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;font-size:15px;line-height:1.05;scroll-snap-align:start}.tile[aria-pressed=true]{color:var(--papel)}
+.ret{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--ouro);flex:none;display:block}
+.ret.sem{background:var(--vinho);color:var(--papel);font:700 32px/60px Almendra,serif;text-align:center}
+.ret.grande{float:right;width:96px;height:96px;margin:0 0 6px 12px;border-width:3px;box-shadow:0 2px 6px #0005}.ret.grande.sem{line-height:90px;font-size:48px}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grade.mag{grid-template-columns:1fr}
+.op{display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 10px;border:1px solid var(--ouro);border-radius:6px;background:var(--campo);margin:0;cursor:pointer;line-height:1.15;font:17px "EB Garamond",serif;color:var(--tinta);letter-spacing:0}
+.op:has(:checked){background:var(--vinho);border-color:var(--vinho2);color:var(--papel)}.op:has(:disabled){opacity:.5;cursor:default}
+.op input{accent-color:var(--luz);width:20px;height:20px;flex:none;margin:0}.op small{opacity:.85;margin-left:auto;font-size:14px}
+.mag .op{align-items:flex-start;padding:8px 10px}.mag .op input{margin-top:2px}.mag i{opacity:.75;font-size:15px}.mag small{display:block;margin:2px 0 0;font-size:15px}
+.atr{display:grid;grid-template-columns:1fr 70px 76px 44px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #a9803f80}.atr select{padding:6px;min-height:46px}.atr b{font:15px "IM Fell English SC",serif;color:var(--vinho)}.atr b:last-child{text-align:center;font:700 22px Almendra,serif;color:var(--tinta)}.atr label{font:700 18px "EB Garamond",serif;color:var(--tinta)}
+.mod{display:flex;gap:6px;flex-wrap:wrap}.mod button{flex:1 1 auto;padding:8px 10px}.mod button[aria-pressed=true]{background:var(--vinho);color:var(--papel)}
+.nav{margin-top:20px;display:flex;justify-content:space-between;gap:8px}.pri{background:var(--vinho);color:var(--papel);border-color:var(--vinho2)}
 /* ficha */
-#ficha{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:22px 24px}
-#ficha h2{font-size:34px;color:var(--marca)}#ficha h3{font-size:20px;color:var(--marca);margin:18px 0 6px;border-bottom:2px solid var(--marca);padding-bottom:3px}
-#ficha .sub{margin:4px 0 14px;color:var(--fraca)}
-.hab{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}.hab div{background:var(--campo);color:#fff;border-radius:6px;padding:7px 2px}.hab b{display:block;font:700 27px/1.05 Almendra,Georgia,serif}.hab small{font-size:14px;display:block}
-.num{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:4px 10px;margin-top:12px}.num div{border-bottom:1px solid var(--linha);padding:4px 0}.num b{font:700 25px/1 Almendra,Georgia,serif;display:block}.num small{font-size:14px;color:var(--fraca)}
-.cols{columns:2;column-gap:22px}.cols div{display:flex;justify-content:space-between;break-inside:avoid;border-bottom:1px dotted var(--linha);padding:1px 0}.cols .p{font-weight:700}.cols .p b::after{content:" ●";color:var(--marca)}.cols .x b::after{content:" ●●"}
-#ficha table{width:100%;border-collapse:collapse}#ficha td,#ficha th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--linha);vertical-align:top}#ficha th{font-size:14px;color:var(--fraca)}td small{color:var(--fraca)}
-#ficha p{margin:4px 0}#ficha li{margin-bottom:4px}
-.pend{background:var(--ouro);color:#24161a;border-radius:6px;padding:10px 14px;margin-bottom:14px}.pend button{all:unset;cursor:pointer;text-decoration:underline;display:block;padding:5px 0}.pend button:focus-visible{outline:3px solid #24161a}
-.baixar{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.baixar .pri{flex:1 1 200px;font-size:18px;min-height:52px}
-#barra{display:none}
-#aviso{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#24161a;color:#fff;padding:12px 18px;border-radius:6px;opacity:0;pointer-events:none;max-width:90vw;z-index:9}#aviso.on{opacity:1}
-footer{background:var(--campo);color:#fff;padding:24px max(4vw,16px) 28px;font-size:15px}footer a{color:#fff}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#ficha{position:static;max-height:none;padding:18px 16px}
- #barra{display:flex;position:sticky;bottom:0;background:var(--campo);color:#fff;padding:8px 16px;align-items:center;justify-content:space-between;gap:12px;z-index:5;font-weight:700}#barra a{background:var(--ouro);color:#24161a;text-decoration:none;padding:11px 16px;border-radius:6px;flex:none}}
-@media(max-width:480px){.cols{columns:1}.hab{grid-template-columns:repeat(3,1fr)}.atr{grid-template-columns:1fr 70px 78px 58px;gap:6px}.corpo{padding:0 14px 16px}.grade{grid-template-columns:1fr 1fr}}
-@media print{:root{color-scheme:light!important}body{background:#fff;font-size:11pt}header,#passos,#barra,footer,.pend,.baixar,#aviso{display:none!important}main{display:block;margin:0;padding:0}#ficha{position:static;max-height:none;overflow:visible;box-shadow:none;padding:0}.hab div{background:#fff;color:#000;border:1px solid #000}h3{break-after:avoid}li,tr{break-inside:avoid}}
+#ficha{padding:24px 18px;scroll-margin-top:8px}
+#ficha h2{font-size:34px;text-align:center}#ficha h3{font-size:21px;margin:18px 0 6px;border-bottom:1.5px solid var(--vinho);padding-bottom:3px}
+#ficha .sub{margin:4px 0 14px;color:var(--fraca);text-align:center;font-style:italic}
+#ficha .ret.grande{float:none;margin:0 auto 8px}
+.hab{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}.hab div{background:var(--vinho);color:var(--papel);border-radius:6px;padding:7px 2px;box-shadow:inset 0 0 0 2px #a9803f}.hab b{display:block;font:700 28px/1.05 Almendra,Georgia,serif}.hab small{font:14px "IM Fell English SC",serif;display:block}
+.num{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px 10px;margin-top:12px}.num div{border-bottom:1px solid var(--ouro);padding:4px 0}.num b{font:700 25px/1 Almendra,Georgia,serif;display:block}.num small{font-size:14.5px;color:var(--fraca)}
+.cols div{display:flex;justify-content:space-between;break-inside:avoid;border-bottom:1px dotted var(--ouro);padding:2px 0}.cols .p{font-weight:700}.cols .p b::after{content:" ●";color:var(--vinho)}.cols .x b::after{content:" ●●"}
+#ficha table{width:100%;border-collapse:collapse}#ficha td,#ficha th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--ouro);vertical-align:top}#ficha th{font:15px "IM Fell English SC",serif;color:var(--vinho)}td small,#ficha p small{color:var(--fraca)}
+#ficha p{margin:4px 0}
+.pend{background:var(--luz);color:#24160d;border-radius:6px;padding:10px 14px;margin-bottom:14px}.pend button{all:unset;cursor:pointer;text-decoration:underline;display:block;padding:7px 0}.pend button:focus-visible{outline:3px solid #24160d}
+.baixar{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.baixar button{flex:1 1 140px}.baixar .pri{flex:1 1 100%;font-size:20px;min-height:54px}
+#barra{display:flex;position:sticky;bottom:0;background:#1c110a;border-top:1px solid var(--ouro);color:var(--papel);padding:8px 14px calc(8px + env(safe-area-inset-bottom));align-items:center;justify-content:space-between;gap:12px;z-index:5;font-weight:700}
+#barra a{background:var(--luz);color:#24160d;text-decoration:none;padding:11px 16px;border-radius:6px;flex:none}
+#aviso{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#1c110a;color:var(--papel);border:1px solid var(--ouro);padding:12px 18px;border-radius:6px;opacity:0;pointer-events:none;width:max-content;max-width:90vw;z-index:9;transition:opacity .2s}#aviso.on{opacity:1}
+footer{color:#cdb98f;padding:20px 16px 28px;font-size:15px;text-align:center}footer a{color:inherit}
+@media(min-width:560px){.cartas{grid-template-columns:repeat(3,1fr)}.grade{grid-template-columns:repeat(3,1fr)}.grade.mag{grid-template-columns:1fr 1fr}.hab{grid-template-columns:repeat(6,1fr)}.cols{columns:2;column-gap:22px}.painel,#ficha{padding:26px 26px}.atr{grid-template-columns:1fr 90px 96px 60px}.fatos{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;padding:0 20px 40px}#ficha{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}#barra{display:none}.rolo{flex-wrap:wrap;overflow:visible;margin:0}.fatos{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{body{background:#fff;font-size:11pt}header,#passos,#barra,footer,.pend,.baixar,#aviso,#ficha>.dica{display:none!important}main{display:block;margin:0;padding:0;max-width:none}#ficha{position:static;max-height:none;overflow:visible;box-shadow:none;outline:0;background:#fff;padding:0}.hab{grid-template-columns:repeat(6,1fr)}.hab div{background:#fff;color:#000;box-shadow:none;border:1px solid #000}.cols{columns:2}h3{break-after:avoid}li,tr{break-inside:avoid}}
