@@ -38,7 +38,7 @@ Arco Longo|Longbow|1d8|p|mtdp|Lentidão (Slow)
 Besta de Mão|Hand Crossbow|1d6|p|mtl|Afligir (Vex)
 Besta Pesada|Heavy Crossbow|1d10|p|mtdp|Empurrar (Push)`.split("\n").map((l) => { const [n, en, dado, tipo, pr, mae] = l.split("|"); return { n, en, dado, tipo, pr, mae }; });
 const DANO = { c: ["cortante", "slashing"], p: ["perfurante", "piercing"], e: ["esmagamento", "bludgeoning"] };
-const DANO_PT = { acid: "ácido", force: "energia", necrotic: "necrótico", fire: "fogo", psychic: "psíquico", poison: "veneno", cold: "frio", radiant: "radiante", lightning: "raio", piercing: "perfurante", thunder: "trovão", slashing: "cortante" };
+const DANO_PT = { acid: "ácido", force: "energia", necrotic: "necrótico", fire: "fogo", psychic: "psíquico", poison: "veneno", cold: "frio", radiant: "radiante", lightning: "raio", piercing: "perfurante", thunder: "trovão", slashing: "cortante", bludgeoning: "esmagamento" };
 
 // nome, inglês, CA, máximo de Destreza, tipo (l leve, m média, p pesada), Força mínima
 const ARMADURAS = [["Sem armadura", "", 10, 9, ""], ["Couro", "Leather Armor", 11, 9, "l"], ["Couro Batido", "Studded Leather Armor", 12, 9, "l"], ["Gibão de Peles", "Hide Armor", 12, 2, "m"], ["Camisão de Malha", "Chain Shirt", 13, 2, "m"], ["Brunea", "Scale Mail", 14, 2, "m"], ["Peitoral", "Breastplate", 14, 2, "m"], ["Cota de Malha", "Chain Mail", 16, 0, "p", 13]];
@@ -93,6 +93,50 @@ const REGRAS = {
 };
 const TERCO = { "Eldritch Knight": [3, 2, 3, 2, 0, "Z"], "Arcane Trickster": [3, 3, 3, 2, 0, "Z"] };
 
+// Multiclasse. f: nível de cada poder de REGRAS[x].f; mag: [truques, preparadas] nos níveis 1 e 2; esp: especializações nos níveis 1 e 2;
+// rec: total do recurso nos níveis 1 e 2; txt: texto do poder nos níveis 1 e 2; mc: o que a classe dá a quem entra nela depois; req: atributos com 13
+const POR_NIVEL = {
+  Artificer: { f: [1, 2], mag: [[2, 2], [2, 3]], meio: 1, mc: { arm: "lme" }, req: [3] },
+  Barbarian: { f: [1, 1, 2, 2, 3], rec: { rages: [2, 2] }, mc: { arm: "e", mar: "*" }, req: [0] },
+  Bard: { f: [1, 2, 2], mag: [[2, 4], [2, 5]], esp: [0, 2], mc: { arm: "l", per: 1 }, req: [5] },
+  Warlock: { f: [1, 1, 2], mag: [[2, 2], [2, 3]], pacto: [1, 2], mc: { arm: "l" }, req: [5],
+    txt: { "Magia de pacto": ["Tem 1 espaço de 1º círculo, que volta no descanso curto.", "Tem 2 espaços de 1º círculo, que voltam no descanso curto."], "Invocações místicas": ["Escolha uma com o mestre."] } },
+  Cleric: { f: [2], mag: [[3, 4], [3, 5]], mc: { arm: "lme" }, req: [4] },
+  Druid: { f: [1, 2, 2], mag: [[2, 4], [2, 5]], mc: { arm: "le" }, req: [4] },
+  Sorcerer: { f: [1, 2, 2], mag: [[4, 2], [4, 4]], rec: { sorceryPoints: [0, 2] }, req: [5] },
+  Fighter: { f: [1, 2, 2], estilo: 1, mc: { arm: "lme", mar: "*" }, req: [0, 1], ou: 1,
+    txt: { "Segundo fôlego": ["Ação bônus: cura 1d10 + 1. O descanso curto devolve 1 uso.", "Ação bônus: cura 1d10 + 2. O descanso curto devolve 1 uso."] } },
+  Rogue: { f: [1, 1, 2, 3, 1], esp: [2, 2], mc: { arm: "l", per: 1 }, req: [1],
+    txt: { "Ataque furtivo": Array(2).fill("Uma vez por turno, +1d6 de dano com arma de acuidade ou à distância, se tiver vantagem ou um aliado ao lado do alvo.") } },
+  Wizard: { f: [1, 1, 2], mag: [[3, 4], [3, 5]], esp: [0, 1], req: [3],
+    txt: { "Livro de magias": ["Guarda seis magias. Prepare quatro a cada descanso longo e conjure rituais direto do livro.", "Guarda oito magias. Prepare cinco a cada descanso longo e conjure rituais direto do livro."], "Recuperação arcana": Array(2).fill("Uma vez por dia, no descanso curto, recupera um espaço de 1º círculo.") } },
+  Monk: { f: [1, 1, 2, 2, 3], rec: { focusPoints: [0, 2] }, req: [1, 4], txt: { "Metabolismo sobrenatural": [, "Uma vez por dia, ao rolar iniciativa, recupera todo o foco e cura 1d6 + 2."] } },
+  Paladin: { f: [1, 2, 3], mag: [[0, 2], [0, 3]], meio: 1, estilo: 2, rec: { layOnHands: [5, 10] }, mc: { arm: "lme", mar: "*" }, req: [0, 5],
+    txt: { "Mãos consagradas": ["Ação bônus: reserva de 5 pontos de cura. Por 5 pontos, remove envenenado.", "Ação bônus: reserva de 10 pontos de cura. Por 5 pontos, remove envenenado."] } },
+  Ranger: { f: [1, 2], mag: [[0, 2], [0, 3]], meio: 1, estilo: 2, esp: [0, 1], mc: { arm: "lme", mar: "*", per: 1 }, req: [1, 4] },
+};
+/** Níveis por classe, com a primeira classe na frente. */
+function niveisDe(e) {
+  const n = {};
+  for (const cl of [e.classe, ...[0, 1].map((i) => (REGRAS[(e.multi || [])[i]] ? e.multi[i] : e.classe))]) n[cl] = (n[cl] || 0) + 1;
+  return n;
+}
+/** Regra da combinação de classes, no mesmo formato de REGRAS. */
+function regraMulti(niveis) {
+  const [p] = Object.keys(niveis), P = REGRAS[p];
+  const c = { ...P, f: [], mae: 0, esp: 0, estilo: 0, ordem: undefined, extra: 0, mag: undefined };
+  for (const cl of Object.keys(niveis)) {
+    const R = REGRAS[cl], N = POR_NIVEL[cl], n = niveis[cl];
+    R.f.forEach((f, i) => { if (N.f[i] <= n) c.f.push([f[0], (N.txt && N.txt[f[0]] && N.txt[f[0]][n - 1]) || f[1], f[2] && N.rec && N.rec[f[2][0]] ? [f[2][0], String(N.rec[f[2][0]][n - 1]), ...f[2].slice(2)] : f[2], cl]); });
+    c.mae = Math.max(c.mae, R.mae || 0); c.esp += N.esp ? N.esp[n - 1] : 0;
+    if (N.estilo && n >= N.estilo) c.estilo = 1;
+    if (R.ordem && !c.ordem) c.ordem = R.ordem;
+    if (cl !== p && N.mc) { c.arm += N.mc.arm || ""; if (N.mc.mar) c.mar = "*"; c.extra += N.mc.per || 0; }
+  }
+  c.arm = [...new Set(c.arm)].join("");
+  return c;
+}
+
 // Raça: v deslocamento em metros, e perícias extras, o opções (nome: efeito)
 const RACA = {
   Dwarf: { pv: 1 }, Dragonborn: { t: "Ancestral", o: ["Ácido (negro ou cobre)", "Elétrico (azul ou bronze)", "Fogo (vermelho, ouro ou latão)", "Frio (branco ou prata)", "Veneno (verde)"] },
@@ -111,12 +155,15 @@ const sinal = (n) => (n >= 0 ? "+" + n : "−" + -n);
 const acha = (l, en) => l.find((x) => x.en === en);
 
 function escolhasVazias() {
-  return { v: 1, nome: "", jogador: "", classe: "Fighter", sub: "", ordem: "", estilo: "", bg: "Soldier", bgNome: "", bgPer: [], talento: "", talento2: "", raca: "Human", opcao: "", base: [...REGRAS.Fighter.at], bonus: [0, 0, 0, 0, 0, 0], pericias: [], extras: [], esp: [], armadura: "Chain Mail", escudo: false, armas: [...REGRAS.Fighter.kit[2]], truques: [], magias: [], idiomas: ["", ""], itemMagico: "", equipamento: REGRAS.Fighter.kit[3], historia: "" };
+  return { v: 1, nome: "", jogador: "", classe: "Fighter", sub: "", ordem: "", estilo: "", bg: "Soldier", bgNome: "", bgPer: [], talento: "", talento2: "", multi: [], mc: {}, raca: "Human", opcao: "", base: [...REGRAS.Fighter.at], bonus: [0, 0, 0, 0, 0, 0], pericias: [], extras: [], esp: [], armadura: "Chain Mail", escudo: false, armas: [...REGRAS.Fighter.kit[2]], truques: [], magias: [], idiomas: ["", ""], itemMagico: "", equipamento: REGRAS.Fighter.kit[3], historia: "" };
 }
 
 /** Faz todas as contas da ficha a partir das escolhas. */
 function calcular(e) {
-  const c = REGRAS[e.classe], C = acha(CLASSES, e.classe), r = acha(RACAS, e.raca), rx = RACA[e.raca] || {};
+  const niveis = niveisDe(e), ordemCl = Object.keys(niveis), multi = ordemCl.length > 1, tem = (cl, n = 1) => (niveis[cl] || 0) >= n;
+  const c = multi ? regraMulti(niveis) : REGRAS[e.classe], C = acha(CLASSES, e.classe), r = acha(RACAS, e.raca), rx = RACA[e.raca] || {};
+  const clOrdem = ordemCl.find((x) => REGRAS[x].ordem), eSub = multi ? "" : e.sub;
+  const titulo = multi ? ordemCl.map((x) => `${acha(CLASSES, x).n} ${niveis[x]}`).join(" / ") : `${C.n} 3`;
   const antigo = e.bg === "antigo";
   const bg = antigo ? { n: e.bgNome || "Background antigo", p: e.bgPer.map((k) => PER.find((x) => x[0] === k)[1]), f: "a do livro", t: "" } : acha(BACKGROUNDS, e.bg);
   const talLivre = antigo || / ou |^um /.test(bg.t);
@@ -132,36 +179,38 @@ function calcular(e) {
   const taum = e.ordem === "Taumaturgo" || e.ordem === "Mágico";
   const per = PER.map(([k, n, a]) => {
     const p = prof.has(k), x = p && e.esp.includes(k);
-    let v = m[a] + (x ? 2 * BP : p ? BP : e.classe === "Bard" ? 1 : 0);
-    if (taum && (e.classe === "Cleric" ? ["arcana", "religion"] : ["arcana", "nature"]).includes(k)) v += Math.max(1, m[4]);
+    let v = m[a] + (x ? 2 * BP : p ? BP : tem("Bard", 2) ? 1 : 0);
+    if (taum && (clOrdem === "Cleric" ? ["arcana", "religion"] : ["arcana", "nature"]).includes(k)) v += Math.max(1, m[4]);
     return { k, n, a, p, x, v };
   });
   const arm = ARMADURAS.find((a) => a[1] === e.armadura) || ARMADURAS[0];
-  const arms = c.arm + (e.ordem === "Protetor" ? (e.classe === "Cleric" ? "p" : "m") : "");
+  const arms = c.arm + (e.ordem === "Protetor" ? (clOrdem === "Cleric" ? "p" : "m") : "");
   const mar = e.ordem === "Protetor" ? "*" : c.mar;
   const semArm = !arm[1];
   let ca = arm[2] + Math.min(arm[3], m[1]), caF = "10 + dexterity.modifier";
   if (semArm) {
     const op = [[10 + m[1], caF]];
-    if (e.classe === "Barbarian") op.push([10 + m[1] + m[2], "10 + dexterity.modifier + constitution.modifier"]);
-    if (e.classe === "Monk" && !e.escudo) op.push([10 + m[1] + m[4], "10 + dexterity.modifier + wisdom.modifier"]);
-    if ((e.classe === "Sorcerer" && e.sub === "Draconic") || (e.classe === "Bard" && e.sub === "Dance" && !e.escudo)) op.push([10 + m[1] + m[5], "10 + dexterity.modifier + charisma.modifier"]);
+    if (tem("Barbarian")) op.push([10 + m[1] + m[2], "10 + dexterity.modifier + constitution.modifier"]);
+    if (tem("Monk") && !e.escudo) op.push([10 + m[1] + m[4], "10 + dexterity.modifier + wisdom.modifier"]);
+    if ((e.classe === "Sorcerer" && eSub === "Draconic") || (e.classe === "Bard" && eSub === "Dance" && !e.escudo)) op.push([10 + m[1] + m[5], "10 + dexterity.modifier + charisma.modifier"]);
     if (rx.casco) op.push([rx.casco, String(rx.casco)]);
     [ca, caF] = op.sort((a, b) => b[0] - a[0])[0];
   }
   const caMais = (e.estilo === "Defesa" && !semArm ? 1 : 0) + (rx.ca || 0);
   ca += (e.escudo ? 2 : 0) + caMais;
   const media = c.d / 2 + 1;
-  const pvMais = (rx.pv || 0) + (temTal("Vigoroso") ? 2 : 0) + (e.classe === "Sorcerer" && e.sub === "Draconic" ? 1 : 0);
-  const pv = Math.max(1, c.d + m[2]) + 2 * Math.max(1, media + m[2]) + 3 * pvMais;
+  const pvMais = (rx.pv || 0) + (temTal("Vigoroso") ? 2 : 0) + (e.classe === "Sorcerer" && eSub === "Draconic" ? 1 : 0);
+  // dado de cada nível: o primeiro é cheio, os outros valem a média do dado da classe daquele nível
+  const dados = ordemCl.flatMap((cl) => Array(niveis[cl]).fill(cl)).map((cl, i) => [cl, i ? REGRAS[cl].d / 2 + 1 : REGRAS[cl].d]);
+  const pv = dados.reduce((s, [, d]) => s + Math.max(1, d + m[2]), 0) + 3 * pvMais;
   let vel = rx.v || 9;
   if (e.opcao === "Elfo da floresta") vel = 10.5;
-  if (e.classe === "Monk" && semArm && !e.escudo) vel += 3;
+  if (tem("Monk", 2) && semArm && !e.escudo) vel += 3;
   if (arm[5] && at[0] < arm[5]) vel -= 3;
   if (temTal("Anatomia Transmutada") || temTal("Marca da Passagem")) vel += 1.5;
   const ini = m[1] + (temTal("Alerta") ? BP : 0);
   const armas = e.armas.map((en) => acha(ARMAS, en)).filter(Boolean).map((w) => {
-    const tem = (x) => w.pr.includes(x), dist = tem("t"), monge = e.classe === "Monk" && !dist && (!tem("m") || tem("l"));
+    const tem = (x) => w.pr.includes(x), dist = tem("t"), monge = tem("Monk") && !dist && (!tem("m") || tem("l"));
     const i = dist ? 1 : (tem("a") || monge) && m[1] > m[0] ? 1 : 0;
     const p = !tem("m") || mar === "*" || (mar && [...mar].some(tem));
     const danoMais = (e.estilo === "Duelo" && !dist && !tem("d") ? 2 : 0) + (e.estilo === "Combate com Arremesso" && tem("r") ? 2 : 0);
@@ -169,20 +218,34 @@ function calcular(e) {
     const dado = monge && w.dado === "1d4" ? "1d6" : w.dado;
     return { ...w, dado, i, p, atkMais, danoMais, atk: m[i] + (p ? BP : 0) + atkMais, dano: dado + (m[i] + danoMais ? " " + sinal(m[i] + danoMais).replace(/([+−])/, "$1 ") : "") };
   });
-  if (e.classe === "Monk" || e.estilo === "Combate Desarmado" || temTal("Brigão de Taverna")) {
-    const i = e.classe === "Monk" && m[1] > m[0] ? 1 : 0, dado = e.classe === "Monk" || e.estilo === "Combate Desarmado" ? "1d6" : "1d4";
+  if (tem("Monk") || e.estilo === "Combate Desarmado" || temTal("Brigão de Taverna")) {
+    const i = tem("Monk") && m[1] > m[0] ? 1 : 0, dado = tem("Monk") || e.estilo === "Combate Desarmado" ? "1d6" : "1d4";
     armas.push({ n: "Soco", en: "Unarmed Strike", dado, tipo: "e", pr: "", mae: "", i, p: true, atkMais: 0, danoMais: 0, atk: m[i] + BP, dano: dado + (m[i] ? " " + sinal(m[i]).replace(/([+−])/, "$1 ") : "") });
   }
-  const mg = c.mag || TERCO[e.sub];
-  const magia = mg && { a: mg[0], truques: mg[1] + (taum ? 1 : 0), prep: mg[2], esp1: mg[3], esp2: mg[4], letra: mg[5], max: mg[4] ? 2 : 1, cd: 8 + BP + m[mg[0]], atk: BP + m[mg[0]] };
-  const sub = C.sub.find((s) => s[1] === e.sub) || C.ant.find((s) => s[1] === e.sub);
+  // uma lista de magias por classe conjuradora
+  const listas = [];
+  for (const cl of ordemCl) {
+    const R = REGRAS[cl], N = POR_NIVEL[cl], mg = multi ? N.mag && R.mag && [R.mag[0], ...N.mag[niveis[cl] - 1], 0, 0, R.mag[5]] : R.mag || TERCO[e.sub];
+    if (!mg) continue;
+    const sel = multi ? { t: ((e.mc || {})[cl] || {}).t || [], m: ((e.mc || {})[cl] || {}).m || [] } : { t: e.truques, m: e.magias };
+    listas.push({ cl, n: acha(CLASSES, cl).n, a: mg[0], truques: mg[1] + (taum && (!multi || cl === clOrdem) ? 1 : 0), prep: mg[2], letra: mg[5], max: !multi && mg[4] ? 2 : 1, cd: 8 + BP + m[mg[0]], atk: BP + m[mg[0]], sel, esp1: mg[3], esp2: mg[4] });
+  }
+  let esp1 = listas[0] ? listas[0].esp1 : 0, esp2 = listas[0] ? listas[0].esp2 : 0, pacto = !multi && e.classe === "Warlock" ? [2, 2] : null;
+  if (multi) {
+    const con = listas.filter((l) => l.cl !== "Warlock"), nc = con.reduce((s, l) => s + (POR_NIVEL[l.cl].meio ? Math.ceil(niveis[l.cl] / 2) : niveis[l.cl]), 0);
+    [esp1, esp2] = con.length === 1 ? [POR_NIVEL[con[0].cl].meio || niveis[con[0].cl] === 1 ? 2 : 3, 0] : [[0, 0], [2, 0], [3, 0], [4, 2]][nc];
+    pacto = tem("Warlock") ? [POR_NIVEL.Warlock.pacto[niveis.Warlock - 1], 1] : null;
+  }
+  const magia = listas[0] && { ...listas[0], esp1, esp2 };
+  const sub = multi ? undefined : C.sub.find((s) => s[1] === e.sub) || C.ant.find((s) => s[1] === e.sub);
   const tal = talentos.map((t) => { const d = TALENTOS.find((x) => t.startsWith(x.n)); return { n: t, d: d ? d.d : "" }; });
   // avisos do que falta ou não fecha
   const av = [];
   const soma = e.bonus.reduce((a, b) => a + b, 0), forma = [...e.bonus].filter(Boolean).sort().join("");
   const falta = (tem, quer, um, muitos, passo) => { if (tem < quer) av.push([passo, `Falta escolher ${quer - tem} ${quer - tem > 1 ? muitos : um}`]); else if (tem > quer) av.push([passo, `Tire ${tem - quer} ${tem - quer > 1 ? muitos : um}`]); };
   if (!e.nome.trim()) av.push(["fim", "Falta o nome do personagem"]);
-  if (!e.sub) av.push(["classe", "Falta a subclasse"]);
+  if (!multi && !e.sub) av.push(["classe", "Falta a subclasse"]);
+  if (multi) for (const cl of ordemCl) { const N = POR_NIVEL[cl], ok = N.ou ? N.req.some((i) => at[i] >= 13) : N.req.every((i) => at[i] >= 13); if (!ok) av.push(["atributos", `Multiclasse com ${acha(CLASSES, cl).n} pede 13 em ${N.req.map((i) => ATR[i][1]).join(N.ou ? " ou " : " e ")}`]); }
   if (c.ordem && !e.ordem) av.push(["classe", "Falta a ordem"]);
   if (c.estilo && !e.estilo) av.push(["classe", "Falta o estilo de luta"]);
   if (talLivre && !e.talento) av.push(["bg", "Falta o talento"]);
@@ -197,6 +260,6 @@ function calcular(e) {
   if (arm[4] && !arms.includes(arm[4])) av.push(["equipamento", "A classe não treina essa armadura"]);
   if (e.escudo && !arms.includes("e")) av.push(["equipamento", "A classe não treina escudo"]);
   if (arm[5] && at[0] < arm[5]) av.push(["equipamento", `${arm[0]} pede Força ${arm[5]}: −3 m de deslocamento`]);
-  if (magia) { falta(e.truques.length, magia.truques, "truque", "truques", "magias"); falta(e.magias.length, magia.prep, "magia", "magias", "magias"); }
-  return { c, C, r, rx, bg, antigo, talLivre, tal, talentos, at, m, fixas, nExtra, prof, per, arm, arms, mar, semArm, ca, caF, caMais, media, pv, pvMais, vel, ini, armas, magia, sub, taum, av, res: m.map((x, i) => x + (c.r.includes(i) ? BP : 0)), passiva: 10 + per.find((x) => x.k === "perception").v };
+  for (const l of listas) { const de = multi ? ` de ${l.n.toLowerCase()}` : ""; falta(l.sel.t.length, l.truques, "truque" + de, "truques" + de, "magias"); falta(l.sel.m.length, l.prep, "magia" + de, "magias" + de, "magias"); }
+  return { c, C, niveis, ordemCl, multi, titulo, clOrdem, listas, esp1, esp2, pacto, dados, r, rx, bg, antigo, talLivre, tal, talentos, at, m, fixas, nExtra, prof, per, arm, arms, mar, semArm, ca, caF, caMais, media, pv, pvMais, vel, ini, armas, magia, sub, taum, av, res: m.map((x, i) => x + (c.r.includes(i) ? BP : 0)), passiva: 10 + per.find((x) => x.k === "perception").v };
 }

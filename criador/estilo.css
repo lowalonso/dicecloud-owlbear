@@ -45,6 +45,7 @@ textarea{min-height:100px;resize:vertical}
 .mag .op{align-items:flex-start;padding:8px 10px}.mag .op input{margin-top:2px}.mag i{opacity:.75;font-size:15px}.mag small{display:block;margin:2px 0 0;font-size:15px}
 .atr{display:grid;grid-template-columns:1fr 70px 76px 44px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #a9803f80}.atr select{padding:6px;min-height:46px}.atr b{font:15px "IM Fell English SC",serif;color:var(--vinho)}.atr b:last-child{text-align:center;font:700 22px Almendra,serif;color:var(--tinta)}.atr label{font:700 18px "EB Garamond",serif;color:var(--tinta)}
 .mod{display:flex;gap:6px;flex-wrap:wrap}.mod button{flex:1 1 auto;padding:8px 10px}.mod button[aria-pressed=true]{background:var(--vinho);color:var(--papel)}
+.sep{font-size:22px!important;margin:22px 0 4px!important;padding-top:12px;border-top:1px solid var(--vinho)}.grade.dois{grid-template-columns:1fr 1fr}.grade.dois label{margin-top:6px}
 .nav{margin-top:20px;display:flex;justify-content:space-between;gap:8px}.pri{background:var(--vinho);color:var(--papel);border-color:var(--vinho2)}
 /* ficha */
 #ficha{padding:24px 18px;scroll-margin-top:8px}
