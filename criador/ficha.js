@@ -188,7 +188,7 @@ function montarFicha(e, agora = new Date()) {
     return [f, recurso(nome, v, total, descanso), ...usa];
   };
   const feats = [];
-  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse${typeof SUB_LIVRO === "object" && SUB_LIVRO[`${e.classe}:${k.sub[1]}`] ? ` (${SUB_LIVRO[`${e.classe}:${k.sub[1]}`]})` : ""}. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. ` + (typeof poderesSub === "function" && poderesSub(e.classe, k.sub[1]) ? poderesSub(e.classe, k.sub[1]).map(([n, d]) => `\n\n**${n}.** ${d.replace(/~/g, "*")}`).join("") : "Acrescente os poderes de nível 3 do livro.")));
+  if (k.sub) feats.push(caracteristica(`${k.sub[1]}: ${k.sub[0]}`, `Subclasse${typeof SUB_LIVRO === "object" && SUB_LIVRO[`${e.classe}:${k.sub[1]}`] ? ` (${SUB_LIVRO[`${e.classe}:${k.sub[1]}`]})` : ""}. ${k.sub[2][0].toUpperCase() + k.sub[2].slice(1)}. ` + (typeof poderesSub === "function" && poderesSub(e.classe, k.sub[1]) ? poderesSub(e.classe, k.sub[1]).map(([n, d]) => `\n\n**${n}.** ${d.replace(/~/g, "*")}`).join("") : "Acrescente os poderes de nível 3 do livro.") + (k.notas.length ? `\n\n**Já contado na ficha.** ${k.notas.join("; ")}.` : "")));
   if (e.ordem) feats.push(caracteristica(`Ordem: ${e.ordem}`, k.taum ? "Um truque a mais e bônus de Sabedoria em duas perícias." : "Treino em armas marciais e em armadura melhor."));
   if (e.estilo) feats.push(caracteristica(`Estilo de luta: ${e.estilo}`, ESTILOS[e.estilo]));
 
@@ -203,8 +203,8 @@ function montarFicha(e, agora = new Date()) {
   }
   if (e.itemMagico.trim()) carregado.push(item(e.itemMagico.trim().slice(0, 120), { texto: "Item mágico inicial. Acrescente os efeitos conforme o livro." }));
 
-  const acha1 = (en) => MAGIAS.find((x) => x[1] === en);
-  const sempre = { Paladin: [2, ["Destruição Divina", "Divine Smite", 1, "", "V", "b", "S", "i", "auto:2d8:radiant:1d8"]], Ranger: [1, ["Marca do Caçador", "Hunter's Mark", 1, "", "D", "b", "90", "C1h"]], Druid: [1, acha1("Speak with Animals")] };
+  const acha1 = magiaDe;
+  const sempre = { Paladin: [2, ["Destruição Divina", "Divine Smite", 1, "", "V", "b", "S", "i", "auto:2d8:radiant:1d8"]], Ranger: [1, magiaDe("Hunter's Mark")], Druid: [1, acha1("Speak with Animals")] };
   const esp = (n, total) => ({ ...espacos(n), baseValue: { calculation: String(total) } });
   // um bloco de classe por classe, com a vida de cada nível e os poderes no último
   const classes = k.ordemCl.map((cl) => {
@@ -216,9 +216,10 @@ function montarFicha(e, agora = new Date()) {
     baseValue: { calculation: k.ordemCl.filter((cl) => REGRAS[cl].d === d).map((cl) => `${cl.toLowerCase()}.level`).join(" + ") } }));
   const listas = k.listas.map((l) => {
     const atr = ATR[l.a][0], ex = sempre[l.cl] && k.niveis[l.cl] >= sempre[l.cl][0] ? [sempre[l.cl][1]] : [];
-    return { type: "spellList", name: `${l.cl} Spells`, ability: atr, maxPrepared: { calculation: String(l.prep) },
+    ex.push(...l.fixas.map(acha1).filter((x) => !ex.includes(x)));
+    return { type: "spellList", name: l.soSub ? `${e.sub} Spells` : `${l.cl} Spells`, ability: atr, maxPrepared: { calculation: String(l.prep) },
       attackRollBonus: { calculation: `proficiencyBonus + ${atr}.modifier` }, dc: { calculation: `8 + proficiencyBonus + ${atr}.modifier` },
-      filhos: [...[...l.sel.t, ...l.sel.m].map(acha1).filter(Boolean).map((x) => pecaMagia(x, atr)), ...ex.filter((x) => !l.sel.m.includes(x[1])).map((x) => pecaMagia(x, atr, true))] };
+      filhos: [...[...l.sel.t, ...l.sel.m].map(acha1).filter(Boolean).map((x) => pecaMagia(x, atr)), ...ex.filter((x) => !l.sel.m.includes(x[1]) && !l.sel.t.includes(x[1])).map((x) => pecaMagia(x, atr, true))] };
   });
 
   return montarArquivo({
@@ -231,25 +232,28 @@ function montarFicha(e, agora = new Date()) {
       ...(e.opcao ? [caracteristica(`${(RACA[e.raca] || {}).t || "Escolha"}: ${e.opcao}`, "Escolha da raça.")] : []),
       ...(resist.length ? [{ type: "damageMultiplier", name: k.r.n, damageTypes: resist, value: 0.5 }] : []),
       ...(k.pvMais ? [efeito("Vida extra por nível", "add", "hitPoints", `${k.pvMais} * level`)] : []),
-      ...lista("language", ["Comum", ...e.idiomas]),
+      ...lista("language", ["Comum", ...e.idiomas, k.fx.idi]),
     ] },
     antecedente: { nome: `Background: ${k.bg.n}`, bonus: Object.fromEntries(e.bonus.map((b, i) => [ATR[i][0], b]).filter((x) => x[1])), pecas: [
       ...lista("tool", [k.bg.f, R.fer]),
       ...k.tal.map((t) => caracteristica(t.n, t.d ? t.d[0].toUpperCase() + t.d.slice(1) + "." : "Talento de origem.")),
-      ...(k.ini > k.m[1] ? [efeito("Alerta", "add", "initiative", "proficiencyBonus")] : []),
+      ...(k.talentos.some((t) => t.startsWith("Alerta")) ? [efeito("Alerta", "add", "initiative", "proficiencyBonus")] : []),
       ...(e.historia ? [{ type: "note", name: "História", description: { text: e.historia } }] : []),
     ] },
     classes, pecas: [
       ...dv,
       proficiencia(e.classe, R.r.map((i) => `${ATR[i][0]}Save`)),
       proficiencia("Perícias", [...k.prof]),
-      ...(e.esp.length ? [proficiencia("Especialização", e.esp.filter((x) => k.prof.has(x)), 2)] : []),
+      ...(k.per.some((p) => p.x) ? [proficiencia("Especialização", k.per.filter((p) => p.x).map((p) => p.k), 2)] : []),
+      ...(k.fx.perMais && k.subPer.concat(k.fx.perMais[1] === "esc" ? [] : k.fx.perMais[1]).length ? [efeito(k.sub[0], "add", k.fx.perMais[1] === "esc" ? k.subPer : k.fx.perMais[1], `max(1, ${ATR[k.fx.perMais[0]][0]}.modifier)`)] : []),
+      ...(k.fx.ini != null ? [efeito(k.sub[0], "add", "initiative", `${ATR[k.fx.ini][0]}.modifier`)] : []),
+      ...(k.fx.res.length ? [{ type: "damageMultiplier", name: k.sub[0], damageTypes: k.fx.res, value: 0.5 }] : []),
       ...(k.niveis.Bard >= 2 ? [proficiencia("Pau para toda obra", TODAS, 0.49)] : []),
       ...(k.taum ? [efeito(e.ordem, "add", k.clOrdem === "Cleric" ? ["arcana", "religion"] : ["arcana", "nature"], "max(1, wisdom.modifier)")] : []),
       ...(k.semArm ? [efeito("Sem armadura", "base", "armor", k.caF)] : []),
       ...(k.caMais ? [efeito("Bônus de CA", "add", "armor", k.caMais)] : []),
       ...lista("armor", [...k.arms].map((x) => ({ l: "Light Armor", m: "Medium Armor", p: "Heavy Armor", e: "Shields" })[x])),
-      ...lista("weapon", ["Simple Weapons", k.mar === "*" ? "Martial Weapons" : k.mar === "l" ? "Martial Weapons (Light)" : k.mar ? "Martial Weapons (Finesse or Light)" : ""]),
+      ...lista("weapon", ["Simple Weapons", k.mar === "*" ? "Martial Weapons" : k.mar === "l" ? "Martial Weapons (Light)" : k.mar === "t" ? "Martial Ranged Weapons" : k.mar ? "Martial Weapons (Finesse or Light)" : "", { cim: "Scimitar", bs: "Martial Melee Weapons (no Two-Handed or Heavy)", ken: "Kensei Weapons" }[k.fx.marX]]),
       ...(k.pacto ? [{ ...esp(k.pacto[1], k.pacto[0]), name: "Pact Spell Slots", variableName: "pactSlot", reset: "shortRest" }] : []),
       ...(k.esp1 && !(k.pacto && !k.multi) ? [esp(1, k.esp1)] : []), ...(k.esp2 && !(k.pacto && !k.multi) ? [esp(2, k.esp2)] : []),
     ],
