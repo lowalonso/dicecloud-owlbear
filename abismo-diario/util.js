@@ -18,16 +18,17 @@ export const TIPOS_DIARIO = {
   lugar: { nome: "Lugar", cor: "#6fcf9f" },
 };
 
-// O que os jogadores escolhem ao registrar um lugar.
+// O que os jogadores escolhem ao registrar um lugar. Eles veem a lista desde a primeira sessão: nada que entregue a história.
 export const TIPOS_LUGAR = {
   tunel: "Túnel ou passagem",
   caverna: "Caverna",
   agua: "Rio, lago ou costa",
   cidade: "Cidade ou povoado",
   posto: "Posto ou acampamento",
+  construcao: "Templo ou construção",
   ruina: "Ruína ou tumba",
-  fungos: "Bosque de fungos",
-  superficie: "Superfície",
+  fungos: "Bosque ou floresta",
+  superficie: "Estrada ou campo",
   outro: "Outro",
 };
 
@@ -58,7 +59,9 @@ export const STATUS_MISSAO = {
   falhou: { nome: "Falhou", cor: "#ff8a8a" },
 };
 
-// Os jogadores veem esta lista no filtro: só nomes que não entregam nada da história.
+export const CATEGORIAS_MISSAO = { principal: "Principal", secundaria: "Secundária" };
+export const categoriaDa = (m) => (m.categoria === "principal" ? "principal" : "secundaria"); // as anotadas antes desta divisão ficam nas secundárias
+
 export const GRUPOS = [
   "Companheiros de prisão",
   "Drows",
@@ -68,6 +71,8 @@ export const GRUPOS = [
   "Superfície",
   "Outros",
 ];
+// Os outros grupos entregam a história: os jogadores só os veem depois que alguém de lá é revelado.
+export const GRUPOS_NEUTROS = ["Cidades e povoados", "Facções", "Outros"];
 
 export function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

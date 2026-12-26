@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Diário de Fora do Abismo</title>
-    <link rel="stylesheet" href="./style.css?v=1.1.0" />
-    <script type="module" src="./main.js?v=1.1.0"></script>
+    <title>Diário da Campanha</title>
+    <link rel="stylesheet" href="./style.css?v=1.2.0" />
+    <script type="module" src="./main.js?v=1.2.0"></script>
   </head>
   <body>
     <div class="app">
@@ -15,12 +15,13 @@
             <svg viewBox="0 0 24 24"><path d="M2 5h20M4 5l3.5 5L6 13l4 7 2 2 2-2 4-7-1.5-3L20 5"/><path d="M8.5 11.5q3.5-3.5 7 0-3.5 3.5-7 0z"/></svg>
           </div>
           <div class="who">
-            <h1>Diário da Fuga</h1>
-            <p id="sub">Fora do Abismo</p>
+            <h1>Diário da Campanha</h1>
+            <p id="sub"></p>
           </div>
-          <div id="dia" class="dia" title="Dias no Subterrâneo">
+          <div id="dia" class="dia" title="Dia da campanha">
             <span>Dia</span><b id="diaNum">1</b>
           </div>
+          <button id="btnPdf" class="icon-btn" title="Baixar o diário em PDF" aria-label="Baixar o diário em PDF" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></svg></button>
           <button id="btnSync" class="icon-btn" title="Conexão" aria-label="Conexão"><span id="syncDot" class="dot"></span></button>
         </div>
         <nav class="tabs" role="tablist">

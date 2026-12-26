@@ -116,6 +116,8 @@ textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
 .chip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
+.card.principal { border-left: 3px solid var(--accent); }
+
 .npc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .npc-card {
   position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: var(--radius);
@@ -209,6 +211,9 @@ textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
 .painel { padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); margin: 10px 0; }
 .painel h3 { margin: 0 0 8px; font: 600 15px var(--serif); }
 .painel p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.seg { display: flex; gap: 4px; margin: 0 0 10px; }
+.seg button { flex: 1; padding: 7px 4px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; }
+.seg button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .contador { display: flex; align-items: center; gap: 8px; }
 .contador b { font: 600 22px var(--serif); min-width: 40px; text-align: center; color: var(--accent); }
 
