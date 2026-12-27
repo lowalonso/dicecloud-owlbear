@@ -173,7 +173,9 @@ function pecaMagia([pt, en, nivel, , esc, tempo, alc, dur, ef], atr, sempre) {
 /** Arquivo do DiceCloud pronto a partir das escolhas do criador. */
 function montarFicha(e, agora = new Date()) {
   const k = calcular(e), R = k.c;
-  const lista = (kind, nomes) => nomes.filter(Boolean).map((n, i) => treino(kind, n[0].toUpperCase() + n.slice(1), `${kind}Treino${i + 1}`));
+  // atributo do teste de cada ferramenta, para o site mostrar a rolagem pronta
+  const ATR_FER = [[/ferreiro|carpinteiro|pedreiro/, "strength"], [/ladrão|calígraf|sapateiro|coureiro|funileiro|tecelão|entalhador|falsifica/, "dexterity"], [/cozinheiro|cartógraf|pintor|navega|jogo/, "wisdom"], [/disfarce|instrumento/, "charisma"], [/alquimi|cervejeiro|herbalismo|vidreiro|joalheiro|oleiro|envenenador/, "intelligence"]];
+  const lista = (kind, nomes) => nomes.filter(Boolean).map((n, i) => ({ ...treino(kind, n[0].toUpperCase() + n.slice(1), `${kind}Treino${i + 1}`), ...(kind === "tool" && (ATR_FER.find(([r]) => r.test(n.toLowerCase())) || [])[1] && { ability: ATR_FER.find(([r]) => r.test(n.toLowerCase()))[1] }) }));
   const resist = [...(RESISTENCIAS[e.raca] || []), RESISTE_OPCAO[["Dragonborn", "Tiefling", "Genasi"].includes(e.raca) ? e.opcao.split(" ")[0] : ""]].filter(Boolean);
   const poder = ([n, texto, rec, dona = e.classe]) => {
     const f = caracteristica(n, texto);
