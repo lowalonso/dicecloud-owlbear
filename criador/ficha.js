@@ -51,14 +51,14 @@ const arma = (name, dado, tipo, { atributo = "strength", peso, preco, texto = ""
   weight: peso, value: preco, equipped: equipada, tags: ["weapon"],
   filhos: [acao(name, "attack", texto, { ataque: `${atributo}.modifier + proficiencyBonus`, filhos: [dano(`${dado} + ${atributo}.modifier`, tipo)] })],
 });
-function magia(name, level, school, { tempo = "action", alcance, duracao = "Instantaneous", comp = "VS", material, conc, ritual, sempre, texto, ataque, alvo = "singleTarget", filhos = [] }) {
+function magia(name, level, school, { tempo = "action", alcance, duracao = "Instantaneous", comp = "VS", material, conc, ritual, sempre, texto, superior, ataque, alvo = "singleTarget", filhos = [] }) {
   return {
     type: "spell", name, level, school, castingTime: tempo, actionType: tempo === "bonus action" ? "bonus" : tempo === "reaction" ? "reaction" : "action",
     range: alcance, duration: duracao, verbal: comp.includes("V"), somatic: comp.includes("S"), ...(material && { material }),
     ...(conc && { concentration: true }), ...(ritual && { ritual: true }), target: alvo,
     prepared: true, ...((sempre || level === 0) && { alwaysPrepared: true }),
     ...(ataque && { attackRoll: c("#spellList.attackRollBonus"), hasAttackRoll: true }),
-    summary: txt(texto), resources: { itemsConsumed: [], attributesConsumed: [], conditions: [] }, filhos,
+    summary: txt(texto), ...(superior && { description: txt(superior) }), resources: { itemsConsumed: [], attributesConsumed: [], conditions: [] }, filhos,
   };
 }
 
@@ -151,9 +151,27 @@ const duracao = (d) => {
   return `${con ? "Concentration, up to " : ""}${n} ${u}${n > 1 ? "s" : ""}`;
 };
 
+// Magias montadas como na biblioteca do DiceCloud: os filhos ficam inativos até a magia ser conjurada.
+// Os nomes em inglês são os que a extensão do Owlbear reconhece.
+const MONTADAS = {
+  "Armor of Agathys": () => [{
+    type: "buff", name: "Armor of Agathys", target: "self", silent: true,
+    description: txt("Gelo mágico protetor: **{5*slotLevel}** pontos de vida temporários. Quem acertar você com um ataque corpo a corpo enquanto eles durarem sofre **{5*slotLevel}** de dano de frio."),
+    filhos: [efeito("Armor of Agathys", "add", "tempHP", "5 * max(slotLevel, 1)"),
+      acao("Armor of Agathys Damage", "free", "Quem acertar você com um ataque corpo a corpo enquanto durarem os pontos de vida temporários sofre **{slotLevel * 5}** de dano de frio.", { filhos: [dano("5 * max(slotLevel, 1)", "cold")] })],
+  }],
+  Hex: () => [{
+    type: "buff", name: "Hex Active", target: "self", silent: true,
+    description: txt("Se o alvo cair a 0 pontos de vida antes de a magia acabar, você pode usar uma ação bônus em um turno seguinte para amaldiçoar outra criatura."),
+    filhos: [acao("Change Hex Target", "bonus", "Se o alvo cair a 0 pontos de vida antes de a magia acabar, você pode usar uma ação bônus para amaldiçoar outra criatura."),
+      acao("Hex Damage", "free", "Você causa 1d6 de dano necrótico extra ao alvo sempre que o acertar com uma jogada de ataque.", { filhos: [dano("1d6", "necrotic")] })],
+  }, { type: "buff", name: "Hex", target: "target", silent: true, filhos: [] }],
+};
+
 function pecaMagia([pt, en, nivel, , esc, tempo, alc, dur, ef], atr, sempre) {
   const circ = circulo(nivel), modA = `${atr}.modifier`, cd = `8 + proficiencyBonus + ${modA}`, filhos = [];
   const [tipo, base, a, b] = (ef || "").split(":");
+  const T = typeof MAGIA_TEXTO === "undefined" ? null : MAGIA_TEXTO[en];
   const cresce = (dados, extra) => {
     const [, n, f, resto] = dados.match(/^(\d+)d(\d+)(.*)$/), fim = resto.replace("mod", modA);
     if (!nivel) return n === "1" ? `(floor((level + 7) / 6))d${f}${fim}` : dados;
@@ -166,7 +184,8 @@ function pecaMagia([pt, en, nivel, , esc, tempo, alc, dur, ef], atr, sempre) {
   else if (tipo) filhos.push(resistencia(SAVE[tipo], cd, base && cresce(base, b), a));
   return magia(en, nivel, ESCOLA[esc], {
     tempo: { a: "action", b: "bonus action", r: "reaction" }[tempo] || duracao(tempo), alcance: alc === "S" ? "Self" : alc === "T" ? "Touch" : `${alc} feet`,
-    duracao: duracao(dur), conc: dur[0] === "C", sempre, ataque: tipo === "atk", texto: `${pt}. Consulte o texto completo no livro.`, filhos,
+    duracao: duracao(dur), conc: dur[0] === "C", sempre, ataque: tipo === "atk", filhos: filhos.concat(MONTADAS[en] ? MONTADAS[en]() : []),
+    texto: T ? T.r : `${pt}. Consulte o texto completo no livro.`, superior: T?.s, comp: T?.c ?? "VS", material: T?.m, ritual: !!T?.rit,
   });
 }
 
