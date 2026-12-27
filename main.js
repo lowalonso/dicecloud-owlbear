@@ -1,13 +1,14 @@
-import OBR, { buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR, { buildCurve, buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.8.0";
-import { createSync } from "./ddp.js?v=2.8.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.8.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.8.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.8.0";
-import { FERAS } from "./feras.js?v=2.8.0";
+} from "./dicecloud.js?v=2.9.0";
+import { createSync } from "./ddp.js?v=2.9.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.9.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.9.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.9.0";
+import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.9.0";
+import { FERAS } from "./feras.js?v=2.9.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -623,19 +624,24 @@ async function meuToken(selecao) {
 
 /** Dispara o efeito da ação/magia: do seu token até os tokens selecionados. Devolve o contexto para o marcador de resultado. */
 let ultimoEfeito = null;
-/** Pede ao segundo plano um círculo que segue o mouse; devolve o ponto clicado (ou null se cancelou). */
+const emMetros = (pes) => String(Math.round(pes * 0.3 * 10) / 10).replace(".", ",");
+/** Pede ao segundo plano um círculo que segue o mouse; devolve o ponto clicado, null se cancelou, ou undefined se a mira não está disponível. */
 function mirarArea(pedido) {
   return new Promise((resolve) => {
     let feito = false;
     const fim = (v) => { if (feito) return; feito = true; desliga?.(); clearTimeout(t); resolve(v); };
-    let t = setTimeout(() => fim(null), 2500); // se a mira não começar logo (ferramenta indisponível), segue sem ela
+    let comecou = false;
+    let t = setTimeout(() => fim(undefined), 2500); // se a mira não começar logo (ferramenta indisponível), segue sem ela
+    const id = Math.random().toString(36).slice(2);
     const desliga = OBR.broadcast.onMessage("dicecloud-roller/mira", (ev) => {
-      if (ev.data?.iniciada) { clearTimeout(t); t = setTimeout(() => fim(null), 90000); }
-      if ("resultado" in (ev.data || {})) fim(ev.data.resultado);
+      if (ev.data?.id && ev.data.id !== id) return; // resposta de uma mira anterior
+      if (ev.data?.iniciada) { comecou = true; clearTimeout(t); t = setTimeout(() => fim(null), 90000); }
+      if ("resultado" in (ev.data || {})) fim(ev.data.resultado ?? (comecou ? null : undefined));
     });
-    const m = Math.round(pedido.pes * 0.3 * 10) / 10;
-    setStatus(`${pedido.nome}: mova o mouse no mapa e clique ${pedido.forma === "circulo" ? `no centro da área (${m} m de raio)` : pedido.forma === "cone" ? `na direção do cone (${m} m)` : `do lado onde sai o cubo (${m} m)`}. Esc cancela.`);
-    OBR.broadcast.sendMessage("dicecloud-roller/mira", { pedir: pedido }, { destination: "LOCAL" }).catch(() => fim(null));
+    const m = emMetros(pedido.pes);
+    const onde = { circulo: `no centro da área (${m} m de raio)`, quadrado: `no centro da área (quadrado de ${m} m)`, cone: `na direção do cone (${m} m)`, linha: `na direção da linha (${m} m)`, cubo: `do lado onde sai o cubo (${m} m)` }[pedido.forma];
+    setStatus(`${pedido.nome}: mova o mouse no mapa e clique ${onde}. Esc cancela sem gastar nada.`);
+    OBR.broadcast.sendMessage("dicecloud-roller/mira", { pedir: { ...pedido, id } }, { destination: "LOCAL" }).catch(() => fim(undefined));
   });
 }
 
@@ -647,21 +653,111 @@ const COR_AREA = [
   [/blur|nublar/i, "#93c5fd", 0.3], [/mirror image|imagem espelhada/i, "#c4b5fd", 0.3], [/agathys/i, "#7dd3fc", 0.25],
 ];
 const duraAlgo = (d) => !!d && !/instant/i.test(d);
+const corDaArea = (nome) => COR_AREA.find(([re]) => re.test(nome)) || [null, "#7c3aed", 0.25];
+async function porArea(b, { nome, duracao, preso = null, some = false }) {
+  const [, cor, op] = corDaArea(nome);
+  b = b.fillColor(cor).fillOpacity(op).strokeColor(cor === "#000000" ? "#6b21a8" : cor).strokeOpacity(0.9).strokeWidth(6).layer("DRAWING")
+    .name(some ? tr(nome) : `${tr(nome)} · ${trTexto(duracao)} (apague quando acabar)`).metadata({ "dicecloud-roller/area": { nome, de: sheet?.name || "" } });
+  if (preso) b = b.attachedTo(preso.id);
+  const item = b.build();
+  await OBR.scene.items.addItems([item]);
+  if (some) setTimeout(() => OBR.scene.items.deleteItems([item.id]).catch(() => {}), 6000);
+}
 async function marcarArea({ nome, duracao, pes, ponto, preso = null }) {
   try {
     const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
-    const r = (pes / (escala?.parsed?.multiplier || 5)) * dpi;
-    const [, cor, op] = COR_AREA.find(([re]) => re.test(nome)) || [null, "#7c3aed", 0.25];
-    let b = buildShape().shapeType("CIRCLE").width(r * 2).height(r * 2).position(ponto)
-      .fillColor(cor).fillOpacity(op).strokeColor(cor === "#000000" ? "#6b21a8" : cor).strokeOpacity(0.9).strokeWidth(6)
-      .layer("DRAWING").name(`${tr(nome)} · ${trTexto(duracao)} (apague quando acabar)`).metadata({ "dicecloud-roller/area": { nome, de: sheet?.name || "" } });
-    if (preso) b = b.attachedTo(preso.id);
-    await OBR.scene.items.addItems([b.build()]);
+    const r = pesEmPixels(pes, dpi, escala);
+    await porArea(buildShape().shapeType("CIRCLE").width(r * 2).height(r * 2).position(ponto), { nome, duracao, preso });
   } catch (err) { console.warn("[área]", err); }
 }
 
+// ---------- Magias de área: o jogador mira no mapa, como na Escuridão, e quem está dentro vira alvo ----------
+const RE_TESTE_RESIST = /teste de resist[eê]ncia de (for[cç]a|destreza|constitui[cç][aã]o|intelig[eê]ncia|sabedoria|carisma)|salvaguarda de (for[cç]a|destreza|constitui[cç][aã]o|intelig[eê]ncia|sabedoria|carisma)|(strength|dexterity|constitution|intelligence|wisdom|charisma) saving throw/i;
+const SIGLA_ATR = { for: "FOR", str: "FOR", des: "DES", dex: "DES", con: "CON", int: "INT", sab: "SAB", wis: "SAB", car: "CAR", cha: "CAR" };
+/** { forma, pes, … } da magia, ou null. Sem nome conhecido, usa a receita do efeito e a medida escrita na ficha. */
+function areaDaMagia(sp) {
+  if (ehMagiaDeCura(sp) || buffDe(sp.name)) return null;
+  const texto = `${sp.summary || ""} ${sp.description || ""}`, area = areaPeloNome(sp.name);
+  const subir = (x) => (x.sobe && sp.level > 0 && !sp.noSlot ? { ...x, pes: x.pes + x.sobe * Math.max(0, (slotPara(sp.level)?.level || sp.level) - sp.level) } : x);
+  if (area) {
+    const raio = area.texto && (areaPeloTexto(texto)?.pes || Number(texto.match(/within (\d+) feet of a point/i)?.[1]));
+    return subir(raio ? { ...area, pes: raio } : area);
+  }
+  if (sp.attackBonus != null) return null;
+  const r = receitaPara(infoDe({ nome: sp.name, danos: [], magia: true, alcance: "", texto: "" })); // só o que tem nome na lista de efeitos
+  if (r?.kind === "cone") return { forma: "cone", pes: r.length || 15 };
+  if (r?.kind === "area" && r.radius && !r.soEmMim) return { forma: "circulo", pes: r.radius };
+  if (r?.size || MAGIAS_SALVA.some((x) => x.re.test(sp.name))) return null; // efeito num alvo só
+  // Pelo texto, só magia que causa dano ou pede resistência: raio de luz e afins não precisam de mira.
+  return sp.damages.some((d) => d.notation) || RE_TESTE_RESIST.test(texto) ? areaPeloTexto(`${texto} ${sp.range || ""}`) : null;
+}
+/** Resistência lida do texto, para magia de área que não está em MAGIAS_SALVA. */
+function salvaDoTexto(sp) {
+  const texto = `${sp.summary || ""} ${sp.description || ""}`, m = texto.match(RE_TESTE_RESIST);
+  if (!m) return null;
+  const atr = SIGLA_ATR[(m[1] || m[2] || m[3]).slice(0, 3).toLowerCase()], dano = sp.damages.some((d) => d.notation);
+  return { nome: tr(sp.name), atr: [atr], falha: dano ? "dano inteiro" : "sofre o efeito", passa: !dano ? "nada acontece" : /metade|half/i.test(texto) ? "metade do dano" : "sem dano" };
+}
+/** Mira a área e acha quem está dentro. null = cancelou; undefined = sem mapa, token ou mira (segue pela lista). */
+async function mirarMagia(sp, area) {
+  if (!OBR.isAvailable || !(await OBR.scene.isReady().catch(() => false))) return undefined;
+  const nome = tr(sp.name), eu = await meuToken([]).catch(() => null), doConjurador = !/^(circulo|quadrado)$/.test(area.forma);
+  if (doConjurador && !eu) return undefined;
+  const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
+  const px = (pes) => pesEmPixels(pes, dpi, escala), meio = eu ? tamanhoToken(eu) / 2 : 0;
+  let ponto = eu?.position;
+  if (area.forma !== "eu") {
+    const alvo = doConjurador ? null : (await itensSelecionados().catch(() => [])).find((i) => i.layer === "CHARACTER" && i.id !== eu?.id);
+    ponto = await mirarArea({ forma: area.forma, pes: area.pes, largura: area.largura || 5, nome, origem: alvo?.position || eu?.position || null, borda: meio });
+    if (!ponto) { if (ponto === null) setStatus(`${nome}: cancelada, nada foi gasto.`); return ponto; }
+  }
+  const m = area.forma === "eu" ? { forma: "circulo", px: px(area.pes) + meio * dpi, origem: ponto }
+    : { forma: area.forma, px: px(area.pes), largura: px(area.largura || 5), borda: meio * dpi, origem: eu?.position || ponto };
+  const todos = await OBR.scene.items.getItems((i) => i.layer === "CHARACTER" && i.visible !== false && i.id !== ecoToken?.id);
+  const dentro = todos.filter((i) => tokenNaArea(m, ponto, i.position, tamanhoToken(i), dpi));
+  let alvos = dentro.filter((i) => i.id !== eu?.id);
+  if (area.escolha && alvos.length) {
+    alvos = await escolherAlvos({ titulo: `${nome}: quem é afetado?`, max: 20, incluirEu: false, marcar: alvos.map((i) => i.id), vazio: true, dica: "Quem está na área já vem marcado. Desmarque os aliados." });
+    if (!alvos) { setStatus(`${nome}: cancelada, nada foi gasto.`); return null; }
+  }
+  return { area, m, ponto, centro: centroDaArea(m, ponto), alvos, duracao: sp.duration, caster: eu, euDentro: !doConjurador && !area.escolha && dentro.some((i) => i.id === eu?.id) };
+}
+const idsDaMira = (mira) => mira.alvos.map((i) => i.id);
+async function selecionarMira(mira) {
+  if (!mira.alvos.length) return;
+  ultimaEscolha = { ids: idsDaMira(mira).sort().join(), aliados: false };
+  await OBR.player.select(idsDaMira(mira), true).catch(() => {});
+}
+/** Desenha a área: fica no mapa enquanto a magia dura, ou some em 6 segundos. */
+async function desenharMira(a) {
+  const { m, ponto, area, duracao, caster, mover } = a.mira;
+  try {
+    const some = area.some || !duraAlgo(duracao);
+    if (!some && (a.concentration || mover)) { // a mesma magia em outro lugar: a área antiga sai
+      const velhas = await OBR.scene.items.getItems((i) => i.metadata?.["dicecloud-roller/area"]?.nome === a.name && i.metadata["dicecloud-roller/area"].de === (sheet?.name || ""));
+      if (velhas.length) await OBR.scene.items.deleteItems(velhas.map((i) => i.id));
+    }
+    const b = m.forma === "circulo" ? buildShape().shapeType("CIRCLE").width(m.px * 2).height(m.px * 2)
+      : buildCurve().points(pontosDaArea(m, ponto)).tension(0).closed(true);
+    await porArea(b.position(ancoraDaArea(m, ponto)), { nome: a.name, duracao, some, preso: some || /^(circulo|quadrado)$/.test(area.forma) ? null : caster });
+  } catch (err) { console.warn("[área]", err); }
+}
+/** Receita e alvos do efeito quando a magia foi mirada. */
+function efeitoNaMira(receita, mira) {
+  const { area, alvos, centro, ponto } = mira, meio = area.forma === "quadrado" || area.forma === "cubo" ? area.pes / 2 : area.pes;
+  const noCentro = [{ id: "ponto-da-area", name: "ponto", position: centro }];
+  if (!receita || area.forma === "eu") return [receita, alvos];
+  if (receita.kind === "cone") return [{ ...receita, length: area.pes }, [{ ...noCentro[0], position: ponto }]];
+  if (receita.kind === "self") return [{ ...receita, kind: "area", radius: meio, size: undefined }, noCentro];
+  if (receita.kind !== "area") return [receita, alvos];
+  if (receita.size === "alvo" && alvos.length) return [receita, alvos];
+  return [typeof receita.size === "number" ? receita : { ...receita, size: undefined, radius: meio }, noCentro];
+}
+
 async function efeitoDe(a, isSpell) {
-  if (!OBR.isAvailable || !embersAtivo()) return null;
+  if (!OBR.isAvailable) return null;
+  if (a.mira) await desenharMira(a);
+  if (!embersAtivo()) return null;
   try {
     const selecao = await itensSelecionados();
     const eu = await meuToken(selecao);
@@ -672,27 +768,15 @@ async function efeitoDe(a, isSpell) {
       alcance: a.range || "", texto: `${a.summary || ""} ${a.description || ""}`,
     });
     const receita = ehLaminaPsi(a) ? await receitaLaminaPsi(caster, alvos[0], a.name) : receitaPara(info);
-    // Magia de área com centro num ponto (Escuridão, Bola de Fogo, Névoa…): o jogador mira no mapa.
-    // Cone e cubo (Mãos Flamejantes, Onda Trovejante): sai do conjurador na direção que ele escolher.
     let rec = receita;
-    const cubo = /thunderwave|onda trovejante|onda de trov/i.test(a.name);
-    const forma = !isSpell || !receita ? null
-      : receita.kind === "area" && receita.radius && !receita.soEmMim ? "circulo"
-      : receita.kind === "cone" && caster ? "cone"
-      : cubo && caster ? "cubo" : null;
-    if (forma) {
-      const pes = forma === "circulo" ? receita.radius : forma === "cone" ? receita.length || 15 : 15;
-      const ponto = await mirarArea({ forma, pes, nome: tr(a.name), origem: forma === "circulo" ? alvos[0]?.position || caster?.position || null : caster.position, borda: caster ? tamanhoToken(caster) / 2 : 0 });
-      if (ponto) {
-        alvos.splice(0, alvos.length, { id: "ponto-da-area", name: "ponto", position: ponto });
-        if (forma === "cubo") rec = { ...receita, kind: "area", radius: 7.5 };
-        setStatus("");
-      }
+    if (a.mira) { // magia de área: os alvos são quem está dentro
+      const [r2, lista] = efeitoNaMira(receita, a.mira);
+      rec = r2;
+      alvos.splice(0, alvos.length, ...lista);
     }
-    // Dura? A área fica desenhada no mapa (círculo no ponto; aura presa ao conjurador).
-    if (isSpell && duraAlgo(a.duration)) {
-      if (receita && forma === "circulo" && alvos[0]?.id === "ponto-da-area") marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius, ponto: alvos[0].position });
-      else if (receita?.kind === "self" && receita.radius >= 10 && caster) marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius + tamanhoToken(caster) * 2.5, ponto: caster.position, preso: caster });
+    // Dura e não foi mirada: aura presa ao conjurador.
+    if (isSpell && !a.mira && duraAlgo(a.duration)) {
+      if (receita?.kind === "self" && receita.radius >= 10 && caster) marcarArea({ nome: a.name, duracao: a.duration, pes: receita.radius + tamanhoToken(caster) * 2.5, ponto: caster.position, preso: caster });
       // Magia em si mesmo que dura (Nublar, Armadura de Agathys…): um anel no token enquanto durar.
       else if (caster && /^(self|pessoal)\b/i.test(String(a.range || "").trim()) && !(receita?.radius >= 10)) marcarArea({ nome: a.name, duracao: a.duration, pes: tamanhoToken(caster) * 2.5 + 2.5, ponto: caster.position, preso: caster });
     }
@@ -1628,6 +1712,33 @@ const MAGIAS_SALVA = [
   { re: /^(burning hands|m[aã]os flamejantes)$/i, nome: "Mãos Flamejantes", atr: ["DES"], max: () => 12, area: "Marque quem está no cone de 4,5 m.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
   { re: /^(gust of wind|lufada de vento)$/i, nome: "Lufada de Vento", atr: ["FOR"], max: () => 12, area: "Marque quem está na linha de 18 m.", semDano: true, falha: "empurrado 4,5 m", passa: "nada acontece" },
   { re: RE_FOGO_FADAS, nome: "Fogo das Fadas", atr: ["DES"], max: () => 12, cond: "fogo das fadas", falha: "brilha: ataques contra ele têm vantagem", passa: "nada acontece", dica: "Marque quem está no cubo de 6 m." },
+  { re: /^(fireball|bola de fogo)$/i, nome: "Bola de Fogo", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(lightning bolt|rel[aâ]mpago)$/i, nome: "Relâmpago", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(cone of cold|cone de frio)$/i, nome: "Cone de Frio", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(ice storm|tempestade de gelo)$/i, nome: "Tempestade de Gelo", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(sleet storm|tempestade de granizo|nevasca)$/i, nome: "Tempestade de Granizo", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "caído", falha: "cai Caído", passa: "nada acontece" },
+  { re: /^(web|teia)$/i, nome: "Teia", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "contido", falha: "fica Contido", passa: "nada acontece" },
+  { re: /^(grease|graxa|[aá]rea escorregadia)$/i, nome: "Graxa", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "caído", falha: "cai Caído", passa: "nada acontece" },
+  { re: /^(sleep|sono)$/i, nome: "Sono", atr: ["SAB"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "incapacitado", falha: "fica Incapacitado e, se falhar de novo no fim do próximo turno, Inconsciente", passa: "nada acontece" },
+  { re: /^(hypnotic pattern|padr[aã]o hipn[oó]tico)$/i, nome: "Padrão Hipnótico", atr: ["SAB"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "enfeitiçado", conds: ["incapacitado"], falha: "Enfeitiçado e Incapacitado", passa: "nada acontece" },
+  { re: /^(stinking cloud|n[eé]voa f[eé]tida|nuvem f[eé]tida)$/i, nome: "Nuvem Fétida", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "envenenado", falha: "fica Envenenado e perde a ação", passa: "nada acontece" },
+  { re: /^(cloudkill|n[eé]voa mortal|nuvem mortal)$/i, nome: "Nuvem Mortal", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(fear|medo)$/i, nome: "Medo", atr: ["SAB"], max: () => 12, area: "Marque quem está na área.", semDano: true, cond: "amedrontado", falha: "fica Amedrontado, larga o que segura e foge", passa: "nada acontece" },
+  { re: /^(slow|lentid[aã]o)$/i, nome: "Lentidão", atr: ["SAB"], max: () => 12, area: "Marque quem está na área.", semDano: true, falha: "metade do deslocamento, −2 na CA e em DES, sem reações", passa: "nada acontece" },
+  { re: /^(confusion|confus[aã]o)$/i, nome: "Confusão", atr: ["SAB"], max: () => 12, area: "Marque quem está na área.", semDano: true, falha: "age ao acaso", passa: "nada acontece" },
+  { re: /^(synaptic static|est[aá]tica sin[aá]ptica)$/i, nome: "Estática Sináptica", atr: ["INT"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro e −1d6 em ataques, testes e concentração", passa: "metade do dano" },
+  { re: /^(flame strike|coluna de chamas|golpe flamejante)$/i, nome: "Coluna de Chamas", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(insect plague|praga de insetos)$/i, nome: "Praga de Insetos", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(vitriolic sphere|esfera vitri[oó]lica)$/i, nome: "Esfera Vitriólica", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro, e mais 5d4 no fim do próximo turno", passa: "metade do dano inicial" },
+  { re: /^(circle of death|c[ií]rculo da morte)$/i, nome: "Círculo da Morte", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(sunburst|explos[aã]o solar)$/i, nome: "Explosão Solar", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", cond: "cego", falha: "dano inteiro e Cego", passa: "metade do dano" },
+  { re: /^(sunbeam|raio solar)$/i, nome: "Raio Solar", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", cond: "cego", falha: "dano inteiro e Cego", passa: "metade do dano" },
+  { re: /^(arms of hadar|bra[cç]os de hadar)$/i, nome: "Braços de Hadar", atr: ["FOR"], max: () => 12, area: "Marque quem está na área.", sobe: 1, falha: "dano inteiro e sem reações", passa: "metade do dano" },
+  { re: /^(acid splash|respingo [aá]cido|borrifo [aá]cido)$/i, nome: "Respingo Ácido", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "nada acontece" },
+  { re: /^(thunderclap|trov[aã]o|estrondo)$/i, nome: "Trovão", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "nada acontece" },
+  { re: /^(sword burst|explos[aã]o de espadas|rajada de espadas)$/i, nome: "Explosão de Espadas", atr: ["DES"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "nada acontece" },
+  { re: /^(word of radiance|palavra radiante|palavra de radi[aâ]ncia)$/i, nome: "Palavra Radiante", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", falha: "dano inteiro", passa: "nada acontece" },
+  { re: /^(destructive wave|onda destrutiva)$/i, nome: "Onda Destrutiva", atr: ["CON"], max: () => 12, area: "Marque quem está na área.", cond: "caído", falha: "dano inteiro e Caído", passa: "metade do dano" },
 ];
 // ---------- Cura e suporte em aliados ----------
 // Quem cura escolhe os alvos. Em você, entra na sua ficha; em outro jogador, a extensão dele soma na ficha dele;
@@ -1838,31 +1949,39 @@ function garantirBracadeiras(s) {
 const somaDados = (notacao, n) => String(notacao).replace(/^(\d+)d/, (_, q) => `${Number(q) + n}d`);
 /** Uso sem espaço de magia: Fogo das Fadas da linhagem drow, Raio Guia do Círculo das Estrelas. */
 const usoGratis = (sp) => (RE_FOGO_FADAS.test(sp.name) ? recursoChave(sheet, "drowFaerieFire") : RE_RAIO_GUIA.test(sp.name) ? recursoChave(sheet, "starMap") : recursoChave(sheet, `gratis:${sp.id}`) || null);
+function avisarQuemPegou(mira, cfg, sp) {
+  const quem = [...mira.alvos.map(nomeToken), mira.euDentro && "você"].filter(Boolean).join(", ");
+  setStatus(quem ? `${cfg.nome}: na área, ${quem}. ${cfg.atr[0]} CD ${sp.dc ?? cdMagia()}.` : `${cfg.nome}: ninguém visível na área.`);
+}
 /** Magias do bruxo e do druida: devolve false se a magia segue o caminho comum. */
 async function conjurarComMesa(sp) {
   if (magiaPsiquica) sp = { ...sp, damages: sp.damages.map((d) => (d.notation && d.damageType !== "healing" ? { ...d, damageType: "psychic" } : d)) };
   const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
   const nv = sp.level > 0 && !sp.noSlot ? slotPara(sp.level)?.level || sp.level : sp.level;
   if (cfg) {
-    const alvos = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false, vazio: !!cfg.area, dica: `${cfg.dica || cfg.area || ""} O mestre rola a resistência de quem tiver ficha na Mesa.`.trim() });
+    const alvos = sp.mira ? sp.mira.alvos : await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false, vazio: !!cfg.area, dica: `${cfg.dica || cfg.area || ""} O mestre rola a resistência de quem tiver ficha na Mesa.`.trim() });
     if (!alvos) return true; // cancelou: não conjura
     const danosTurno = sp.damages;
     const jaSobe = sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount)); // a própria ficha já conta o círculo do espaço
     let mag = cfg.semDano ? { ...sp, damages: [] } : cfg.sobe && nv > sp.level && !jaSobe ? { ...sp, damages: sp.damages.map((d) => (d.notation ? { ...d, notation: somaDados(d.notation, cfg.sobe * (nv - sp.level)), amount: somaDados(d.notation, cfg.sobe * (nv - sp.level)) } : d)) } : sp;
     const danoCheio = mag.damages;
-    if (cfg.area && OBR.isAvailable && !alvos.length) mag = { ...mag, damages: [] }; // ninguém na área: só o efeito no mapa
+    if (cfg.area && !sp.mira && OBR.isAvailable && !alvos.length) mag = { ...mag, damages: [] }; // ninguém na área: só o efeito no mapa
     await useAndRoll0(mag);
     if (alvos.length) await OBR.player.select(alvos.map((i) => i.id), true).catch(() => {});
     if (OBR.isAvailable && alvos.length) {
       if (cfg.cond && concAtual()) salvarConc({ ...concAtual(), status: cfg.cond, ids: alvos.map((i) => i.id) });
       await pedirResistencia({ ...cfg, max: 0 }, sp);
     }
+    if (sp.mira) avisarQuemPegou(sp.mira, cfg, sp);
     if (cfg.repete) {
       porBuff(cfg.nome, /10 min/i.test(sp.duration || "") ? 600 : 60, cfg.repete, { conc: !!sp.concentration, botao: { texto: "Causar dano", fn: async () => {
-        const quem = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false });
+        const area = areaDaMagia(sp), mira = area ? await mirarMagia(sp, area) : undefined;
+        if (mira === null) return;
+        const quem = mira ? mira.alvos : await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false });
         if (!quem) return;
-        await danoDaMagia(resolverSlot({ ...sp, damages: danoCheio }, nv));
-        if (OBR.isAvailable) await pedirResistencia({ ...cfg, max: 0 }, sp);
+        if (mira) await selecionarMira(mira);
+        await danoDaMagia(resolverSlot({ ...sp, damages: danoCheio, mira: mira && { ...mira, mover: true } }, nv));
+        if (OBR.isAvailable && quem.length) await pedirResistencia({ ...cfg, max: 0 }, sp);
       } } });
     }
     if (cfg.porTurno) {
@@ -2409,8 +2528,8 @@ const poder = (name, dados, damageType, extra = {}) => ({ id: `poder-${name}`, n
 const porBuff = (nome, seg, defesa, extra = {}) => { buffsAtivos = buffsAtivos.filter((x) => x.nome !== nome); buffsAtivos.push({ nome, ...prazo(seg), defesa, ...extra }); render(); };
 const livreParaUsar = () => (busy ? (setStatus("Espere a rolagem anterior terminar.", true), false) : true);
 /** Dano com resistência rolada pela Mesa. `alvos` já foi escolhido (fica selecionado no mapa). */
-async function danoComResistencia(nome, dados, tipo, atr, falha, passa, extra = {}) {
-  await danoDaMagia(poder(nome, dados, tipo));
+async function danoComResistencia(nome, dados, tipo, atr, falha, passa, { mira, ...extra } = {}) {
+  await danoDaMagia(poder(nome, dados, tipo, { mira }));
   if (OBR.isAvailable && (await alvosAtuais()).length) await pedirResistencia({ nome, atr: [atr], cd: cdDruida(sheet), falha, passa, ...extra });
 }
 const curar = async (nome, dados, titulo) => {
@@ -2422,11 +2541,14 @@ const curar = async (nome, dados, titulo) => {
 const dadosTerra = (s) => (nivelDruida(s) >= 14 ? 4 : nivelDruida(s) >= 10 ? 3 : 2);
 async function auxilioDaTerra() {
   if (!livreParaUsar()) return;
-  const alvos = await escolherAlvos({ titulo: "Auxílio da Terra: quem está na área?", max: 12, incluirEu: false, vazio: true, dica: "Esfera de 3 m de raio, a até 18 m. Marque os inimigos dentro dela." });
+  const mira = await mirarMagia(poder("Auxílio da Terra"), { forma: "circulo", pes: 10, some: true, escolha: true });
+  if (mira === null) return;
+  if (mira) await selecionarMira(mira);
+  const alvos = mira ? mira.alvos : await escolherAlvos({ titulo: "Auxílio da Terra: quem está na área?", max: 12, incluirEu: false, vazio: true, dica: "Esfera de 3 m de raio, a até 18 m. Marque os inimigos dentro dela." });
   if (!alvos || !gastarForma("Auxílio da Terra")) return;
   await announce("usa Auxílio da Terra", ["Ação", "1 Forma Selvagem", `CD ${cdDruida(sheet)}`], "");
   const d = `${dadosTerra(sheet)}d6`;
-  if (alvos.length || !OBR.isAvailable) await danoComResistencia("Auxílio da Terra", d, "necrotic", "CON", "dano inteiro", "metade do dano");
+  if (alvos.length || !OBR.isAvailable) await danoComResistencia("Auxílio da Terra", d, "necrotic", "CON", "dano inteiro", "metade do dano", { mira });
   await curar("Auxílio da Terra", d, "Auxílio da Terra: quem é curado?");
 }
 async function iraDoMar(nova = false) {
@@ -2901,7 +3023,7 @@ function buffsCard() {
 // Abre por cima do painel: marca até `max` tokens (já vem marcado o que estiver selecionado no mapa).
 // Ao confirmar, seleciona esses tokens no mapa, e o resto do fluxo (efeitos, alvos) usa essa seleção.
 let ultimaEscolha = null; // última seleção feita pela lista: { ids, aliados }
-async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vazio = false }) {
+async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vazio = false, marcar = null }) {
   if (!OBR.isAvailable) return [];
   const [todos, sel] = await Promise.all([
     OBR.scene.items.getItems((i) => i.layer === "CHARACTER" && i.visible !== false),
@@ -2913,7 +3035,7 @@ async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vaz
     .sort((a, b) => (eu && b.id === eu.id) - (eu && a.id === eu.id) || nomeDe(a).localeCompare(nomeDe(b)));
   // Quem foi escolhido para uma cura não vem marcado como alvo do próximo ataque, nem o contrário.
   const deOutroUso = ultimaEscolha && ultimaEscolha.aliados !== incluirEu && ultimaEscolha.ids === [...sel].sort().join();
-  const marcados = new Set((deOutroUso ? [] : sel).filter((id) => lista.some((i) => i.id === id)).slice(0, max));
+  const marcados = new Set((marcar || (deOutroUso ? [] : sel)).filter((id) => lista.some((i) => i.id === id)).slice(0, max));
   return new Promise((resolve) => {
     const caixa = el("section", { class: "sheet-overlay alvos" });
     const fechar = (valor) => { caixa.remove(); resolve(valor); };
@@ -3389,8 +3511,20 @@ const castSpell = async (sp, direto = false) => {
     const livre = usoGratis(sp);
     if (livre && poolValue(livre) > 0) sp = { ...sp, noSlot: true, livre }; // gasta em useAndRoll, para não perder o uso se cancelar
   }
+  const area = !direto && !sp.mira && areaDaMagia(sp);
+  if (area) {
+    const mira = await mirarMagia(sp, area);
+    if (mira === null) return; // Esc: não conjura
+    if (mira) { sp = { ...sp, mira }; await selecionarMira(mira); }
+  }
+  const salva = sp.mira && !MAGIAS_SALVA.some((x) => x.re.test(sp.name)) && salvaDoTexto(sp);
+  if (salva) {
+    await useAndRoll0(sp);
+    if (sp.mira.alvos.length) { await selecionarMira(sp.mira); await pedirResistencia(salva, sp); }
+    return avisarQuemPegou(sp.mira, salva, sp);
+  }
   if (!direto && (await conjurarSuporte(sp))) return;
-  if (!direto && (nivelBruxo(sheet) || nivelDruida(sheet)) && (await conjurarComMesa(sp))) return;
+  if (!direto && (nivelBruxo(sheet) || nivelDruida(sheet) || (sp.mira && MAGIAS_SALVA.some((x) => x.re.test(sp.name)))) && (await conjurarComMesa(sp))) return;
   if (RE_GOLPE_CERTEIRO.test(sp.name) && !sp.concentration) { tab = "acoes"; render(); return setStatus("Golpe Certeiro: escolha a arma em Armas e ataques."); }
   if (nivelDruida(sheet) && RE_BORDAO_MISTICO.test(sp.name)) {
     await useAndRoll0({ ...sp, damages: [] });

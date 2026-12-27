@@ -1,11 +1,12 @@
 // Roda em segundo plano para todo mundo na sala: mostra cada rolagem ou uso como um
 // cartão no topo da tela e guarda o histórico, mesmo com o painel da extensão fechado.
 import OBR, { buildShape, buildCurve } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.8.0";
-import { vigiarEcos } from "./eco.js?v=2.8.0";
+import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.9.0";
+import { pesEmPixels, pontosDaArea } from "./areas.js?v=2.9.0";
+import { vigiarEcos } from "./eco.js?v=2.9.0";
 
 const TOAST_MS = 7000;
-const TOAST_URL = new URL("./toast.html?v=2.8.0", location.href).href;
+const TOAST_URL = new URL("./toast.html?v=2.9.0", location.href).href;
 let recent = [];
 let closeTimer;
 
@@ -63,59 +64,38 @@ const MIRA_MODE = "dicecloud-roller/mira-mode";
 const MIRA_ICON = new URL("./mira.svg", location.href).href;
 let mira = null; // { id, anterior, movendo, forma, origem, px, ultimo }
 const estilo = (b) => b.fillColor("#7c3aed").fillOpacity(0.22).strokeColor("#c4b5fd").strokeOpacity(0.9).strokeWidth(4).layer("DRAWING").locked(true).disableHit(true);
-/** Pontos da forma (relativos à origem do conjurador) apontando para p. */
-function pontosDe(m, p) {
-  const dx = p.x - m.origem.x, dy = p.y - m.origem.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
-  if (m.forma === "cone") { // largura no fim = comprimento
-    const L = m.px;
-    return [{ x: 0, y: 0 }, { x: ux * L + nx * L / 2, y: uy * L + ny * L / 2 }, { x: ux * L - nx * L / 2, y: uy * L - ny * L / 2 }];
-  }
-  const L = m.px, a = m.borda; // cubo: começa na borda do token
-  const p0 = { x: ux * a, y: uy * a };
-  return [
-    { x: p0.x + nx * L / 2, y: p0.y + ny * L / 2 }, { x: p0.x + ux * L + nx * L / 2, y: p0.y + uy * L + ny * L / 2 },
-    { x: p0.x + ux * L - nx * L / 2, y: p0.y + uy * L - ny * L / 2 }, { x: p0.x - nx * L / 2, y: p0.y - ny * L / 2 },
-  ];
-}
 async function fimMira(ponto) {
   if (!mira) return;
   const m = mira;
   mira = null;
   await OBR.scene.local.deleteItems([m.id]).catch(() => {});
   if (m.anterior && m.anterior !== MIRA_TOOL) await OBR.tool.activateTool(m.anterior).catch(() => {});
-  let resultado = ponto;
-  if (ponto && m.forma === "cubo") { // devolve o centro do cubo
-    const pts = pontosDe(m, ponto);
-    resultado = { x: m.origem.x + (pts[0].x + pts[2].x) / 2, y: m.origem.y + (pts[0].y + pts[2].y) / 2 };
-  }
-  await OBR.broadcast.sendMessage(MIRA_CANAL, { resultado }, { destination: "LOCAL" });
+  await OBR.broadcast.sendMessage(MIRA_CANAL, { resultado: ponto, id: m.pedido }, { destination: "LOCAL" });
 }
-async function iniciarMira({ forma = "circulo", pes = 15, origem = null, borda = 0, nome = "" }) {
+async function iniciarMira({ forma = "circulo", pes = 15, origem = null, borda = 0, largura = 5, nome = "", id: pedido }) {
   if (mira) await fimMira(null);
   const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
-  const px = (pes / (escala?.parsed?.multiplier || 5)) * dpi; // círculo: raio; cone/cubo: comprimento
+  const px = pesEmPixels(pes, dpi, escala); // círculo: raio; as outras: comprimento
   const centroTela = async () => OBR.viewport.inverseTransformPoint({ x: (await OBR.viewport.getWidth()) / 2, y: (await OBR.viewport.getHeight()) / 2 });
   let item;
-  const m = { forma, px, borda: borda * dpi, origem: origem || (await centroTela()), movendo: false };
+  const m = { pedido, forma, px, largura: pesEmPixels(largura, dpi, escala), borda: borda * dpi, origem: origem || (await centroTela()), movendo: false };
   if (forma === "circulo") {
     item = estilo(buildShape().shapeType("CIRCLE").width(px * 2).height(px * 2).position(m.origem)).name(`Área: ${nome}`).build();
   } else {
-    if (!origem) return OBR.broadcast.sendMessage(MIRA_CANAL, { resultado: null }, { destination: "LOCAL" });
-    item = estilo(buildCurve().points(pontosDe(m, { x: m.origem.x + 1, y: m.origem.y })).tension(0).closed(true).position(m.origem)).name(`Área: ${nome}`).build();
+    if (!origem && forma !== "quadrado") return OBR.broadcast.sendMessage(MIRA_CANAL, { resultado: null, id: pedido }, { destination: "LOCAL" });
+    item = estilo(buildCurve().points(pontosDaArea(m, { x: m.origem.x + 1, y: m.origem.y })).tension(0).closed(true).position(m.origem)).name(`Área: ${nome}`).build();
   }
   await OBR.scene.local.addItems([item]);
   mira = { ...m, id: item.id, anterior: await OBR.tool.getActiveTool().catch(() => null) };
   await OBR.tool.activateTool(MIRA_TOOL);
-  await OBR.broadcast.sendMessage(MIRA_CANAL, { iniciada: true }, { destination: "LOCAL" });
+  await OBR.broadcast.sendMessage(MIRA_CANAL, { iniciada: true, id: pedido }, { destination: "LOCAL" });
 }
 function moverMira(p) {
   if (!mira || mira.movendo) { if (mira) mira.ultimo = p; return; }
   mira.movendo = true;
   const m = mira;
   OBR.scene.local.updateItems([m.id], (its) => {
-    for (const it of its) { if (m.forma === "circulo") it.position = p; else it.points = pontosDe(m, p); }
+    for (const it of its) { if (m.forma === "circulo" || m.forma === "quadrado") it.position = p; else it.points = pontosDaArea(m, p); }
   }).catch(() => {}).finally(() => {
     if (mira !== m) return;
     m.movendo = false;

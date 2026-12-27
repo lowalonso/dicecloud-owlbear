@@ -129,6 +129,16 @@ Todo ladino tem Ação Ardilosa (nível 2) e golpe desarmado, e Mira Firme se a 
 - **Golpe Certeiro** (2024, qualquer classe): aparece por arma em Armas e ataques, com o atributo de conjuração, opção de dano radiante e o dado extra dos níveis 5, 11 e 17. O de 2014 (com concentração) segue como vantagem.
 - **Magias com resistência** (Constrição, Onda Trovejante, Raio Lunar, Esquentar Metal…): o mestre rola pela Mesa. Valem também para o bruxo.
 
+## Magias de área
+
+Vale para qualquer classe. Formas e medidas em `areas.js`; magia fora da lista usa a medida escrita na ficha ("esfera de 3 m de raio", "cubo de 6 m", "cone de 4,5 m", "linha de 18 m").
+
+- Ao conjurar, a forma certa (círculo, quadrado, cone, cubo ou linha) segue o mouse no mapa. Clique para escolher; Esc cancela sem gastar nada.
+- Quem está dentro vira alvo sozinho, aliados inclusive: a extensão rola o dano, o mestre rola as resistências pela Mesa e o efeito aparece na área.
+- A área fica no mapa enquanto a magia dura e some com a concentração. Nas instantâneas, some em 6 segundos.
+- Raio Lunar e Esfera Flamejante: "Causar dano" move a área. Braços de Hadar e afins saem em volta do token, sem mira.
+- Sem mapa, sem token ou sem a ferramenta de mira, abre a lista de alvos.
+
 ## Cura e suporte
 
 Vale para qualquer classe. As magias aparecem também na aba Combate.
