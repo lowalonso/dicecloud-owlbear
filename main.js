@@ -2,12 +2,12 @@ import OBR, { buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.6.0";
-import { createSync } from "./ddp.js?v=2.6.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.6.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.6.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.6.0";
-import { FERAS } from "./feras.js?v=2.6.0";
+} from "./dicecloud.js?v=2.6.1";
+import { createSync } from "./ddp.js?v=2.6.1";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.6.1";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.6.1";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.6.1";
+import { FERAS } from "./feras.js?v=2.6.1";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -577,8 +577,8 @@ function tabAcoes(s) {
   }));
   // Bruxo e druida: os truques de ataque são a arma principal e vêm antes.
   if (fera) out.push(sectionTitle(`Ataques: ${fera.n}`), el("div", { class: "list" }, cartasDaFera(fera)));
-  const truques = nivelBruxo(s) || nivelDruida(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null && (!fera || podeNaForma(s, x))) : [];
-  if (weapons.length || truques.length) out.push(sectionTitle(fera ? "Truques" : "Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), weapons.map((a) => actionCard(a, "a")), laminaCards));
+  const truques = nivelBruxo(s) || nivelDruida(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null && x !== golpeCerteiro(s) && (!fera || podeNaForma(s, x))) : [];
+  if (weapons.length || truques.length) out.push(sectionTitle(fera ? "Truques" : "Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), cartasGolpeCerteiro(s, weapons), weapons.map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
   const extras = {};
@@ -1748,7 +1748,7 @@ function magiasDeCombate(s) {
   if (!nivelBruxo(s) && !nivelDruida(s)) return {};
   const fera = feraAtual();
   const temPreparada = s.spells.some((x) => x.prepared);
-  const magias = s.spells.filter((x) => !(x.level === 0 && x.attackBonus != null) && (!fera || podeNaForma(s, x)) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
+  const magias = s.spells.filter((x) => x !== golpeCerteiro(s) && !(x.level === 0 && x.attackBonus != null) && (!fera || podeNaForma(s, x)) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
   const tipo = (x) => (/bonus|b[oô]nus/i.test(`${x.castingTime} ${x.actionType}`) ? "bonus" : /reaction|rea[cç]/i.test(`${x.castingTime} ${x.actionType}`) ? "reaction" : "action");
   const cartas = (t) => magias.filter((x) => tipo(x) === t).map((x) => spellCard(x, true));
   const mente = ehGrandeAntigo(s) && entryCard({ key: "b:mente", title: "Mente Desperta", sub: "Telepatia com alguém a até 9 m", use: el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta }) });
@@ -2310,6 +2310,35 @@ const RE_MAGIAS_LUA = /^(cure wounds|curar ferimentos|moonbeam|raio lunar|starry
 const podeNaForma = (s, sp) => nivelDruida(s) >= 18 || (temCirculo(s, "lua") && !druidaAntigo(s) && RE_MAGIAS_LUA.test(sp.name));
 
 const RE_BORDAO_MISTICO = /^(shillelagh|bord[aã]o m[ií]stico)$/i;
+const RE_GOLPE_CERTEIRO = /^(true strike|golpe certeiro)$/i;
+/** Golpe Certeiro de 2024 (sem concentração): um ataque com a arma. O de 2014 continua como vantagem no próximo ataque. */
+const golpeCerteiro = (s) => s.spells.find((x) => RE_GOLPE_CERTEIRO.test(x.name) && !x.concentration) || null;
+/** O ataque da arma pelo truque: atributo de conjuração no ataque e no dano, e dado radiante extra nos níveis 5, 11 e 17. */
+function armaCerteira(s, sp, a, radiante = false) {
+  const lista = s.spellLists.find((l) => l.name === sp.list && typeof l.attackBonus === "number") || s.spellLists.find((l) => typeof l.attackBonus === "number");
+  const conj = typeof sp.dc === "number" ? sp.dc - 8 - profDe(s) : lista ? lista.attackBonus - profDe(s) : Math.max(...["intelligence", "wisdom", "charisma"].map((k) => modDe(s, k)));
+  const dif = conj - modDaArma(a), n = s.level || 1, extra = n >= 17 ? 3 : n >= 11 ? 2 : n >= 5 ? 1 : 0;
+  const troca = (d) => {
+    const [, dados, bonus] = d.notation.match(/^(\d*d\d+)((?:[+-]\d+)*)$/) || [];
+    if (!dados) return d;
+    const total = (bonus.match(/[+-]\d+/g) || []).reduce((t, x) => t + Number(x), 0) + dif, texto = `${dados}${total ? fmtMod(total) : ""}`;
+    return { ...d, amount: texto, notation: texto, damageType: radiante ? "radiant" : d.damageType };
+  };
+  return { ...a, name: `${a.name} (Golpe Certeiro)`, actionType: "attack", attackBonus: a.attackBonus + dif,
+    damages: [...a.damages.map((d, i) => (i === 0 && d.notation ? troca(d) : d)), ...(extra ? [{ amount: `${extra}d6`, notation: `${extra}d6`, damageType: "radiant" }] : [])] };
+}
+function cartasGolpeCerteiro(s, armas) {
+  const sp = golpeCerteiro(s);
+  if (!sp) return [];
+  return armas.filter((w) => w.attackBonus != null && w.actionType !== "bonus" && !w.psi && !RE_DESARMADO.test(w.name) && w.damages[0]?.notation).map((w) => {
+    const a = armaCerteira(s, sp, w);
+    return entryCard({ key: `gc:${w.id}`, title: `${tr(sp.name)} (${tr(w.name)})`, tags: [{ text: "Truque", cls: "accent" }],
+      sub: `${fmtMod(a.attackBonus)} para acertar · ${a.damages.map((d) => `${d.amount} ${damagePt(d.damageType)}`).join(" + ")}`,
+      use: el("div", { class: "actions" }, el("button", { class: "use-btn", text: "Usar", onclick: () => useAction(a) }),
+        el("button", { class: "chip-btn", text: "Radiante", title: "O dano da arma vira radiante", onclick: () => useAction(armaCerteira(s, sp, w, true)) })),
+      body: [el("p", { class: "desc", text: "Um ataque com a arma, com o seu atributo de conjuração no ataque e no dano. Você escolhe se o dano é o da arma ou radiante." }), sp.description && paragrafoPt(sp.description)] });
+  });
+}
 /** Bordão Místico ativo: clava e bordão atacam com Sabedoria e dado maior. */
 function comBordaoMistico(a) {
   if (!nivelDruida(sheet) || !/quarterstaff|bord[aã]o|cajado|^club|^clava|porrete/i.test(a.name) || a.attackBonus == null || !buffsValidos().some((x) => x.nome === "Bordão Místico")) return a;
@@ -3063,6 +3092,7 @@ const castSpell = async (sp, direto = false) => {
   const fera = feraAtual();
   if (fera && !podeNaForma(sheet, sp)) return setStatus(`Você é ${fera.n}: volte ao normal para conjurar ${tr(sp.name)}.`, true);
   if (!direto && (nivelBruxo(sheet) || nivelDruida(sheet)) && (await conjurarComMesa(sp))) return;
+  if (RE_GOLPE_CERTEIRO.test(sp.name) && !sp.concentration) { tab = "acoes"; render(); return setStatus("Golpe Certeiro: escolha a arma em Armas e ataques."); }
   if (nivelDruida(sheet) && RE_BORDAO_MISTICO.test(sp.name)) {
     await useAndRoll0({ ...sp, damages: [] });
     return porBuff("Bordão Místico", 60, "a clava ou o bordão ataca com Sabedoria e dado maior");
