@@ -46,6 +46,7 @@ const NOMES = {
   "disguise self": "Disfarçar-se", "dissonant whispers": "Sussurros Dissonantes", "divine favor": "Favor Divino", "divine favour": "Favor Divino",
   "ensnaring strike": "Golpe Constritor", "entangle": "Constrição", "expeditious retreat": "Recuo Acelerado", "faerie fire": "Fogo das Fadas",
   "false life": "Vitalidade Falsa", "feather fall": "Queda Suave", "find familiar": "Convocar Familiar", "fog cloud": "Névoa Obscurecente",
+  "starry wisp": "Fagulha Estelar", "elementalism": "Elementalismo", "call lightning": "Convocar Relâmpagos", "conjure animals": "Conjurar Animais", "blindness/deafness": "Cegueira/Surdez", "gust of wind": "Lufada de Vento", "ice knife": "Faca de Gelo", "sleet storm": "Tempestade de Granizo", "fount of moonlight": "Fonte de Luar", "wild shape": "Forma Selvagem", "wild companion": "Companheiro Selvagem",
   "goodberry": "Bom Fruto", "grease": "Área Escorregadia", "guiding bolt": "Raio Guia", "hail of thorns": "Chuva de Espinhos",
   "healing word": "Palavra Curativa", "hellish rebuke": "Repreensão Infernal", "heroism": "Heroísmo", "hex": "Bruxaria",
   "hunter's mark": "Marca do Caçador", "identify": "Identificação", "illusory script": "Escrita Ilusória", "inflict wounds": "Infligir Ferimentos",

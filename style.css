@@ -142,7 +142,7 @@ button.stat b { color: var(--accent); }
 .btn.wide { width: 100%; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
-input[type="text"], input[type="url"], input[type="password"], .xp-editor input, #premios input, #premios select {
+input[type="text"], input[type="url"], input[type="password"], input[type="search"], .xp-editor input, #premios input, #premios select {
   width: 100%; font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; margin: 4px 0 8px;
 }
@@ -352,7 +352,8 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .alvo-opcao.ativo { border-color: #e8c547; box-shadow: 0 0 0 1px #e8c547; background: color-mix(in srgb, #e8c547 14%, var(--surface)); }
 .alvo-opcao.ativo::after { content: "✓"; margin-left: auto; color: #e8c547; font-weight: 700; }
 .alvos-rodape { display: flex; justify-content: space-between; align-items: center; position: sticky; bottom: 0; background: var(--bg); padding-top: 8px; }
-.alvos .list { display: grid; gap: 6px; }
+.alvos .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.feras .actions { flex-wrap: nowrap; }
 .token-status { margin: 6px 2px 0; } .token-status.aviso { color: var(--warn, #e0a030); }
 .desc.traduzindo { opacity: 0.75; }
 .desc.traduzido, dd.traduzido { cursor: help; }

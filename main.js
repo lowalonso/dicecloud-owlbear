@@ -1,12 +1,13 @@
-import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import OBR, { buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.5.0";
-import { createSync } from "./ddp.js?v=2.5.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.5.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.5.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.5.0";
+} from "./dicecloud.js?v=2.6.0";
+import { createSync } from "./ddp.js?v=2.6.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.6.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.6.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.6.0";
+import { FERAS } from "./feras.js?v=2.6.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -202,6 +203,7 @@ function changePool(p, delta) {
   const max = p.ignoreLower ? 9999 : p.total;
   const damage = Math.max(min, Math.min(max, poolDamage(p) - delta));
   if (damage !== poolDamage(p)) setCounter(p.id, "damage", p.damage, damage);
+  if (delta < 0 && sheet && nivelDruida(sheet)) conferirForma();
   if (delta < 0 && sheet && ecoToken && p === mainHp() && poolValue(p) <= 0) sumirEco("caiu a 0 PV").catch(() => {});
 }
 const setPoolValue = (p, value) => changePool(p, value - poolValue(p));
@@ -251,6 +253,10 @@ function rest(kind) {
   // Lâmina da Alma: o descanso curto devolve só 1 dado psiônico.
   const psi = !longo && recursoPsi(sheet);
   if (psi && psi.reset !== "shortRest" && poolDamage(psi) > 0) { changePool(psi, 1); feitos.push(`+1 ${tr(psi.name)}`); }
+  // Forma Selvagem (2024): o descanso curto devolve 1 uso.
+  const fs = !longo && nivelDruida(sheet) && recursoForma(sheet);
+  if (fs && fs.reset !== "shortRest" && poolDamage(fs) > 0) { changePool(fs, 1); feitos.push("+1 Forma Selvagem"); }
+  if (longo && formaSalva()) voltarDaForma("descanso longo").catch(() => {});
   // Descanso longo: recupera metade dos Dados de Vida (mínimo 1). A ficha não marca reset neles.
   if (longo) for (const p of sheet.hitDice) {
     const volta = Math.min(poolDamage(p), Math.max(1, Math.floor(p.total / 2)));
@@ -446,6 +452,7 @@ function poolsCard(s) {
 // ---------- Abas ----------
 
 function tabFicha(s) {
+  s = comForma(s); // na Forma Selvagem, Força, Destreza e Constituição são as do animal
   const others = s.checks.filter((c) => !/^initiative$/i.test(c.key || ""));
   const orphanSaves = s.saves.filter((x) => !s.abilities.some((a) => abilityOf(x.key) === a.key));
   return [
@@ -505,12 +512,13 @@ function actionCard(a, prefix) {
 
 function tabAcoes(s) {
   const isAttack = (a) => a.actionType === "attack" || a.attackBonus != null;
-  const weapons = s.actions.filter(isAttack);
+  const fera = feraAtual();
+  const weapons = fera ? [] : s.actions.filter(isAttack).map(comBordaoMistico); // transformado, não usa as armas
   if (ehLaminaDaAlma(s)) { // as lâminas são a arma principal; o golpe desarmado fica por último
     const ordem = (a) => (ehLaminaPsi(a) ? 0 : RE_DESARMADO.test(a.name) ? 2 : 1);
     weapons.sort((x, y) => ordem(x) - ordem(y));
   }
-  const others = s.actions.filter((a) => !isAttack(a));
+  const others = s.actions.filter((a) => !isAttack(a) && !(recursoForma(s) && (RE_FORMA.test(a.name) || RE_COMPANHEIRO.test(a.name))));
   const out = [hpCard(), tokenStatusLinha()];
   if (temSmite(s)) out.push(smiteCard());
   const fc = furtivoCard(s);
@@ -523,6 +531,8 @@ function tabAcoes(s) {
   if (psc) out.push(psc);
   const brc = bruxoCard(s);
   if (brc) out.push(brc);
+  const drc = druidaCard(s);
+  if (drc) out.push(drc);
   const mgc = mongeCard(s);
   if (mgc) out.push(mgc);
   const bic = bastaoCard(s);
@@ -565,13 +575,14 @@ function tabAcoes(s) {
     } }),
     body: [lamina.summary && paragrafoPt(lamina.summary), lamina.description && paragrafoPt(lamina.description)],
   }));
-  // Bruxo do Grande Antigo: os truques de ataque são a arma principal e vêm antes.
-  const truques = nivelBruxo(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null) : [];
-  if (weapons.length || truques.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), weapons.map((a) => actionCard(a, "a")), laminaCards));
+  // Bruxo e druida: os truques de ataque são a arma principal e vêm antes.
+  if (fera) out.push(sectionTitle(`Ataques: ${fera.n}`), el("div", { class: "list" }, cartasDaFera(fera)));
+  const truques = nivelBruxo(s) || nivelDruida(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null && (!fera || podeNaForma(s, x))) : [];
+  if (weapons.length || truques.length) out.push(sectionTitle(fera ? "Truques" : "Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), weapons.map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
   const extras = {};
-  for (const grupo of [mongeAcoes(s), bruxoAcoes(s)]) for (const [tipo, cartas] of Object.entries(grupo)) extras[tipo] = [...(extras[tipo] || []), ...cartas];
+  for (const grupo of [mongeAcoes(s), druidaAcoes(s), magiasDeCombate(s)]) for (const [tipo, cartas] of Object.entries(grupo)) extras[tipo] = [...(extras[tipo] || []), ...cartas];
   for (const tipo of Object.keys(extras)) if (extras[tipo].length && !byType.has(tipo)) byType.set(tipo, []);
   const order = ["action", "bonus", "reaction", "free", "long"];
   for (const type of [...byType.keys()].sort((x, y) => order.indexOf(x) - order.indexOf(y))) {
@@ -905,12 +916,13 @@ async function testeConcentracao() {
   if (!c || !dano) return;
   if (busy) { danoConc = dano; timerConc = setTimeout(testeConcentracao, 1500); return; }
   const cd = Math.min(30, Math.max(10, Math.floor(dano / 2)));
-  const save = sheet.saves.find((x) => /^con/i.test(x.key || x.name));
+  const save = comForma(sheet).saves.find((x) => /^con/i.test(x.key || x.name));
   const conjGuerra = temTraco(sheet, /war caster|conjurador de guerra/i);
   const b = buffsValidos().filter((x) => x.dado && x.salva);
   const r = await rollCheck(`Resistência de Constituição (concentração em ${c.nome}, CD ${cd})${conjGuerra ? " + Conjurador de Guerra" : ""}${b.length ? " + " + b.map((x) => x.nome).join(", ") : ""}`,
     save?.mod ?? 0, conjGuerra ? 1 : save?.advantage || 0, b.map((x) => "+" + x.dado).join(""), { semSeletor: true });
   if (!r || typeof r.total !== "number") return;
+  if (constelacao() === "Dragão" && r.natural < 10) r.total += 10 - r.natural; // Forma Estrelada: 9 ou menos vira 10
   if (r.total >= cd) setStatus(`Manteve a concentração em ${c.nome} (${r.total} contra CD ${cd}).`);
   else encerrarConcentracao(`falhou no teste (${r.total} contra CD ${cd})`);
 }
@@ -979,11 +991,12 @@ const usadoNoTurno = (k) => { if (modoTeste) return false; const t = eb().turno[
 const marcarTurno = (k) => { if (modoTeste) return; eb().turno[k] = Date.now(); salvarBarb(); };
 const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
+const RE_LONGE = /bow|crossbow|sling|blowgun|dart|arco|besta|funda|zarabatana|dardo/i;
 /** O ataque usa Força? (corpo a corpo sem acuidade, arremesso de arma de Força, soco; acuidade quando a Força é maior) */
 function usaForca(a) {
   if (!sheet || a.attackBonus == null && !a.damages?.length) return false;
   if (RE_DESARMADO.test(a.name)) return true;
-  if (/bow|crossbow|sling|blowgun|dart|arco|besta|funda|zarabatana|dardo/i.test(baseArma(a.name))) return false;
+  if (RE_LONGE.test(baseArma(a.name))) return false;
   const forc = sheet.abilities.find((x) => /^str|^for/i.test(x.key || x.name))?.mod ?? 0;
   return modDaArma(a) === forc;
 }
@@ -1548,32 +1561,58 @@ const RE_PEROLA = /pearl of power|p[eé]rola d[eo] poder/i;
 const RE_INVISIVEL = /^(invisibility|invisibilidade)$/i;
 /** Magias em que o alvo resiste: o mestre rola pela Mesa. max(nv) = alvos pelo círculo do espaço. */
 const MAGIAS_SALVA = [
-  { re: /^(dissonant whispers|sussurros dissonantes)$/i, nome: "Sussurros Dissonantes", atr: ["SAB"], max: () => 1, sobe: 1, falha: "dano inteiro e gasta a reação para fugir", passa: "metade do dano" },
+  { re: /^(dissonant whispers|sussurros dissonantes)$/i, nome: "Sussurros Dissonantes", atr: ["SAB"], max: () => 1, sobe: 1, curto: "e foge", falha: "dano inteiro e gasta a reação para fugir", passa: "metade do dano" },
   { re: /^(tasha'?s )?hideous laughter$|^riso hist[eé]rico/i, nome: "Riso Histérico", atr: ["SAB"], max: (nv) => nv, cond: "incapacitado", conds: ["caído"], falha: "Caído e Incapacitado", passa: "nada acontece" },
-  { re: /^(phantasmal force|for[cç]a fantasmag[oó]rica)$/i, nome: "Força Fantasmagórica", atr: ["INT"], max: () => 1, semDano: true, falha: "acredita na ilusão", passa: "nada acontece" },
+  { re: /^(phantasmal force|for[cç]a fantasmag[oó]rica)$/i, nome: "Força Fantasmagórica", atr: ["INT"], max: () => 1, semDano: true, porTurno: true, falha: "acredita na ilusão", passa: "nada acontece" },
+  { re: /^(entangle|constri[cç][aã]o)$/i, nome: "Constrição", atr: ["FOR"], max: () => 12, area: "Marque quem está no quadrado de 6 m.", semDano: true, cond: "contido", falha: "fica Contido", passa: "nada acontece" },
+  { re: /^(thunderwave|onda trovejante)$/i, nome: "Onda Trovejante", atr: ["CON"], max: () => 12, area: "Marque quem está no cubo de 4,5 m.", sobe: 1, curto: "e empurra", falha: "dano inteiro e empurrado 3 m", passa: "metade do dano" },
+  { re: /^(moonbeam|raio lunar)$/i, nome: "Raio Lunar", atr: ["CON"], max: () => 12, area: "Marque quem está no cilindro de 1,5 m de raio.", sobe: 1, repete: "quem entra na luz ou termina o turno nela leva o dano de novo (CON, metade se passar)", falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(flaming sphere|esfera flamejante)$/i, nome: "Esfera Flamejante", atr: ["DES"], max: () => 12, area: "Marque quem a esfera atinge.", sobe: 1, repete: "ação bônus: rola 9 m e queima quem ela atinge ou quem termina o turno perto (DES, metade se passar)", falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(call lightning|convocar rel[aâ]mpagos?)$/i, nome: "Convocar Relâmpagos", atr: ["DES"], max: () => 12, area: "Marque quem está a até 1,5 m do ponto.", sobe: 1, repete: "ação: outro raio na mesma nuvem", falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(heat metal|esquentar metal)$/i, nome: "Esquentar Metal", atr: ["CON"], max: () => 1, sobe: 1, repete: "ação bônus: causa o dano de novo", falha: "larga o objeto (ou desvantagem em ataques e testes)", passa: "aguenta segurar" },
+  { re: /^(hold person|imobilizar pessoa|paralisar pessoa)$/i, nome: "Imobilizar Pessoa", atr: ["SAB"], max: (nv) => Math.max(1, nv - 1), semDano: true, cond: "paralisado", falha: "fica Paralisado", passa: "nada acontece" },
+  { re: /^(blindness\/deafness|cegueira\/surdez)$/i, nome: "Cegueira", atr: ["CON"], max: (nv) => Math.max(1, nv - 1), semDano: true, cond: "cego", falha: "fica Cego", passa: "nada acontece" },
+  { re: /^(charm person|enfeiti[cç]ar pessoa|animal friendship|amizade animal)$/i, nome: "Enfeitiçar", atr: ["SAB"], max: (nv) => nv, semDano: true, cond: "enfeitiçado", falha: "fica Enfeitiçado", passa: "nada acontece" },
+  { re: /^(shatter|despeda[cç]ar)$/i, nome: "Despedaçar", atr: ["CON"], max: () => 12, area: "Marque quem está a até 3 m do ponto.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(burning hands|m[aã]os flamejantes)$/i, nome: "Mãos Flamejantes", atr: ["DES"], max: () => 12, area: "Marque quem está no cone de 4,5 m.", sobe: 1, falha: "dano inteiro", passa: "metade do dano" },
+  { re: /^(gust of wind|lufada de vento)$/i, nome: "Lufada de Vento", atr: ["FOR"], max: () => 12, area: "Marque quem está na linha de 18 m.", semDano: true, falha: "empurrado 4,5 m", passa: "nada acontece" },
   { re: RE_FOGO_FADAS, nome: "Fogo das Fadas", atr: ["DES"], max: () => 12, cond: "fogo das fadas", falha: "brilha: ataques contra ele têm vantagem", passa: "nada acontece", dica: "Marque quem está no cubo de 6 m." },
 ];
 const somaDados = (notacao, n) => String(notacao).replace(/^(\d+)d/, (_, q) => `${Number(q) + n}d`);
-/** Magias do bruxo: devolve false se a magia segue o caminho comum. */
-async function conjurarBruxo(sp) {
+/** Uso sem espaço de magia: Fogo das Fadas da linhagem drow, Raio Guia do Círculo das Estrelas. */
+const usoGratis = (sp) => (RE_FOGO_FADAS.test(sp.name) ? recursoChave(sheet, "drowFaerieFire") : RE_RAIO_GUIA.test(sp.name) ? recursoChave(sheet, "starMap") : null);
+/** Magias do bruxo e do druida: devolve false se a magia segue o caminho comum. */
+async function conjurarComMesa(sp) {
   if (magiaPsiquica) sp = { ...sp, damages: sp.damages.map((d) => (d.notation && d.damageType !== "healing" ? { ...d, damageType: "psychic" } : d)) };
   const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
-  const livre = RE_FOGO_FADAS.test(sp.name) && recursoChave(sheet, "drowFaerieFire");
+  const livre = usoGratis(sp);
   const gratis = !!livre && poolValue(livre) > 0;
+  if (gratis && RE_RAIO_GUIA.test(sp.name)) { changePool(livre, -1); await castSpell({ ...sp, noSlot: true }, true); return true; }
   const nv = sp.level > 0 && !sp.noSlot ? (gratis ? sp.level : slotPara(sp.level)?.level || sp.level) : sp.level;
   if (cfg) {
-    const alvos = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false, dica: `${cfg.dica || ""} O mestre rola a resistência de quem tiver ficha na Mesa.`.trim() });
+    const alvos = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false, vazio: !!cfg.area, dica: `${cfg.dica || cfg.area || ""} O mestre rola a resistência de quem tiver ficha na Mesa.`.trim() });
     if (!alvos) return true; // cancelou: não conjura
     const danosTurno = sp.damages;
     const jaSobe = sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount)); // a própria ficha já conta o círculo do espaço
     let mag = cfg.semDano ? { ...sp, damages: [] } : cfg.sobe && nv > sp.level && !jaSobe ? { ...sp, damages: sp.damages.map((d) => (d.notation ? { ...d, notation: somaDados(d.notation, cfg.sobe * (nv - sp.level)), amount: somaDados(d.notation, cfg.sobe * (nv - sp.level)) } : d)) } : sp;
     if (gratis) { changePool(livre, -1); mag = { ...mag, noSlot: true }; }
+    const danoCheio = mag.damages;
+    if (cfg.area && OBR.isAvailable && !alvos.length) mag = { ...mag, damages: [] }; // ninguém na área: só o efeito no mapa
     await useAndRoll0(mag);
+    if (alvos.length) await OBR.player.select(alvos.map((i) => i.id), true).catch(() => {});
     if (OBR.isAvailable && alvos.length) {
       if (cfg.cond && concAtual()) salvarConc({ ...concAtual(), status: cfg.cond, ids: alvos.map((i) => i.id) });
       await pedirResistencia({ ...cfg, max: 0 }, sp);
     }
-    if (cfg.semDano) {
+    if (cfg.repete) {
+      porBuff(cfg.nome, /10 min/i.test(sp.duration || "") ? 600 : 60, cfg.repete, { conc: !!sp.concentration, botao: { texto: "Causar dano", fn: async () => {
+        const quem = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false });
+        if (!quem) return;
+        await danoDaMagia(resolverSlot({ ...sp, damages: danoCheio }, nv));
+        if (OBR.isAvailable) await pedirResistencia({ ...cfg, max: 0 }, sp);
+      } } });
+    }
+    if (cfg.porTurno) {
       const d = danosTurno.find((x) => x.notation);
       const alvo = alvos[0];
       buffsAtivos = buffsAtivos.filter((x) => x.nome !== cfg.nome);
@@ -1685,7 +1724,7 @@ async function menteDesperta() {
   render();
 }
 // Magias de fora do combate: ficam só na aba Magias.
-const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm)/i;
+const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm|druidcraft|elementalism|goodberry|purify|create or destroy|locate|find traps|gentle repose|augury|animal messenger|pass without|enhance ability|lesser restoration|darkvision|beast sense|longstrider|jump$|protection from poison)/i;
 /** O que a magia faz, em poucas palavras, para a aba Combate. */
 function efeitoCurto(sp) {
   const cd = `CD ${sp.dc ?? cdMagia()}`, nv = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
@@ -1693,9 +1732,9 @@ function efeitoCurto(sp) {
   const dano = sp.damages.find((d) => d.notation);
   if (cfg?.sobe && dano) {
     const jaSobe = sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount));
-    return `${cfg.atr[0]} ${cd}: ${jaSobe ? dano.notation : somaDados(dano.notation, cfg.sobe * (nv - sp.level))} psíquico e foge`;
+    return `${cfg.atr[0]} ${cd}: ${jaSobe ? dano.notation : somaDados(dano.notation, cfg.sobe * (nv - sp.level))} ${damagePt(dano.damageType)}${cfg.curto ? ` ${cfg.curto}` : ""}`;
   }
-  if (cfg?.semDano) return `${cfg.atr[0]} ${cd}: ${dano?.notation || "2d8"} psíquico por turno`;
+  if (cfg?.porTurno) return `${cfg.atr[0]} ${cd}: ${dano?.notation || "2d8"} psíquico por turno`;
   if (RE_FOGO_FADAS.test(sp.name)) return `DES ${cd}: vantagem contra o alvo`;
   if (cfg) return `${cfg.atr[0]} ${cd}: ${cfg.falha}`;
   if (/^(hex|bruxaria)$/i.test(sp.name)) return "+1d6 necrótico nos seus ataques";
@@ -1705,10 +1744,11 @@ function efeitoCurto(sp) {
   return "";
 }
 /** Magias e poderes para as listas da aba Combate. As magias continuam na aba Magias e gastam o mesmo espaço. */
-function bruxoAcoes(s) {
-  if (!nivelBruxo(s)) return {};
+function magiasDeCombate(s) {
+  if (!nivelBruxo(s) && !nivelDruida(s)) return {};
+  const fera = feraAtual();
   const temPreparada = s.spells.some((x) => x.prepared);
-  const magias = s.spells.filter((x) => !(x.level === 0 && x.attackBonus != null) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
+  const magias = s.spells.filter((x) => !(x.level === 0 && x.attackBonus != null) && (!fera || podeNaForma(s, x)) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
   const tipo = (x) => (/bonus|b[oô]nus/i.test(`${x.castingTime} ${x.actionType}`) ? "bonus" : /reaction|rea[cç]/i.test(`${x.castingTime} ${x.actionType}`) ? "reaction" : "action");
   const cartas = (t) => magias.filter((x) => tipo(x) === t).map((x) => spellCard(x, true));
   const mente = ehGrandeAntigo(s) && entryCard({ key: "b:mente", title: "Mente Desperta", sub: "Telepatia com alguém a até 9 m", use: el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta }) });
@@ -1882,6 +1922,463 @@ function mongeAcoes(s) {
         body: [p(`Parte da mesma reação, quando Defletir Ataques zera o dano. Gasta 1 foco: o alvo faz resistência de Destreza CD ${cdFoco(s)} ou leva ${devolver}, do mesmo tipo do ataque. Alcance de 1,5 m se o ataque foi corpo a corpo, ou 18 m se foi à distância.`)] }),
     ],
   };
+}
+
+// ---------- Druida: Forma Selvagem (com as feras de feras.js) e poderes dos círculos ----------
+// Regra de 2024: mantém os PV e ganha PV temporários. Ficha em que a Forma Selvagem é ação ou volta inteira no descanso
+// curto segue a de 2014: os PV da fera entram como temporários, e a forma acaba quando eles acabam.
+const nivelDruida = (s) => s?.classes.find((c) => /druid/i.test(c.name))?.level || 0;
+const RE_FORMA = /^(combat )?(wild ?shape|forma selvagem)( de combate)?\b/i;
+const RE_COMPANHEIRO = /^(wild companion|companheiro selvagem)$/i;
+const CIRCULOS = {
+  terra: /^land:|circle of (the )?land|c[ií]rculo da terra/i, lua: /^moon:|circle of (the )?moon|c[ií]rculo da lua/i, mar: /^sea:|circle of (the )?sea|c[ií]rculo do mar/i,
+  estrelas: /^stars:|circle of (the )?stars|c[ií]rculo das estrelas/i, esporos: /^spores:|circle of (the )?spores|c[ií]rculo dos esporos/i,
+  fogo: /^wildfire:|circle of (the )?wildfire|c[ií]rculo do fogo selvagem/i, pastor: /^shepherd:|circle of (the )?shepherd|c[ií]rculo do pastor/i, sonhos: /^dreams:|circle of (the )?dreams|c[ií]rculo dos sonhos/i,
+};
+const temCirculo = (s, qual) => nivelDruida(s) >= 2 && [...s.features, ...s.classes].some((x) => CIRCULOS[qual].test(String(x.name || "").trim()));
+const recursoForma = (s) => (nivelDruida(s) >= 2 && s.resources.find((r) => /wild ?shape|forma selvagem/i.test(`${r.key} ${r.name}`))) || null;
+const druidaAntigo = (s) => recursoForma(s)?.reset === "shortRest" || s.actions.some((a) => RE_FORMA.test(a.name) && a.actionType === "action");
+const cdDruida = (s) => s.spellLists.find((l) => /druid/i.test(l.name) && typeof l.dc === "number")?.dc ?? 8 + profDe(s) + modDe(s, "wisdom");
+const ataqueDruida = (s) => s.spellLists.find((l) => /druid/i.test(l.name) && typeof l.attackBonus === "number")?.attackBonus ?? profDe(s) + modDe(s, "wisdom");
+/** O que o nível permite: ND máximo, voo, natação e quantas formas conhece. */
+function limiteForma(s) {
+  const n = nivelDruida(s), antigo = druidaAntigo(s), lua = temCirculo(s, "lua");
+  let nd = n >= 8 ? 1 : n >= 4 ? 0.5 : 0.25;
+  if (lua) nd = Math.max(nd, antigo ? (n >= 6 ? Math.floor(n / 3) : 1) : n >= 3 ? Math.floor(n / 3) : nd);
+  return { nd, voo: n >= 8, nado: !antigo || n >= 4, formas: antigo ? 99 : n >= 8 ? 8 : n >= 4 ? 6 : 4 };
+}
+const ndTexto = (nd) => ({ 0.125: "1/8", 0.25: "1/4", 0.5: "1/2" }[nd] || String(nd));
+const ferasPermitidas = (s) => { const l = limiteForma(s); return FERAS.filter((f) => f.nd <= l.nd && (l.voo || !/voo/.test(f.desl)) && (l.nado || !/nata/.test(f.desl))); };
+
+const FORMA_KEY = "dicecloud-roller/forma"; // { [idDaFicha]: { fera, ate } }
+const CONHECIDAS_KEY = "dicecloud-roller/formas-conhecidas"; // { [idDaFicha]: [ids] }
+const K_ESCALA = "dicecloud-roller/escala"; // tamanho original do token, enquanto está em forma de animal
+const STATUS_FORMA = "forma selvagem";
+const idFicha = () => extractCreatureId(config.link) || "?";
+const formaSalva = () => store.get(FORMA_KEY, {})[idFicha()] || null;
+const salvarForma = (v) => { const t = store.get(FORMA_KEY, {}); if (v) t[idFicha()] = v; else delete t[idFicha()]; store.set(FORMA_KEY, t); };
+/** A fera em que o personagem está transformado, ou null. */
+function feraAtual() {
+  if (!sheet || !nivelDruida(sheet)) return null;
+  const f = formaSalva();
+  return f && f.ate > Date.now() ? FERAS.find((x) => x.id === f.fera) || null : null;
+}
+const caDaFera = (s, f) => (temCirculo(s, "lua") && !druidaAntigo(s) ? Math.max(f.ca, 13 + modDe(s, "wisdom")) : f.ca);
+const pvDaForma = (s, f) => (druidaAntigo(s) ? f.pv : nivelDruida(s) * (temCirculo(s, "lua") ? 3 : 1));
+let formaRadiante = false; // Lua nível 6 (2024): os ataques da forma podem causar dano radiante
+
+/** A ficha como ela fica na forma de animal: Força, Destreza e Constituição da fera, com as proficiências do druida. */
+function comForma(s) {
+  const f = feraAtual();
+  if (!f) return s;
+  const novo = { strength: f.atr[0], dexterity: f.atr[1], constitution: f.atr[2] };
+  const mod = (v) => Math.floor((v - 10) / 2);
+  const dif = (k) => (k in novo ? mod(novo[k]) - modDe(s, k) : 0);
+  const conLua = temCirculo(s, "lua") && !druidaAntigo(s) && nivelDruida(s) >= 6 ? modDe(s, "wisdom") : 0;
+  return {
+    ...s,
+    abilities: s.abilities.map((a) => (a.key in novo ? { ...a, score: novo[a.key], mod: mod(novo[a.key]) } : a)),
+    saves: s.saves.map((x) => { const k = abilityOf(x.key); return { ...x, mod: x.mod + dif(k) + (k === "constitution" ? conLua : 0) }; }),
+    skills: s.skills.map((x) => ({ ...x, mod: Math.max(x.mod + dif(abilityOf(x.ability)), f.peric?.[tr(x.name)] ?? -99) })),
+    checks: s.checks.map((x) => (/^(initiative|iniciativa)$/i.test(x.key || x.name) ? { ...x, mod: x.mod + dif("dexterity") } : x)),
+    stats: s.stats.map((x) => (["armor", "armorClass", "ac"].includes(x.key) ? { ...x, value: caDaFera(s, f) } : ["speed", "walkingSpeed"].includes(x.key) ? { ...x, value: f.desl.split(",").slice(0, /^\d+,\d/.test(f.desl) ? 2 : 1).join(",") } : x)),
+  };
+}
+const CASAS = { "Miúdo": 0.5, "Pequeno": 1, "Médio": 1, "Grande": 2, "Enorme": 3 };
+/** Token do tamanho do animal; sem `fera`, volta ao tamanho de antes. */
+async function tamanhoDaForma(fera) {
+  const t = await meuToken([]);
+  if (!t || (!fera && !t.metadata?.[K_ESCALA])) return;
+  await OBR.scene.items.updateItems([t.id], (its) => {
+    for (const it of its) {
+      const orig = it.metadata[K_ESCALA] || { x: it.scale.x, y: it.scale.y };
+      if (!fera) { it.scale = { x: orig.x, y: orig.y }; delete it.metadata[K_ESCALA]; continue; }
+      const k = (CASAS[fera.tam] || 1) / tamanhoToken({ image: it.image, grid: it.grid, scale: orig });
+      it.metadata[K_ESCALA] = { x: orig.x, y: orig.y };
+      it.scale = { x: orig.x * k, y: orig.y * k };
+    }
+  });
+}
+function gastarForma(nome) {
+  const r = recursoForma(sheet);
+  if (!r || poolValue(r) <= 0) { setStatus(`${nome}: sem usos de Forma Selvagem (1 volta no descanso curto, todos no longo).`, true); return false; }
+  changePool(r, -1);
+  return true;
+}
+async function virarFera(f) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  if (!gastarForma("Forma Selvagem")) return;
+  const antigo = druidaAntigo(sheet), pv = pvDaForma(sheet, f), horas = Math.max(1, Math.floor(nivelDruida(sheet) / 2));
+  salvarForma({ fera: f.id, ate: Date.now() + horas * 3600000 });
+  formaRadiante = false;
+  const t = tempHp();
+  if (t && (antigo || poolValue(t) < pv)) setPoolValue(t, pv);
+  render();
+  const eu = await meuToken([]).catch(() => null);
+  for (const id of ["generic.impact.side_impact_smoke.1", "generic.healing.green"]) brilho(id, eu, 2);
+  if (OBR.isAvailable) {
+    await tamanhoDaForma(f).catch((err) => console.info("[forma] tamanho do token", err));
+    await gravarCaNoToken().catch(() => {});
+    statusNoMeuToken("add", STATUS_FORMA);
+  }
+  await announce(`vira ${tr(f.n)}`, ["Forma Selvagem", antigo && !temCirculo(sheet, "lua") ? "Ação" : "Ação bônus", `CA ${caDaFera(sheet, f)}`, `${pv} PV temporários`, `até ${horas} h`], "");
+}
+/** Volta à forma normal. Os PV temporários só somem na regra de 2014, em que eram os PV da fera. */
+async function voltarDaForma(motivo = "") {
+  const salva = formaSalva();
+  if (!salva) return;
+  const f = FERAS.find((x) => x.id === salva.fera);
+  salvarForma(null);
+  const t = tempHp();
+  if (sheet && druidaAntigo(sheet) && t && poolValue(t) > 0) setPoolValue(t, 0);
+  render();
+  if (OBR.isAvailable) {
+    brilho("generic.impact.side_impact_smoke.1", await meuToken([]).catch(() => null), 2);
+    await tamanhoDaForma(null).catch((err) => console.info("[forma] tamanho do token", err));
+    await gravarCaNoToken().catch(() => {});
+    statusNoMeuToken("remove", STATUS_FORMA);
+  }
+  await announce("volta à forma normal", [f && tr(f.n), motivo], "");
+}
+/** Chamada depois de perder PV: em 0 a forma acaba; na regra de 2014, quando acabam os PV da fera. */
+function conferirForma() {
+  if (!formaSalva()) return;
+  if (mainHp() && poolValue(mainHp()) <= 0) voltarDaForma("caiu a 0 PV").catch(() => {});
+  else if (druidaAntigo(sheet) && poolValue(tempHp()) <= 0) voltarDaForma("acabaram os PV do animal").catch(() => {});
+}
+
+const formasConhecidas = (s) => store.get(CONHECIDAS_KEY, {})[idFicha()] || (temCirculo(s, "lua") ? ["brown-bear", "dire-wolf", "spider", "rat"] : ["wolf", "riding-horse", "spider", "rat"]);
+function marcarConhecida(id) {
+  const lista = formasConhecidas(sheet), max = limiteForma(sheet).formas;
+  if (!lista.includes(id) && lista.length >= max) return `Você já marcou ${max} formas. Tire uma antes: no descanso longo dá para trocar 1.`;
+  store.set(CONHECIDAS_KEY, { ...store.get(CONHECIDAS_KEY, {}), [idFicha()]: lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id] });
+  return "";
+}
+const danoPt = (dano) => dano.map(([d, t]) => `${d} ${damagePt(t)}`).join(" + ");
+const salvaPt = (x) => `${x.atr} CD ${x.cd} ou ${x.cond ? "cai" : `${x.dado} de veneno${x.meia ? " (metade se passar)" : ""}`}`;
+/** A ficha da fera, em texto. */
+function fichaDaFera(s, f) {
+  const p = (text) => el("p", { class: "desc", text });
+  return el("div", { class: "entry-body" },
+    p(`${f.tam} · CA ${caDaFera(s, f)} · ${f.desl}`),
+    p(`FOR ${f.atr[0]} · DES ${f.atr[1]} · CON ${f.atr[2]} · INT, SAB e CAR são as suas`),
+    p(f.sent),
+    f.multi && p(`Ataques Múltiplos: ${f.multi}.`),
+    f.atq.map((a) => p(`${a.n}: ${fmtMod(a.atk)}, ${a.alc || "1,5 m"}${a.dano.length ? `, ${danoPt(a.dano)}` : ""}${a.salva ? `. ${salvaPt(a.salva)}` : ""}${a.nota ? `. No acerto, ${a.nota}` : ""}.`)),
+    (f.outras || []).map(([n, t]) => p(`${n}: ${t}`)),
+    (f.tracos || []).map((t) => p(`${t}.`)));
+}
+/** Lista de animais por cima do painel: escolher a forma, ver a ficha e marcar as conhecidas. */
+function escolherFera() {
+  const s = sheet, lim = limiteForma(s), todas = ferasPermitidas(s);
+  const caixa = el("section", { class: "sheet-overlay alvos feras" });
+  const corpo = el("div", { class: "list" }), aviso = el("p", { class: "desc" });
+  let busca = "", aberta = "";
+  const plano = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const desenhar = () => {
+    const conhecidas = formasConhecidas(s), semUso = !recursoForma(s) || poolValue(recursoForma(s)) <= 0;
+    const linha = (f) => el("div", { class: "entry" },
+      el("div", { class: "entry-head" },
+        el("button", { class: "entry-main", onclick: () => { aberta = aberta === f.id ? "" : f.id; desenhar(); } },
+          el("span", { class: "entry-title" }, el("span", { text: f.n }), el("span", { class: "tag", text: `ND ${ndTexto(f.nd)}` })),
+          el("span", { class: "entry-sub", text: `CA ${caDaFera(s, f)} · ${f.desl} · ${f.atq.filter((a) => a.dano.length).map((a) => danoPt(a.dano)).join(" / ") || "sem ataque"}` })),
+        el("div", { class: "actions" },
+          el("button", { class: "chip-btn", text: conhecidas.includes(f.id) ? "★" : "☆", title: conhecidas.includes(f.id) ? "Tirar das formas conhecidas" : "Marcar como forma conhecida", onclick: () => { aviso.textContent = marcarConhecida(f.id); desenhar(); } }),
+          el("button", { class: "use-btn", text: "Virar", disabled: semUso, onclick: () => { caixa.remove(); virarFera(f); } }))),
+      aberta === f.id && fichaDaFera(s, f));
+    const vis = todas.filter((f) => plano(f.n).includes(plano(busca))).sort((a, b) => b.nd - a.nd || a.n.localeCompare(b.n));
+    const suas = vis.filter((f) => conhecidas.includes(f.id)), outras = vis.filter((f) => !conhecidas.includes(f.id));
+    corpo.replaceChildren(...[suas.length && sectionTitle(`Suas formas (${conhecidas.length}${lim.formas < 99 ? `/${lim.formas}` : ""})`), ...suas.map(linha), outras.length && sectionTitle("Outros animais do seu nível"), ...outras.map(linha), !vis.length && el("p", { class: "desc", text: "Nenhum animal com esse nome." })].filter(Boolean));
+  };
+  caixa.append(
+    el("div", { class: "overlay-head" }, el("h2", { text: "Forma Selvagem" }), el("button", { class: "chip-btn", text: "Fechar", onclick: () => caixa.remove() })),
+    el("p", { class: "desc", text: `ND até ${ndTexto(lim.nd)}${lim.voo ? "" : ", sem voo até o nível 8"}. Toque no nome para ver a ficha e na estrela para marcar as formas que você conhece.` }),
+    el("input", { type: "search", placeholder: "Procurar animal", "aria-label": "Procurar animal", oninput: (e) => { busca = e.target.value; desenhar(); } }), aviso, corpo);
+  document.body.append(caixa);
+  desenhar();
+}
+
+/** Ataques da fera, no mesmo formato das ações da ficha. */
+function ataquesDaFera(f) {
+  return f.atq.map((a, i) => ({
+    id: `fera-${f.id}-${i}`, usesUsed: 0, usesTotal: 0, reset: "", consumes: [], name: a.n, actionType: "attack", range: a.alc || "", summary: "", description: "", attackBonus: a.atk, fera: a,
+    damages: a.dano.map(([d, tipo], j) => { const t = formaRadiante && j === 0 ? "radiant" : tipo; return /d/.test(d) ? { amount: d, notation: d, damageType: t } : { amount: d, notation: null, fixo: Number(d), damageType: t }; }),
+  }));
+}
+async function salvaDaFera(nome, x) {
+  if (!(await alvosAtuais()).length && OBR.isAvailable) return setStatus(`${nome}: selecione o alvo no mapa.`, true);
+  if (x.dado) await danoDaMagia(poder(nome, x.dado, "poison"));
+  if (OBR.isAvailable) await pedirResistencia({ nome, atr: [x.atr], cd: x.cd, cond: x.cond, falha: x.cond ? "cai" : "leva o veneno inteiro", passa: x.cond ? "fica de pé" : x.meia ? "metade do veneno" : "nada acontece" });
+}
+function cartasDaFera(f) {
+  const b = (text, onclick, classe = "chip-btn") => el("button", { class: classe, text, onclick });
+  const cartas = ataquesDaFera(f).map((a) => entryCard({
+    key: `fera:${a.id}`, title: a.name, sub: `${fmtMod(a.attackBonus)} para acertar${a.damages.length ? ` · ${a.damages.map((d) => `${d.amount} ${damagePt(d.damageType)}`).join(" + ")}` : ""}`,
+    use: el("div", { class: "actions" }, b("Usar", () => useAction(a), "use-btn"),
+      a.fera.salva && b(`${a.fera.salva.atr} CD ${a.fera.salva.cd}`, () => salvaDaFera(a.name, a.fera.salva)),
+      a.fera.agarra && b(a.fera.agarra.includes("agarrado") ? "Agarrar" : "Prender", async () => {
+        const alvo = (await alvosAtuais())[0];
+        if (!alvo) return setStatus(`${a.name}: selecione o alvo no mapa.`, true);
+        for (const add of a.fera.agarra) await OBR.broadcast.sendMessage(CANAL_STATUS, { add, ids: [alvo.id], de: sheet.name, magia: a.name }, { destination: "ALL" });
+      })),
+    body: [el("p", { class: "desc", text: `Alcance ${a.range || "1,5 m"}.${a.fera.salva ? ` No acerto, use o botão da resistência: ${salvaPt(a.fera.salva)}.` : ""}${a.fera.nota ? ` No acerto, ${a.fera.nota}.` : ""}` }), rollChips(a)],
+  }));
+  if (f.inv) cartas.push(entryCard({ key: "fera:inv", title: f.inv.n, sub: `Andou 6 m reto e acertou: ${f.inv.dado ? `+${f.inv.dado} e ` : ""}FOR CD ${f.inv.cd} ou cai`,
+    use: b("Usar", async () => {
+      if (f.inv.dado) await danoDaMagia(poder(f.inv.n, f.inv.dado, f.atq[0].dano[0][1]));
+      await salvaDaFera(f.inv.n, { atr: "FOR", cd: f.inv.cd, cond: "caído" });
+    }) }));
+  return cartas;
+}
+
+/** Ação avulsa que causa dano ou cura, no formato que as rolagens esperam. */
+const poder = (name, dados, damageType, extra = {}) => ({ id: `poder-${name}`, name, level: 0, usesTotal: 0, usesUsed: 0, consumes: [], range: "", duration: "", summary: "", description: "", attackBonus: null, damages: dados ? [{ amount: dados, notation: dados, damageType }] : [], ...extra });
+const porBuff = (nome, seg, defesa, extra = {}) => { buffsAtivos = buffsAtivos.filter((x) => x.nome !== nome); buffsAtivos.push({ nome, ...prazo(seg), defesa, ...extra }); render(); };
+const livreParaUsar = () => (busy ? (setStatus("Espere a rolagem anterior terminar.", true), false) : true);
+/** Dano com resistência rolada pela Mesa. `alvos` já foi escolhido (fica selecionado no mapa). */
+async function danoComResistencia(nome, dados, tipo, atr, falha, passa, extra = {}) {
+  await danoDaMagia(poder(nome, dados, tipo));
+  if (OBR.isAvailable && (await alvosAtuais()).length) await pedirResistencia({ nome, atr: [atr], cd: cdDruida(sheet), falha, passa, ...extra });
+}
+const curar = async (nome, dados, titulo) => {
+  const a = await escolherAlvos({ titulo, max: 1, incluirEu: true });
+  if (a) await danoDaMagia(poder(nome, dados, "healing"));
+  return a?.[0] || null;
+};
+
+const dadosTerra = (s) => (nivelDruida(s) >= 14 ? 4 : nivelDruida(s) >= 10 ? 3 : 2);
+async function auxilioDaTerra() {
+  if (!livreParaUsar()) return;
+  const alvos = await escolherAlvos({ titulo: "Auxílio da Terra: quem está na área?", max: 12, incluirEu: false, vazio: true, dica: "Esfera de 3 m de raio, a até 18 m. Marque os inimigos dentro dela." });
+  if (!alvos || !gastarForma("Auxílio da Terra")) return;
+  await announce("usa Auxílio da Terra", ["Ação", "1 Forma Selvagem", `CD ${cdDruida(sheet)}`], "");
+  const d = `${dadosTerra(sheet)}d6`;
+  if (alvos.length || !OBR.isAvailable) await danoComResistencia("Auxílio da Terra", d, "necrotic", "CON", "dano inteiro", "metade do dano");
+  await curar("Auxílio da Terra", d, "Auxílio da Terra: quem é curado?");
+}
+async function iraDoMar(nova = false) {
+  if (!livreParaUsar()) return;
+  if (nova) {
+    if (!gastarForma("Ira do Mar")) return;
+    porBuff("Ira do Mar", 600, `ondas a até ${nivelDruida(sheet) >= 6 ? 3 : 1.5} m de você; em cada turno, uma onda com a ação bônus`.replace("1.5", "1,5"), { botao: { texto: "Onda", fn: () => iraDoMar() } });
+    brilho("generic.impact.water", await meuToken([]).catch(() => null), 3);
+    await announce("manifesta a Ira do Mar", ["Ação bônus", "1 Forma Selvagem", "10 min"], "");
+  }
+  const alvo = await escolherAlvos({ titulo: "Ira do Mar: quem leva a onda?", max: 1, incluirEu: false, vazio: true, dica: "Uma criatura dentro da aura." });
+  if (!alvo || (!alvo.length && OBR.isAvailable)) return;
+  await danoComResistencia("Ira do Mar", `${Math.max(1, modDe(sheet, "wisdom"))}d6`, "cold", "CON", "dano inteiro e empurrado até 4,5 m (se for Grande ou menor)", "nada acontece");
+}
+const CONSTELACOES = { "Arqueiro": "ação bônus: flecha luminosa, de 1d8 + Sabedoria radiante", "Cálice": "ao curar com espaço de magia, cura mais alguém a até 9 m", "Dragão": "9 ou menos no d20 vira 10 em testes de INT e SAB e na concentração" };
+const constelacao = () => buffsValidos().find((x) => x.nome.startsWith("Forma Estrelada: "))?.nome.slice(17) || "";
+const dadoEstrela = (s) => `${nivelDruida(s) >= 10 ? 2 : 1}d8${modDe(s, "wisdom") ? fmtMod(modDe(s, "wisdom")) : ""}`;
+async function formaEstrelada(qual) {
+  if (!livreParaUsar()) return;
+  const trocando = constelacao();
+  if (!(trocando && nivelDruida(sheet) >= 10) && !gastarForma("Forma Estrelada")) return;
+  const antes = buffsAtivos.find((x) => x.nome.startsWith("Forma Estrelada: "));
+  buffsAtivos = buffsAtivos.filter((x) => x !== antes);
+  porBuff(`Forma Estrelada: ${qual}`, 600, CONSTELACOES[qual], qual === "Arqueiro" ? { botao: { texto: "Atirar", fn: flechaLuminosa } } : {});
+  brilho("generic.cast.generic.yellow", await meuToken([]).catch(() => null), 2.5);
+  await announce(`assume a Forma Estrelada: ${qual}`, ["Ação bônus", !trocando && "1 Forma Selvagem", "10 min"], "");
+}
+const flechaLuminosa = () => useAndRoll(poder("Flecha Luminosa", dadoEstrela(sheet), "radiant", { attackBonus: ataqueDruida(sheet), range: "18 m" }), "atira a Flecha Luminosa", ["Ação bônus", "18 m"], "", true);
+const dadoHalo = (s) => { const n = nivelDruida(s); return n >= 14 ? 10 : n >= 10 ? 8 : n >= 6 ? 6 : 4; };
+const simbiotica = () => buffsValidos().some((x) => x.nome === "Entidade Simbiótica");
+async function haloDeEsporos() {
+  if (!livreParaUsar()) return;
+  const alvo = await escolherAlvos({ titulo: "Halo de Esporos: em quem?", max: 1, incluirEu: false, dica: "Reação: uma criatura que entra ou começa o turno a até 3 m de você." });
+  if (!alvo) return;
+  brilho("generic.marker.poison.1", alvo[0]);
+  await danoComResistencia("Halo de Esporos", `${simbiotica() ? 2 : 1}d${dadoHalo(sheet)}`, "necrotic", "CON", "dano inteiro", "nada acontece");
+}
+async function entidadeSimbiotica() {
+  if (!livreParaUsar() || !gastarForma("Entidade Simbiótica")) return;
+  const pv = 4 * nivelDruida(sheet), t = tempHp();
+  if (t && poolValue(t) < pv) setPoolValue(t, pv);
+  porBuff("Entidade Simbiótica", 600, "", { dano: { notation: "1d6", damageType: "necrotic" }, corpo: true, enquanto: "pvTemp" });
+  brilho("generic.marker.poison.1", await meuToken([]).catch(() => null), 2);
+  await announce("desperta a Entidade Simbiótica", ["Ação", "1 Forma Selvagem", `${pv} PV temporários`, "+1d6 necrótico corpo a corpo", "halo dobrado"], "");
+}
+const K_ESPIRITO = "dicecloud-roller/espirito-fogo"; // metadado do token: idDaFicha
+async function invocarEspirito() {
+  if (!livreParaUsar()) return;
+  const eu = await meuToken([]).catch(() => null);
+  if (OBR.isAvailable && !eu) return setStatus("Espírito do Fogo: não achei o seu token no mapa.", true);
+  if (!gastarForma("Espírito do Fogo")) return;
+  const pv = 5 + 5 * nivelDruida(sheet);
+  if (eu) {
+    try {
+      const [dpi, antigos] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.items.getItems((i) => i.metadata?.[K_ESPIRITO] === idFicha())]);
+      if (antigos.length) await OBR.scene.items.deleteItems(antigos.map((i) => i.id));
+      await OBR.scene.items.addItems([buildImage({ url: new URL("./espirito-fogo.svg", import.meta.url).href, width: 300, height: 300, mime: "image/svg+xml" }, { dpi: 300, offset: { x: 150, y: 150 } })
+        .plainText("Espírito do Fogo").textItemType("LABEL").name("Espírito do Fogo").layer("CHARACTER").position({ x: eu.position.x + dpi * (Math.ceil(tamanhoToken(eu)) || 1), y: eu.position.y })
+        .metadata({ [K_ESPIRITO]: idFicha(), "dicecloud-roller/ca": 13, "mesa-do-mestre/ficha": { n: "Espírito do Fogo", pv, max: pv, tmp: 0, ca: 13, cond: [] } }).build()]);
+    } catch (err) { console.info("[espírito]", err); setStatus("Não consegui pôr o token do espírito: peça ao mestre.", true); }
+  }
+  porBuff("Espírito do Fogo", 3600, `CA 13, ${pv} PV; age depois de você se gastar a sua ação bônus`, { botao: { texto: "Dispensar", fn: dispensarEspirito } });
+  brilho("generic.impact.fire", await espirito() || eu, 3);
+  await announce("invoca o Espírito do Fogo Selvagem", ["Ação", "1 Forma Selvagem", "1 hora"], "");
+  const alvos = await escolherAlvos({ titulo: "Quem está a até 3 m do espírito?", max: 12, incluirEu: false, vazio: true, dica: "Ao surgir, ele queima quem está perto: Destreza ou 2d6 de fogo." });
+  if (alvos?.length) await danoComResistencia("Chamas do espírito", "2d6", "fire", "DES", "dano inteiro", "nada acontece");
+}
+const espirito = async () => (OBR.isAvailable ? (await OBR.scene.items.getItems((i) => i.metadata?.[K_ESPIRITO] === idFicha()).catch(() => []))[0] : null) || null;
+async function dispensarEspirito() {
+  const t = await espirito();
+  if (t) await OBR.scene.items.deleteItems([t.id]).catch(() => setStatus("Peça ao mestre para apagar o token do espírito.", true));
+  buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Espírito do Fogo");
+  render();
+}
+async function sementeDeChamas() {
+  if (!livreParaUsar()) return;
+  const alvo = await escolherAlvos({ titulo: "Semente de Chamas: em quem?", max: 1, incluirEu: false, dica: "Um alvo a até 18 m do espírito." });
+  if (!alvo) return;
+  await useAndRoll(poder("Semente de Chamas", `1d6+${profDe(sheet)}`, "fire", { attackBonus: ataqueDruida(sheet), range: "18 m" }), "comanda o espírito: Semente de Chamas", ["Ação bônus"], "", true);
+}
+async function teleporteFlamejante() {
+  if (!livreParaUsar()) return;
+  const alvos = await escolherAlvos({ titulo: "Teleporte Flamejante: quem fica perto do ponto de saída?", max: 12, incluirEu: false, vazio: true, dica: "O espírito e quem aceitar a até 1,5 m dele teleportam até 4,5 m. Mova os tokens no mapa. Quem ficou a até 1,5 m do ponto de saída se queima." });
+  if (!alvos) return;
+  brilho("misty_step.out", await espirito());
+  await announce("comanda o espírito: Teleporte Flamejante", ["Ação bônus", "até 4,5 m"], "");
+  if (alvos.length) await danoComResistencia("Teleporte Flamejante", `1d6+${profDe(sheet)}`, "fire", "DES", "dano inteiro", "nada acontece");
+}
+const TOTENS = { "Urso": "vantagem em testes e resistências de Força", "Falcão": "vantagem em Percepção; com a reação, você dá vantagem em um ataque contra alguém na aura", "Unicórnio": "vantagem para notar criaturas; suas curas com espaço curam todos na aura" };
+async function totemEspiritual(qual) {
+  if (!livreParaUsar()) return;
+  const r = recursoChave(sheet, "spiritTotem");
+  if (!r || poolValue(r) <= 0) return setStatus("Totem Espiritual: volta no descanso curto.", true);
+  changePool(r, -1);
+  const n = nivelDruida(sheet), eu = await meuToken([]).catch(() => null);
+  if (eu) {
+    const ponto = await mirarArea({ forma: "circulo", pes: 30, nome: "Totem Espiritual", origem: eu.position, borda: 0 });
+    marcarArea({ nome: `Totem: ${qual}`, duracao: "1 min", pes: 30, ponto: ponto || eu.position });
+    enviar([{ type: "effect", id: "generic.healing.green", effectProperties: { source: ponto || eu.position, size: 4 } }], "totem").catch(() => {});
+  }
+  porBuff(`Totem: ${qual}`, 60, TOTENS[qual]);
+  await announce(`invoca o totem: ${qual}`, ["Ação bônus", "aura de 9 m", "1 min", qual === "Urso" && `${5 + n} PV temporários para quem você escolher na aura`], "");
+  if (qual === "Urso") { const t = tempHp(); if (t && poolValue(t) < 5 + n) setPoolValue(t, 5 + n); }
+}
+let dadosBalsamo = 1;
+async function balsamo() {
+  const r = recursoChave(sheet, "summerBalm");
+  if (!livreParaUsar() || !r || poolValue(r) <= 0) return;
+  const q = Math.min(dadosBalsamo, poolValue(r));
+  const alvo = await escolherAlvos({ titulo: "Bálsamo: quem é curado?", max: 1, incluirEu: true, dica: "Alguém que você vê a até 36 m." });
+  if (!alvo) return;
+  changePool(r, -q);
+  await announce("usa o Bálsamo da Corte do Verão", ["Ação bônus", `${q}d6`, `${q} PV temporário${q > 1 ? "s" : ""}`], "");
+  await danoDaMagia(poder("Bálsamo da Corte do Verão", `${q}d6`, "healing"));
+}
+/** Curou com espaço de magia: o Cálice e o totem do Unicórnio curam mais gente. */
+async function depoisDaCura(sp) {
+  if (!nivelDruida(sheet) || !(sp.level > 0) || !sp.damages.some((d) => d.damageType === "healing")) return;
+  if (buffsValidos().some((x) => x.nome === "Totem: Unicórnio")) await announce("cura todos na aura do Unicórnio", [`${nivelDruida(sheet)} PV para cada um`], "");
+  if (constelacao() === "Cálice") setTimeout(() => curar("Cálice", dadoEstrela(sheet), "Cálice: quem mais é curado? (a até 9 m)").catch(() => {}), 0);
+}
+/** Ressurgimento Selvagem (nível 5, 2024). */
+function ressurgir(paraEspaco) {
+  const r = recursoForma(sheet), u = recursoChave(sheet, "wildResurgence");
+  if (paraEspaco) {
+    const e = sheet.spellSlots.find((x) => x.level === 1);
+    if (!e || poolDamage(e) <= 0) return setStatus("Os espaços de 1º círculo já estão cheios.", true);
+    if (!u || poolValue(u) <= 0 || !gastarForma("Ressurgimento Selvagem")) return;
+    changePool(u, -1); changePool(e, 1);
+    announce("usa Ressurgimento Selvagem", ["1 Forma Selvagem vira 1 espaço de 1º círculo"], "").catch(() => {});
+  } else {
+    const e = slotPara(1);
+    if (!e) return setStatus("Sem espaços de magia.", true);
+    changePool(e, -1); changePool(r, 1);
+    announce("usa Ressurgimento Selvagem", [`1 espaço de ${e.level}º círculo vira 1 Forma Selvagem`], "").catch(() => {});
+  }
+  render();
+}
+
+/** Completa a ficha: usos de Forma Selvagem e o que as subclasses gastam. */
+function garantirDruida(s, id) {
+  const n = nivelDruida(s);
+  if (n < 2) return;
+  const sab = Math.max(1, modDe(s, "wisdom"));
+  if (!recursoForma(s)) recursoLocal(s, id, "wildShape", "Wild Shape", "longRest", n >= 17 ? 4 : n >= 6 ? 3 : 2);
+  if (n >= 5 && !druidaAntigo(s)) recursoLocal(s, id, "wildResurgence", "Ressurgimento Selvagem");
+  if (temCirculo(s, "estrelas") && s.spells.some((x) => RE_RAIO_GUIA.test(x.name))) recursoLocal(s, id, "starMap", "Raio Guia grátis", "longRest", sab);
+  if (temCirculo(s, "pastor")) recursoLocal(s, id, "spiritTotem", "Totem Espiritual", "shortRest");
+  if (temCirculo(s, "sonhos")) recursoLocal(s, id, "summerBalm", "Bálsamo da Corte do Verão", "longRest", n);
+}
+const RE_RAIO_GUIA = /^(guiding bolt|raio guia|raio guiador)$/i;
+const RE_MAGIAS_LUA = /^(cure wounds|curar ferimentos|moonbeam|raio lunar|starry wisp|fagulha estelar|conjure animals|conjurar animais|fount of moonlight|fonte de luar|mass cure wounds|curar ferimentos em massa)$/i;
+/** Transformado, só conjura as magias do Círculo da Lua (2024) ou, no nível 18, qualquer uma. */
+const podeNaForma = (s, sp) => nivelDruida(s) >= 18 || (temCirculo(s, "lua") && !druidaAntigo(s) && RE_MAGIAS_LUA.test(sp.name));
+
+const RE_BORDAO_MISTICO = /^(shillelagh|bord[aã]o m[ií]stico)$/i;
+/** Bordão Místico ativo: clava e bordão atacam com Sabedoria e dado maior. */
+function comBordaoMistico(a) {
+  if (!nivelDruida(sheet) || !/quarterstaff|bord[aã]o|cajado|^club|^clava|porrete/i.test(a.name) || a.attackBonus == null || !buffsValidos().some((x) => x.nome === "Bordão Místico")) return a;
+  const n = sheet.level || 1, dado = druidaAntigo(sheet) ? "1d8" : n >= 17 ? "2d6" : n >= 11 ? "1d12" : n >= 5 ? "1d10" : "1d8";
+  const magico = Math.max(0, a.attackBonus - profDe(sheet) - modDe(sheet, "strength")), bonus = modDe(sheet, "wisdom") + magico;
+  const d = `${dado}${bonus ? fmtMod(bonus) : ""}`;
+  return { ...a, attackBonus: profDe(sheet) + bonus, damages: a.damages.map((x, i) => (i ? x : { ...x, amount: d, notation: d })) };
+}
+
+function druidaCard(s) {
+  const r = recursoForma(s);
+  if (!r) return null;
+  const f = feraAtual(), antigo = druidaAntigo(s);
+  const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes.filter(Boolean));
+  const bt = (text, onclick, disabled = false) => el("button", { class: "chip-btn", text, disabled, onclick });
+  const u = recursoChave(s, "wildResurgence");
+  return el("div", { class: `card smite${f ? " armada" : ""}` },
+    el("div", { class: "pool" }, el("div", { class: "name" }, "🐾 Forma Selvagem", el("small", { text: antigo ? "volta no descanso curto" : "1 volta no descanso curto, todas no longo" })), counterFor(r, "Forma Selvagem")),
+    f && linha(`Você é ${f.n}: CA ${caDaFera(s, f)}, ${f.desl}. Até ${hora(formaSalva().ate)}.`, el("button", { class: "use-btn", text: "Voltar ao normal", onclick: () => voltarDaForma("ação bônus") })),
+    f?.multi && el("p", { class: "desc", text: `Ataques Múltiplos: ${f.multi}.` }),
+    (f?.tracos || []).map((t) => el("p", { class: "desc", text: `${t}.` })),
+    (f?.outras || []).map(([n, t]) => el("p", { class: "desc", text: `${n}: ${t}` })),
+    f && !antigo && temCirculo(s, "lua") && nivelDruida(s) >= 6 && linha("Dano dos ataques:", bt(`${formaRadiante ? "" : "✓ "}Normal`, () => { formaRadiante = false; render(); }), bt(`${formaRadiante ? "✓ " : ""}Radiante`, () => { formaRadiante = true; render(); })),
+    u && linha("Ressurgimento Selvagem:", poolValue(r) <= 0 && bt("1 espaço → 1 forma", () => ressurgir(false), !slotPara(1)), bt(`1 forma → espaço de 1º (${poolValue(u)}/1)`, () => ressurgir(true), poolValue(u) <= 0 || poolValue(r) <= 0)));
+}
+/** Poderes de druida para as listas da aba Combate. */
+function druidaAcoes(s) {
+  const r = recursoForma(s);
+  if (!r) return {};
+  const n = poolValue(r), nv = nivelDruida(s), antigo = druidaAntigo(s), cd = cdDruida(s), f = feraAtual();
+  const custo = { text: "1 forma", cls: n > 0 ? "accent" : "" };
+  const b = (text, onclick, { off = false, forte = true } = {}) => el("button", { class: forte ? "use-btn" : "chip-btn", text, disabled: off, onclick });
+  const carta = (key, title, sub, use, tags = [custo]) => entryCard({ key: `d:${key}`, title, sub, tags, use });
+  const varios = (...x) => el("div", { class: "actions" }, ...x.filter(Boolean));
+  const out = { action: [], bonus: [], reaction: [] };
+  out[antigo && !temCirculo(s, "lua") ? "action" : "bonus"].push(carta("forma", "Forma Selvagem", f ? `Você é ${f.n}. Pode virar outro animal` : `Vire um animal de ND até ${ndTexto(limiteForma(s).nd)}: ${antigo ? "os PV dele viram temporários" : `${pvDaForma(s, FERAS[0])} PV temporários`}`, b(f ? "Trocar" : "Escolher", escolherFera)));
+  if (s.features.some((x) => RE_COMPANHEIRO.test(x.name)) || !antigo) out.action.push(carta("companheiro", "Companheiro Selvagem", "Convoca um familiar, até o descanso longo", b("Usar", async () => {
+    if (!livreParaUsar() || !gastarForma("Companheiro Selvagem")) return;
+    brilho("generic.healing.green", await meuToken([]).catch(() => null));
+    await announce("convoca um Companheiro Selvagem", ["Ação", "1 Forma Selvagem", "Convocar Familiar"], "");
+  }, { off: n <= 0 })));
+  if (temCirculo(s, "terra") && !antigo && nv >= 3) out.action.push(carta("terra", "Auxílio da Terra", `CON CD ${cd}: ${dadosTerra(s)}d6 necrótico, e cura ${dadosTerra(s)}d6 de um aliado`, b("Usar", auxilioDaTerra, { off: n <= 0 })));
+  if (temCirculo(s, "mar") && nv >= 3) {
+    const ativa = buffsValidos().some((x) => x.nome === "Ira do Mar");
+    out.bonus.push(carta("mar", "Ira do Mar", `CON CD ${cd}: ${Math.max(1, modDe(s, "wisdom"))}d6 de frio e empurra 4,5 m`, b(ativa ? "Onda" : "Manifestar", () => iraDoMar(!ativa), { off: !ativa && n <= 0 }), [!ativa && custo]));
+  }
+  if (temCirculo(s, "estrelas")) {
+    const c = constelacao();
+    out.bonus.push(carta("estrelas", "Forma Estrelada", c ? `${c}: ${CONSTELACOES[c]}` : "Escolha a constelação. Dura 10 minutos",
+      varios(...Object.keys(CONSTELACOES).map((q) => b(q === c ? `✓ ${q}` : q, () => formaEstrelada(q), { forte: false, off: q === c || (n <= 0 && !(c && nv >= 10)) }))), [!(c && nv >= 10) && custo]));
+    if (c === "Arqueiro") out.bonus.push(carta("flecha", "Flecha Luminosa", `${fmtMod(ataqueDruida(s))} para acertar · ${dadoEstrela(s)} radiante`, b("Atirar", flechaLuminosa), []));
+  }
+  if (temCirculo(s, "esporos")) {
+    out.action.push(carta("simbiotica", "Entidade Simbiótica", `${4 * nv} PV temporários, +1d6 necrótico corpo a corpo e halo dobrado`, b("Usar", entidadeSimbiotica, { off: n <= 0 })));
+    out.reaction.push(carta("halo", "Halo de Esporos", `CON CD ${cd}: ${simbiotica() ? 2 : 1}d${dadoHalo(s)} necrótico, a até 3 m`, b("Usar", haloDeEsporos), []));
+  }
+  if (temCirculo(s, "fogo")) {
+    out.action.push(carta("espirito", "Espírito do Fogo Selvagem", `CA 13, ${5 + 5 * nv} PV. Ao surgir, DES CD ${cd} ou 2d6 de fogo`, b("Invocar", invocarEspirito, { off: n <= 0 })));
+    if (buffsValidos().some((x) => x.nome === "Espírito do Fogo")) out.bonus.push(carta("comando", "Comandar o espírito", `Semente ${fmtMod(ataqueDruida(s))}: 1d6+${profDe(s)} de fogo. Teleporte: leva aliados até 4,5 m`, varios(b("Semente", sementeDeChamas), b("Teleporte", teleporteFlamejante, { forte: false })), []));
+  }
+  const totem = recursoChave(s, "spiritTotem"), balm = recursoChave(s, "summerBalm");
+  if (totem) out.bonus.push(carta("totem", "Totem Espiritual", "Aura de 9 m por 1 minuto. Volta no descanso curto", varios(...Object.keys(TOTENS).map((q) => b(q, () => totemEspiritual(q), { forte: false, off: poolValue(totem) <= 0 }))), [{ text: `${poolValue(totem)}/1`, cls: poolValue(totem) ? "accent" : "" }]));
+  if (balm) {
+    const max = Math.max(1, Math.min(Math.floor(nv / 2), poolValue(balm)));
+    dadosBalsamo = Math.min(dadosBalsamo, max);
+    out.bonus.push(carta("balsamo", "Bálsamo da Corte do Verão", `Cura ${dadosBalsamo}d6 e dá ${dadosBalsamo} PV temporário${dadosBalsamo > 1 ? "s" : ""}, a até 36 m`,
+      varios(max > 1 && b("−", () => { dadosBalsamo = Math.max(1, dadosBalsamo - 1); render(); }, { forte: false }), max > 1 && b("+", () => { dadosBalsamo = Math.min(max, dadosBalsamo + 1); render(); }, { forte: false }), b("Curar", balsamo, { off: poolValue(balm) <= 0 })), [{ text: `${poolValue(balm)}/${balm.total}d6`, cls: poolValue(balm) ? "accent" : "" }]));
+  }
+  return out;
 }
 
 // ---------- Bastão Imóvel (item): travar e soltar ----------
@@ -2094,7 +2591,7 @@ function buffsCard() {
 // ---------- Escolher alvos (lista dos tokens da cena) ----------
 // Abre por cima do painel: marca até `max` tokens (já vem marcado o que estiver selecionado no mapa).
 // Ao confirmar, seleciona esses tokens no mapa, e o resto do fluxo (efeitos, alvos) usa essa seleção.
-async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "" }) {
+async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vazio = false }) {
   if (!OBR.isAvailable) return [];
   const [todos, sel] = await Promise.all([
     OBR.scene.items.getItems((i) => i.layer === "CHARACTER" && i.visible !== false),
@@ -2132,7 +2629,7 @@ async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "" }) {
             },
           }, i.image?.url ? el("img", { src: i.image.url, alt: "" }) : null, el("span", { text: nomeDe(i) + (eu && i.id === eu.id ? " (você)" : "") }))))
         : el("p", { class: "desc", text: "Nenhum token de personagem na cena." }),
-      el("div", { class: "linha alvos-rodape" }, contador, ok));
+      el("div", { class: "linha alvos-rodape" }, contador, vazio && el("button", { class: "chip-btn", text: "Ninguém", onclick: () => fechar([]) }), ok));
     document.body.append(caixa);
     atualizar();
   });
@@ -2192,7 +2689,7 @@ function cdCard(s) {
 /** Grava a CA da ficha no próprio token, para a Mesa do Mestre saber se o ataque do monstro acertou. */
 async function gravarCaNoToken() {
   if (!OBR.isAvailable || !sheet) return;
-  const st = sheet.stats.find((x) => ["armor", "armorClass", "ac"].includes(x.key) || /armor class|classe de armadura/i.test(x.name || ""));
+  const st = comForma(sheet).stats.find((x) => ["armor", "armorClass", "ac"].includes(x.key) || /armor class|classe de armadura/i.test(x.name || ""));
   const ca = Number(st?.value);
   if (!Number.isFinite(ca)) return;
   const t = await meuToken([]);
@@ -2303,7 +2800,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
   if ((!isSpell && (atk || danoDeArma)) || (isSpell && atk && partes.length)) {
     const cand = buffsValidos().filter((x) => (x.dano || x.fixo) && (!isSpell || x.qualquerAtaque));
     const alvo = cand.some((x) => x.alvo) ? (await alvosAtuais())[0] : null;
-    const porAcerto = cand.filter((x) => valeContra(x, alvo));
+    const porAcerto = cand.filter((x) => valeContra(x, alvo) && !(x.corpo && RE_LONGE.test(baseArma(a.name))));
     if (porAcerto.length && fx) enviar(porAcerto.flatMap((x, i) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 300 + i * 400)), "efeitos no acerto").catch(() => {});
     if (magMun) partes.push({ total: magMun, rotulo: "(munição mágica)" });
     if (!isSpell && furiaAtiva() && usaForca(a)) {
@@ -2469,7 +2966,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       critico = r?.nat === 20;
       atk = r;
     }
-    if (!atk) { await rolarDanos(a, { critico, isSpell, fx, magMun }); return; }
+    if (!atk) { await rolarDanos(a, { critico, isSpell, fx, magMun }); if (isSpell) await depoisDaCura(a); return; }
     const res = await resultadoAtaque(atk, critico);
     if (res === "erro") {
       aplicarMaestria(a, false).catch(() => {});
@@ -2502,6 +2999,7 @@ const useAction = async (a) => {
   if (nivelBarbaro(sheet) && RE_FURIA.test(a.name)) return entrarEmFuria(a);
   if (nivelBruxo(sheet) && /^(magical cunning|ast[uú]cia m[aá]gica)$/i.test(a.name)) return astuciaMagica();
   if (nivelBruxo(sheet) && RE_PEROLA.test(a.name)) return recuperarEspaco("pearlOfPower", 1, "Pérola do Poder");
+  if (recursoForma(sheet) && RE_FORMA.test(a.name)) return escolherFera();
   if (RE_BASTAO.test(a.name)) return apertarBastao();
   if (nivelMonge(sheet) && /^(uncanny metabolism|metabolismo sobrenatural)$/i.test(a.name)) return metabolismo();
   if (ehCavaleiroEco(sheet)) {
@@ -2562,7 +3060,13 @@ const RE_LAMINA = /booming blade|l[aâ]mina trovejante/i;
 const RE_AGATHYS = /armor of agathys|armadura de agathys/i;
 const castSpell = async (sp, direto = false) => {
   if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
-  if (!direto && nivelBruxo(sheet) && (await conjurarBruxo(sp))) return;
+  const fera = feraAtual();
+  if (fera && !podeNaForma(sheet, sp)) return setStatus(`Você é ${fera.n}: volte ao normal para conjurar ${tr(sp.name)}.`, true);
+  if (!direto && (nivelBruxo(sheet) || nivelDruida(sheet)) && (await conjurarComMesa(sp))) return;
+  if (nivelDruida(sheet) && RE_BORDAO_MISTICO.test(sp.name)) {
+    await useAndRoll0({ ...sp, damages: [] });
+    return porBuff("Bordão Místico", 60, "a clava ou o bordão ataca com Sabedoria e dado maior");
+  }
   if (RE_SMITE.test(sp.name) && sp.attackBonus == null && sp.level > 0) return armarPelaMagia(sp);
   if (RE_LAMINA.test(sp.name)) {
     // Truque de ataque com arma: arma agora, o dano vem no próximo ataque com arma que acertar.
@@ -2628,7 +3132,7 @@ const shareBtn = (verb, name, text) =>
 function spellCard(sp, combate = false) {
   if (sp.level > 0) sp = resolverSlot(sp, slotPara(sp.level)?.level || sp.level);
   if (RE_LAMINA.test(sp.name)) { const q = Math.floor(((sheet.level || 1) + 1) / 6); sp = { ...sp, damages: [], summary: sp.summary, lamina: `ataque com arma${q ? ` +${q}d8 trovejante` : ""}; se o alvo se mover, ${q + 1}d8 trovejante` }; }
-  const livre = RE_FOGO_FADAS.test(sp.name) && nivelBruxo(sheet) ? recursoChave(sheet, "drowFaerieFire") : null;
+  const livre = usoGratis(sp);
   const semEspaco = !(livre && poolValue(livre) > 0) && !!(sp.level > 0 && !sp.noSlot && sheet.spellSlots.length && !slotPara(sp.level));
   const noSlot = semEspaco && !sp.ritual;
   const meta = [
@@ -2641,7 +3145,7 @@ function spellCard(sp, combate = false) {
   return entryCard({
     key: `s:${sp.id}`,
     title: sp.name,
-    tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp), livre && poolValue(livre) > 0 ? { text: "1 grátis", cls: "accent" } : combate && sp.level > 0 && { text: "1 espaço", cls: semEspaco ? "" : "accent" }],
+    tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp), livre && poolValue(livre) > 0 ? { text: `${poolValue(livre)} grátis`, cls: "accent" } : combate && sp.level > 0 && { text: "1 espaço", cls: semEspaco ? "" : "accent" }],
     sub: (combate && efeitoCurto(sp)) || sp.lamina || rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
     use: el("button", {
       class: "use-btn", text: semEspaco && sp.ritual ? "Ritual" : "Conjurar",
@@ -3142,7 +3646,8 @@ function render() {
     const av = $("avatar");
     if (sheet.avatar) { av.style.backgroundImage = `url("${sheet.avatar.replace(/"/g, "%22")}")`; av.textContent = ""; }
     else { av.style.backgroundImage = ""; av.textContent = sheet.name.trim().charAt(0).toUpperCase() || "?"; }
-    $("quick").replaceChildren(...quickStats(sheet));
+    if (formaSalva() && nivelDruida(sheet) && !feraAtual()) voltarDaForma("acabou o tempo").catch(() => {});
+    $("quick").replaceChildren(...quickStats(comForma(sheet)));
   } else {
     $("quick").replaceChildren();
   }
@@ -3384,6 +3889,7 @@ async function loadSheet({ silent = false } = {}) {
     garantirEco(sheet, id);
     garantirPsi(sheet, id);
     garantirPoderes(sheet, id);
+    garantirDruida(sheet, id);
     lerEco().catch(() => {});
     aplicarHexWarrior(sheet);
     gravarCaNoToken().catch(() => {});
