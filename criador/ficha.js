@@ -46,7 +46,7 @@ function acao(name, actionType, texto, { gasta, ataque, usos, reset, alvo = "sin
     filhos,
   };
 }
-const item = (name, { filhos = [], texto, ...extra } = {}) => ({ type: "item", name, quantity: 1, ...extra, ...(texto && { description: txt(texto) }), filhos });
+const item = (name, { filhos = [], texto = descItem(name), ...extra } = {}) => ({ type: "item", name, quantity: 1, ...extra, ...(texto && { description: txt(texto) }), filhos });
 const arma = (name, dado, tipo, { atributo = "strength", peso, preco, texto = "", equipada = true } = {}) => item(name, {
   weight: peso, value: preco, equipped: equipada, tags: ["weapon"],
   filhos: [acao(name, "attack", texto, { ataque: `${atributo}.modifier + proficiencyBonus`, filhos: [dano(`${dado} + ${atributo}.modifier`, tipo)] })],
@@ -60,6 +60,58 @@ function magia(name, level, school, { tempo = "action", alcance, duracao = "Inst
     ...(ataque && { attackRoll: c("#spellList.attackRollBonus"), hasAttackRoll: true }),
     summary: txt(texto), ...(superior && { description: txt(superior) }), resources: { itemsConsumed: [], attributesConsumed: [], conditions: [] }, filhos,
   };
+}
+
+// ---------- Descrição dos itens comuns ----------
+// Regras do SRD 5.2.1 (CC BY 4.0), em palavras próprias.
+const PACOTES = {
+  assaltante: "mochila, esferas de metal, sino, 10 velas, pé de cabra, lanterna coberta, 7 frascos de óleo, 5 dias de rações, corda, isqueiro e cantil",
+  diplomata: "baú, roupas finas, tinta, 5 penas de escrever, lâmpada, 2 estojos de mapa ou pergaminho, 4 frascos de óleo, 5 folhas de papel, 5 folhas de pergaminho, perfume e isqueiro",
+  masmorra: "mochila, estrepes, pé de cabra, 2 frascos de óleo, 10 dias de rações, corda, isqueiro, 10 tochas e cantil",
+  artista: "mochila, saco de dormir, sino, lanterna furta-fogo, 3 fantasias, espelho, 8 frascos de óleo, 9 dias de rações, isqueiro e cantil",
+  aventureiro: "mochila, saco de dormir, 2 frascos de óleo, 10 dias de rações, corda, isqueiro, 10 tochas e cantil",
+  sacerdote: "mochila, cobertor, água benta, lâmpada, 7 dias de rações, túnica e isqueiro",
+  estudioso: "mochila, livro, tinta, pena de escrever, lâmpada, 10 frascos de óleo, 10 folhas de pergaminho e isqueiro",
+};
+const DESC_ITENS = [
+  [/^pacote de (\w+)/i, (m) => PACOTES[m[1].toLowerCase()] && `Contém: ${PACOTES[m[1].toLowerCase()]}.`],
+  [/ferramentas de ladr/i, "Para abrir fechaduras e desarmar armadilhas: teste de Destreza, com o bônus de proficiência se você tiver treino. Com treino também em Prestidigitação, o teste tem vantagem."],
+  [/kit de herbalismo/i, "Para identificar plantas e preparar remédios: teste de Inteligência. Permite fabricar antitoxina e poção de cura."],
+  [/kit de disfarce/i, "Maquiagem, tinturas e adereços para mudar a aparência: teste de Carisma."],
+  [/kit de falsifica/i, "Tintas, papéis e selos para copiar letras e documentos: teste de Destreza."],
+  [/material de caligrafia/i, "Tintas, penas e pergaminhos finos para escrita decorada e para reconhecer quem escreveu um texto: teste de Destreza."],
+  [/material de pintura/i, "Tintas, pincéis e tela para pintar um retrato ou uma cena reconhecível: teste de Sabedoria."],
+  [/de cart[óo]grafo/i, "Para desenhar mapas e estimar distâncias e direções: teste de Sabedoria."],
+  [/de navegador/i, "Para traçar rotas e achar a posição pelas estrelas: teste de Sabedoria."],
+  [/de cozinheiro/i, "Panelas e temperos para preparar refeições e melhorar o sabor da comida: teste de Sabedoria."],
+  [/de cervejeiro/i, "Para fazer cerveja e perceber veneno ou impureza em uma bebida: teste de Inteligência."],
+  [/de funileiro/i, "Para consertar e montar pequenos objetos e mecanismos: teste de Destreza."],
+  [/de (ferreiro|carpinteiro|coureiro|joalheiro|tecel[ãa]o|entalhador|pedreiro|vidreiro|oleiro|sapateiro|alquimista)/i, "Ferramentas de artesão. Com treino, você soma o bônus de proficiência nos testes do ofício e pode fabricar os itens ligados a ele."],
+  [/instrumento musical/i, "Para tocar uma música conhecida ou improvisar: teste de Carisma, com o bônus de proficiência se você tiver treino."],
+  [/^um jogo|jogo de|baralho|dados de osso/i, "Jogo de mesa. Com treino, você soma o bônus de proficiência nos testes para jogar."],
+  [/foco arcano/i, "Foco arcano: substitui os componentes materiais das suas magias que não têm custo e não são consumidos. Precisa estar na mão."],
+  [/foco dru[íi]dico/i, "Foco druídico: substitui os componentes materiais das suas magias que não têm custo e não são consumidos. Precisa estar na mão."],
+  [/s[íi]mbolo sagrado/i, "Foco de conjuração de clérigos e paladinos: substitui os componentes materiais sem custo. Pode ficar na mão, à mostra no corpo ou no escudo."],
+  [/livro de magias/i, "Guarda as magias de mago que você conhece. Você prepara as magias do dia a partir dele e pode copiar magias novas."],
+  [/livro de ocultismo/i, "Livro de saber oculto, com anotações sobre o seu patrono e a sua magia."],
+  [/^aljava/i, "Guarda até 20 flechas."],
+  [/^(flechas?|arrows?)$/i, "Munição de arco. Depois do combate, você recupera metade das flechas gastas com 1 minuto de busca."],
+  [/^virotes?$/i, "Munição de besta. Depois do combate, você recupera metade dos virotes gastos com 1 minuto de busca."],
+  [/^manto$/i, "Manto de viagem comum."],
+];
+const PROP_ARMA = { l: "leve", a: "acuidade", d: "duas mãos", v: "versátil", r: "arremesso", p: "pesada" };
+const FURTIVA = ["Scale Mail", "Chain Mail"];
+function descItem(nome) {
+  const baixo = nome.toLowerCase(), w = ARMAS.find((x) => x.en === nome || x.n.toLowerCase() === baixo || x.n.toLowerCase() === baixo.replace(/s$/, ""));
+  if (w) {
+    const pr = [...w.pr].map((x) => PROP_ARMA[x]).filter(Boolean);
+    return `${w.n}: ${w.dado} de dano ${{ c: "cortante", p: "perfurante", e: "de concussão" }[w.tipo]}. Arma ${w.pr.includes("m") ? "marcial" : "simples"} ${w.pr.includes("t") ? "à distância" : "corpo a corpo"}.${pr.length ? ` Propriedades: ${pr.join(", ")}.` : ""}${w.mae ? ` Maestria: ${w.mae}.` : ""}`;
+  }
+  const a = ARMADURAS.find((x) => x[1] && x[1] === nome);
+  if (a) return `${a[0]}: armadura ${{ l: "leve", m: "média", p: "pesada" }[a[4]]}. CA ${a[2]}${a[3] === 0 ? "" : a[3] > 5 ? " + Destreza" : ` + Destreza (máximo ${a[3]})`}.${a[5] ? ` Exige Força ${a[5]}.` : ""}${FURTIVA.includes(nome) ? " Desvantagem em Furtividade." : ""}`;
+  if (nome === "Shield") return "Escudo: +2 na CA enquanto estiver empunhado. Ocupa uma mão.";
+  if (nome === "Unarmed Strike") return "Ataque desarmado: soco, chute ou cabeçada. No lugar do dano, pode agarrar ou empurrar o alvo.";
+  for (const [re, t] of DESC_ITENS) { const m = nome.match(re); if (m) return (typeof t === "function" ? t(m) : t) || undefined; }
 }
 
 // ---------- Base igual para todos ----------
