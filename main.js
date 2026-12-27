@@ -2,11 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.4.0";
-import { createSync } from "./ddp.js?v=2.4.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.4.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.4.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.4.0";
+} from "./dicecloud.js?v=2.4.1";
+import { createSync } from "./ddp.js?v=2.4.1";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.4.1";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.4.1";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.4.1";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -525,6 +525,8 @@ function tabAcoes(s) {
   if (brc) out.push(brc);
   const mgc = mongeCard(s);
   if (mgc) out.push(mgc);
+  const bic = bastaoCard(s);
+  if (bic) out.push(bic);
   const ta = tiroArcanoCard(s);
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
@@ -1790,6 +1792,28 @@ function mongeCard(s) {
     ri && el("p", { class: "desc", text: `🛡️ Resistência Implacável (${poolValue(ri)}/${ri.total}): ao cair a 0 PV aqui no painel, fica com 1 sozinho.` }));
 }
 
+// ---------- Bastão Imóvel (item): travar e soltar ----------
+const RE_BASTAO = /immovable rod|bast[aã]o im[oó]vel/i;
+const BASTAO_KEY = "dicecloud-roller/bastao"; // { [idDaFicha]: true } travado
+const bastaoTravado = () => !!store.get(BASTAO_KEY, {})[extractCreatureId(config.link) || "?"];
+async function apertarBastao() {
+  const travar = !bastaoTravado();
+  store.set(BASTAO_KEY, { ...store.get(BASTAO_KEY, {}), [extractCreatureId(config.link) || "?"]: travar });
+  render();
+  if (travar) brilho("generic.marker.simple.blue.complete", await meuToken([]).catch(() => null));
+  await announce(travar ? "trava o Bastão Imóvel" : "solta o Bastão Imóvel", ["Ação", travar && "aguenta até 3.600 kg"], "");
+}
+function bastaoCard(s) {
+  if (!s.items.some((i) => RE_BASTAO.test(i.name))) return null;
+  const travado = bastaoTravado();
+  return el("div", { class: `card smite${travado ? " armada" : ""}` },
+    el("b", { text: "🪄 Bastão Imóvel" }),
+    el("div", { class: "linha" }, el("span", { class: "desc", text: travado
+      ? "Travado no ar: aguenta até 3.600 kg. Movê-lo pede Força (Atletismo) CD 30, até 3 m."
+      : "Ação: aperta o botão e ele fica parado onde está, mesmo no ar." }),
+    el("button", { class: travado ? "chip-btn" : "use-btn", text: travado ? "Soltar" : "Travar", onclick: apertarBastao })));
+}
+
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
 let laminaPendente = null; // acertou: se o alvo se mover, leva o dano trovejante
 function laminaCard() {
@@ -2385,6 +2409,8 @@ const ACOES_STATUS = [
 const useAction = async (a) => {
   if (nivelBarbaro(sheet) && RE_FURIA.test(a.name)) return entrarEmFuria(a);
   if (ehGrandeAntigo(sheet) && /^(magical cunning|ast[uú]cia m[aá]gica)$/i.test(a.name)) return astuciaMagica();
+  if (ehGrandeAntigo(sheet) && RE_PEROLA.test(a.name)) return recuperarEspaco("pearlOfPower", 1, "Pérola do Poder");
+  if (RE_BASTAO.test(a.name)) return apertarBastao();
   if (ehMestreBebado(sheet) && /^(uncanny metabolism|metabolismo sobrenatural)$/i.test(a.name)) return metabolismo();
   if (ehCavaleiroEco(sheet)) {
     if (RE_ECO_TROCA.test(a.name)) return trocarEco();

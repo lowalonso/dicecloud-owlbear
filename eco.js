@@ -2,8 +2,8 @@
 // Usado pelo painel (main.js), que invoca, troca e dispensa, e pelo segundo plano (background.js), que faz o eco
 // sumir sozinho: destruído (0 PV), guerreiro incapacitado ou a mais de 9 m dele no fim do turno.
 import OBR, { buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CHANNEL } from "./dicecloud.js?v=2.4.0";
-import { tamanhoToken, enviar } from "./embers.js?v=2.4.0";
+import { CHANNEL } from "./dicecloud.js?v=2.4.1";
+import { tamanhoToken, enviar } from "./embers.js?v=2.4.1";
 
 export const K_ECO = "dicecloud-roller/eco"; // metadado do token: { ficha, dono (id do token do guerreiro), de (nome) }
 const K_VEU = "dicecloud-roller/eco-veu"; // o véu azulado preso por cima do token do eco
