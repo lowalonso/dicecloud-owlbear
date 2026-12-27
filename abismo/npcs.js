@@ -1,8 +1,8 @@
 // Aba NPCs: os companheiros de viagem, com ficha, vida e iniciativa. A lista fica com a Jornada, nos metadados da sala.
 // A vida vem do token, se ele estiver na cena; sem token, vem da própria lista (o segundo plano mantém as duas iguais).
-import { companheiros, mudarCompanheiros } from "./jornada.js?v=2.3.1";
-import { entraNaIniciativa } from "./campanha.js?v=2.3.1";
-import { fichaDe, fichaDoCompanheiro, fichaSemToken, gravavelDaFicha, modDe, mudarCombate, novaChave, norm, ordenar, setFicha, tokenDoCompanheiro, combatenteDoCompanheiro } from "./comum.js?v=2.3.1";
+import { companheiros, mudarCompanheiros } from "./jornada.js?v=2.3.2";
+import { entraNaIniciativa } from "./campanha.js?v=2.3.2";
+import { fichaDe, fichaDoCompanheiro, fichaSemToken, gravavelDaFicha, modDe, mudarCombate, novaChave, norm, ordenar, setFicha, tokenDoCompanheiro, combatenteDoCompanheiro } from "./comum.js?v=2.3.2";
 
 const ESTADOS = [["preso", "⛓ Preso"], ["grupo", "🟢 Com o grupo"], ["separado", "↗ Separado"], ["morto", "💀 Morto"]];
 let ui;               // peças do painel (ver iniciar() em mestre.js)

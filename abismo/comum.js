@@ -1,6 +1,6 @@
 // Peças compartilhadas da Mesa do Mestre de Fora do Abismo: chaves, bestiário, fichas nos tokens e estado do combate.
 import OBR, { buildText, buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { SRD_ABISMO, APELIDOS, ehOCompanheiro, personagemDoCompanheiro } from "./campanha.js?v=2.3.1";
+import { SRD_ABISMO, APELIDOS, ehOCompanheiro, personagemDoCompanheiro } from "./campanha.js?v=2.3.2";
 
 export const ID = "mesa-abismo";
 // A ficha do DiceCloud lê do token e da cena estas duas chaves (CA, condições, turno). Por isso elas mantêm o nome
@@ -25,7 +25,7 @@ export const CONDICOES = [
   ["enfeitiçado", "💘"], ["envenenado", "🤢"], ["incapacitado", "🚫"], ["inconsciente", "💤"], ["invisível", "👻"],
   ["paralisado", "🧊"], ["petrificado", "🗿"], ["surdo", "🙉"], ["concentrando", "🔮"], ["marcado", "🎯"], ["exaustão", "🥵"],
   // Status que a ficha do DiceCloud lê do token e soma nas rolagens (acumulam entre si).
-  ["bênção", "✨"], ["perdição", "🔻"], ["orientação", "🧭"], ["vigilante", "👁️"], ["eco", "👥"],
+  ["bênção", "✨"], ["perdição", "🔻"], ["orientação", "🧭"], ["vigilante", "👁️"], ["eco", "👥"], ["fogo das fadas", "🎆"],
 ];
 export const EMOJI_COND = Object.fromEntries(CONDICOES);
 
@@ -38,7 +38,7 @@ export const ndTexto = (nd) => (nd === 0.125 ? "1/8" : nd === 0.25 ? "1/4" : nd 
 
 let srd = null;
 export async function carregarSRD() {
-  if (!srd) srd = await fetch(new URL("../mestre/bestiario-srd.json?v=2.3.1", import.meta.url)).then((r) => r.json())
+  if (!srd) srd = await fetch(new URL("../mestre/bestiario-srd.json?v=2.3.2", import.meta.url)).then((r) => r.json())
     .then((ms) => ms.map(({ toa, ...m }) => ({ ...m, camp: SRD_ABISMO.has(m.id) ? 1 : 0, ap: APELIDOS[m.id] }))); // "toa" marca a campanha da Tumba
   return srd;
 }

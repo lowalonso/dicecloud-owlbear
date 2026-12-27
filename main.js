@@ -2,11 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.3.0";
-import { createSync } from "./ddp.js?v=2.3.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.3.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.3.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.3.0";
+} from "./dicecloud.js?v=2.4.0";
+import { createSync } from "./ddp.js?v=2.4.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.4.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.4.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.4.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -386,11 +386,11 @@ function abilityCards(s) {
 }
 
 function skillList(s) {
-  if (!s.skills.length) return [];
+  if (!s.skills.length && !s.tools.length) return [];
   const dot = (p) => (p >= 2 ? "expert" : p >= 1 ? "full" : p > 0 ? "half" : "");
   return [
-    sectionTitle("Perícias"),
-    el("div", { class: "skills" }, s.skills.map((k) => {
+    sectionTitle(s.tools.length ? "Perícias e ferramentas" : "Perícias"),
+    el("div", { class: "skills" }, [...s.skills, ...s.tools].map((k) => {
       // Conhecimento Primitivo (bárbaro 2024): em Fúria, estas perícias viram teste de Força (e ganham a vantagem da Fúria).
       const pk = conhecimentoPrimitivo(k);
       const mod = pk ? pk.mod : k.mod, adv = pk ? (k.advantage < 0 ? 0 : 1) : k.advantage;
@@ -400,7 +400,7 @@ function skillList(s) {
       onclick: () => rollCheck(pk ? `${tr(k.name)} (Força, Conhecimento Primitivo + Fúria)` : tr(k.name), mod, adv),
     },
       el("span", { class: `dot ${dot(k.proficiency)}` }),
-      el("span", { class: "name" }, tr(k.name), (pk || ABILITY_ABBR[k.ability]) && el("small", { text: pk ? "FOR" : ABILITY_ABBR[k.ability] })),
+      el("span", { class: "name" }, s.tools.includes(k) ? `🛠️ ${tr(k.name)}` : tr(k.name), (pk || ABILITY_ABBR[k.ability]) && el("small", { text: pk ? "FOR" : ABILITY_ABBR[k.ability] })),
       el("span", { class: "mod", text: fmtMod(mod) }));
     })),
   ];
@@ -521,6 +521,10 @@ function tabAcoes(s) {
   if (ecc) out.push(ecc);
   const psc = psiCard(s);
   if (psc) out.push(psc);
+  const brc = bruxoCard(s);
+  if (brc) out.push(brc);
+  const mgc = mongeCard(s);
+  if (mgc) out.push(mgc);
   const ta = tiroArcanoCard(s);
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
@@ -559,7 +563,9 @@ function tabAcoes(s) {
     } }),
     body: [lamina.summary && paragrafoPt(lamina.summary), lamina.description && paragrafoPt(lamina.description)],
   }));
-  if (weapons.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, weapons.map((a) => actionCard(a, "a")), laminaCards));
+  // Bruxo do Grande Antigo: os truques de ataque são a arma principal e vêm antes.
+  const truques = ehGrandeAntigo(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null) : [];
+  if (weapons.length || truques.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, truques.map(spellCard), weapons.map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
   const order = ["action", "bonus", "reaction", "free", "long"];
@@ -1402,7 +1408,7 @@ async function receitaLaminaPsi(caster, alvo, nome) {
 let ultimoTeste = null; // { nome, total, em, dado?, novo? } última perícia proficiente rolada
 function anotarPericia(label, tipo, r) {
   if (tipo !== "teste" || !r || typeof r.total !== "number" || !ehLaminaDaAlma(sheet)) return;
-  const k = sheet.skills.find((x) => x.proficiency >= 1 && label.startsWith(tr(x.name)));
+  const k = [...sheet.skills, ...sheet.tools].find((x) => x.proficiency >= 1 && label.startsWith(tr(x.name)));
   ultimoTeste = k ? { nome: tr(k.name), total: r.total, em: Date.now() } : null;
   render();
 }
@@ -1485,6 +1491,303 @@ function surpresaCard(s) {
       : "Entra sozinho na 1ª rodada do combate da Mesa. Sem ela, ligue se o alvo ainda não agiu." }),
     surpresa && el("button", { class: surpresaManual ? "chip-btn" : sozinho ? "chip-btn" : "use-btn", text: surpresaManual ? "Desligar" : "O alvo ainda não agiu", onclick: () => { surpresaManual = !surpresaManual; render(); } }),
     bracos && el("p", { class: "desc", text: "🦾 Braços Longos: no seu turno, seus golpes corpo a corpo alcançam 1,5 m a mais (3 m com adaga ou soco)." }));
+}
+
+// ---------- Grande Antigo (bruxo, 2024): magias com resistência, pacto, Mente Desperta e Magias Psíquicas ----------
+const nivelBruxo = (s) => s?.classes.find((c) => /warlock|bruxo/i.test(c.name))?.level || 0;
+const ehGrandeAntigo = (s) => nivelBruxo(s) >= 3 && [...s.features, ...s.classes].some((x) => /great old one|grande antigo/i.test(x.name || ""));
+const temInvocacao = (s, re) => ehGrandeAntigo(s) && s.features.some((f) => re.test(f.name || "") || /invoca[cç]/i.test(f.name || "") && re.test(`${f.summary} ${f.description}`));
+const RE_AGONIZANTE = /agonizing blast|rajada agonizante/i, RE_REPULSIVA = /repelling blast|rajada repulsiva/i;
+const RE_RAJADA_MISTICA = /^(eldritch blast|rajada m[ií]stica)$/i;
+const espacoDePacto = (s) => s.spellSlots.find((x) => /pact|pacto/i.test(`${x.key} ${x.name}`)) || s.spellSlots[0] || null;
+const recursoChave = (s, chave) => s?.resources.find((r) => r.key === chave) || null;
+let magiaPsiquica = false; // Magias Psíquicas: troca o tipo do dano das magias para psíquico
+function recursoLocal(s, id, chave, name, reset = "longRest", total = 1) {
+  if (!recursoChave(s, chave)) s.resources.push({ id: `local-${chave}-${id}`, key: chave, name, total, damage: 0, reset, ignoreUpper: false, ignoreLower: false, local: true });
+}
+/** Completa o que as fichas do criador só trazem em texto. */
+function garantirPoderes(s, id) {
+  if (temTraco(s, /^resist[eê]ncia implac[aá]vel$/i) && !s.resources.some((x) => /relentless endurance|resist[eê]ncia implac[aá]vel/i.test(x.name))) recursoLocal(s, id, "relentlessEndurance", "Relentless Endurance");
+  if (temTraco(s, /^linhagem: drow$/i) && s.spells.some((x) => RE_FOGO_FADAS.test(x.name))) recursoLocal(s, id, "drowFaerieFire", "Fogo das Fadas (linhagem)");
+  if (ehGrandeAntigo(s)) {
+    if (s.items.some((i) => RE_PEROLA.test(i.name))) recursoLocal(s, id, "pearlOfPower", "Pérola do Poder");
+    const car = modDe(s, "charisma");
+    if (temInvocacao(s, RE_AGONIZANTE) && car > 0) for (const sp of s.spells) {
+      if (!RE_RAJADA_MISTICA.test(sp.name)) continue;
+      // Só soma se a ficha ainda não trouxe o bônus.
+      sp.damages = sp.damages.map((d) => (/^\d*d\d+$/.test(d.notation || "") ? { ...d, amount: `${d.notation}+${car}`, notation: `${d.notation}+${car}` } : d));
+    }
+  }
+  if (ehMestreBebado(s) && !s.actions.some((a) => /dagger|adaga/i.test(a.name)) && s.items.some((i) => /dagger|adaga/i.test(i.name))) {
+    const mod = Math.max(modDe(s, "strength"), modDe(s, "dexterity")), dano = `1${dadoMarcial(s)}${mod ? (mod > 0 ? `+${mod}` : mod) : ""}`;
+    s.actions.push({ id: `local-adaga-${id}`, usesUsed: 0, reset: "", consumes: [], name: "Dagger", actionType: "attack", summary: "Arma de monge. De perto ou arremessada: 6 m, ou 18 m com desvantagem.", description: "", usesTotal: 0,
+      attackBonus: mod + profDe(s), damages: [{ amount: dano, notation: dano, damageType: "piercing" }] });
+  }
+}
+const RE_FOGO_FADAS = /^(faerie fire|fogo das fadas)$/i;
+const RE_PEROLA = /pearl of power|p[eé]rola d[eo] poder/i;
+const RE_INVISIVEL = /^(invisibility|invisibilidade)$/i;
+/** Magias em que o alvo resiste: o mestre rola pela Mesa. max(nv) = alvos pelo círculo do espaço. */
+const MAGIAS_SALVA = [
+  { re: /^(dissonant whispers|sussurros dissonantes)$/i, nome: "Sussurros Dissonantes", atr: ["SAB"], max: () => 1, sobe: 1, falha: "dano inteiro e gasta a reação para fugir", passa: "metade do dano" },
+  { re: /^(tasha'?s )?hideous laughter$|^riso hist[eé]rico/i, nome: "Riso Histérico", atr: ["SAB"], max: (nv) => nv, cond: "incapacitado", conds: ["caído"], falha: "Caído e Incapacitado", passa: "nada acontece" },
+  { re: /^(phantasmal force|for[cç]a fantasmag[oó]rica)$/i, nome: "Força Fantasmagórica", atr: ["INT"], max: () => 1, semDano: true, falha: "acredita na ilusão", passa: "nada acontece" },
+  { re: RE_FOGO_FADAS, nome: "Fogo das Fadas", atr: ["DES"], max: () => 12, cond: "fogo das fadas", falha: "brilha: ataques contra ele têm vantagem", passa: "nada acontece", dica: "Marque quem está no cubo de 6 m." },
+];
+const somaDados = (notacao, n) => String(notacao).replace(/^(\d+)d/, (_, q) => `${Number(q) + n}d`);
+/** Magias do Grande Antigo: devolve false se a magia segue o caminho comum. */
+async function conjurarGrandeAntigo(sp) {
+  if (magiaPsiquica) sp = { ...sp, damages: sp.damages.map((d) => (d.notation && d.damageType !== "healing" ? { ...d, damageType: "psychic" } : d)) };
+  const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
+  const livre = RE_FOGO_FADAS.test(sp.name) && recursoChave(sheet, "drowFaerieFire");
+  const gratis = !!livre && poolValue(livre) > 0;
+  const nv = sp.level > 0 && !sp.noSlot ? (gratis ? sp.level : slotPara(sp.level)?.level || sp.level) : sp.level;
+  if (cfg) {
+    const alvos = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false, dica: `${cfg.dica || ""} O mestre rola a resistência de quem tiver ficha na Mesa.`.trim() });
+    if (!alvos) return true; // cancelou: não conjura
+    const danosTurno = sp.damages;
+    const jaSobe = sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount)); // a própria ficha já conta o círculo do espaço
+    let mag = cfg.semDano ? { ...sp, damages: [] } : cfg.sobe && nv > sp.level && !jaSobe ? { ...sp, damages: sp.damages.map((d) => (d.notation ? { ...d, notation: somaDados(d.notation, cfg.sobe * (nv - sp.level)), amount: somaDados(d.notation, cfg.sobe * (nv - sp.level)) } : d)) } : sp;
+    if (gratis) { changePool(livre, -1); mag = { ...mag, noSlot: true }; }
+    await useAndRoll0(mag);
+    if (OBR.isAvailable && alvos.length) {
+      if (cfg.cond && concAtual()) salvarConc({ ...concAtual(), status: cfg.cond, ids: alvos.map((i) => i.id) });
+      await pedirResistencia({ ...cfg, max: 0 }, sp);
+    }
+    if (cfg.semDano) {
+      const d = danosTurno.find((x) => x.notation);
+      const alvo = alvos[0];
+      buffsAtivos = buffsAtivos.filter((x) => x.nome !== cfg.nome);
+      buffsAtivos.push({ nome: cfg.nome, ...prazo(60), conc: true, defesa: `se ${nomeToken(alvo) || "o alvo"} falhou, a ilusão causa ${d?.notation || "2d8"} psíquico em cada turno seu`,
+        botao: { texto: "Causar dano", fn: () => danoDaMagia({ ...sp, damages: danosTurno }) } });
+      render();
+    }
+    return true;
+  }
+  if (RE_INVISIVEL.test(sp.name)) {
+    const alvos = await escolherAlvos({ titulo: "Invisibilidade: em quem?", max: Math.max(1, nv - 1), incluirEu: true, dica: "Toque. Pode ser você. Acaba quando a criatura ataca, causa dano ou conjura." });
+    if (!alvos) return true;
+    await useAndRoll0(sp);
+    if (OBR.isAvailable && alvos.length) {
+      const ids = alvos.map((i) => i.id);
+      await OBR.broadcast.sendMessage(CANAL_STATUS, { add: "invisível", ids, de: sheet?.name || "", magia: "Invisibilidade" }, { destination: "ALL" });
+      if (concAtual()) salvarConc({ ...concAtual(), status: "invisível", ids });
+      const nomes = alvos.map(nomeToken).join(", ");
+      setStatus(`Invisibilidade em ${nomes}: acaba quando atacar, causar dano ou conjurar. Vantagem no ataque que a encerra.`);
+    }
+    return true;
+  }
+  if (/^(guidance|orienta[cç][aã]o)$/i.test(sp.name)) {
+    const alvos = await escolherAlvos({ titulo: "Orientação: em quem?", max: 1, incluirEu: true, dica: "Escolha com o alvo uma perícia: +1d4 nos testes dela por 1 minuto." });
+    if (!alvos) return true;
+    await useAndRoll0(sp);
+    if (OBR.isAvailable && alvos.length) {
+      const ids = alvos.map((i) => i.id);
+      await OBR.broadcast.sendMessage(CANAL_STATUS, { add: "orientação", ids, de: sheet?.name || "", magia: "Orientação" }, { destination: "ALL" });
+      if (concAtual()) salvarConc({ ...concAtual(), status: "orientação", ids });
+    }
+    return true;
+  }
+  if (/^(detect thoughts|detectar pensamentos)$/i.test(sp.name)) {
+    await useAndRoll0(sp);
+    buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Detectar Pensamentos");
+    buffsAtivos.push({ nome: "Detectar Pensamentos", ...prazo(60), conc: true, defesa: "lê pensamentos superficiais a até 9 m; sondar mais fundo pede resistência de Sabedoria",
+      botao: { texto: "Sondar", fn: async () => {
+        const alvos = await escolherAlvos({ titulo: "Sondar a mente de quem?", max: 1, incluirEu: false });
+        if (!alvos) return;
+        brilho("generic.healing.purple", alvos[0]);
+        await pedirResistencia({ nome: "Detectar Pensamentos", atr: ["SAB"], falha: "você lê o que está no fundo da mente", passa: "a magia acaba" }, sp);
+      } } });
+    render();
+    return true;
+  }
+  if (RE_AGATHYS.test(sp.name)) {
+    const pv = 5 * nv;
+    await useAndRoll0({ ...sp, damages: [] });
+    const t = tempHp();
+    if (t && poolValue(t) < pv) setPoolValue(t, pv);
+    buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Armadura de Agathys");
+    buffsAtivos.push({ nome: "Armadura de Agathys", ...prazo(3600), enquanto: "pvTemp", defesa: `quem acertar você corpo a corpo leva ${pv} de frio, enquanto durarem os PV temporários`,
+      botao: { texto: "Me acertaram", fn: async () => {
+        const alvo = (await escolherAlvos({ titulo: "Quem acertou você?", max: 1, incluirEu: false }))?.[0];
+        if (alvo) brilho("generic.impact.frost_impact", alvo);
+        await publish({ kind: "resultado", res: "dano", label: "Armadura de Agathys", sub: `${pv} de frio${alvo ? ` em ${nomeToken(alvo)}` : ""}`, total: pv, cura: false });
+      } } });
+    setStatus(`Armadura de Agathys: ${pv} PV temporários por 1 hora.`);
+    render();
+    return true;
+  }
+  if (RE_RAJADA_MISTICA.test(sp.name) || magiaPsiquica) { await castSpell(sp, true); return true; }
+  return false;
+}
+const nomeToken = (i) => i?.text?.plainText?.trim() || i?.name || "";
+const avisarRepulsiva = async () => announce("empurra o alvo", ["Rajada Repulsiva", nomeToken((await alvosAtuais())[0]), "até 3 m para longe"], "").catch(() => {});
+/** Só o dano de uma magia que já está de pé, com o efeito no alvo. */
+async function danoDaMagia(sp) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  busy = true;
+  try {
+    const fx = await efeitoDe({ ...sp, duration: "" }, true);
+    await rolarDanos({ ...sp, attackBonus: null }, { isSpell: true, fx });
+  } finally { busy = false; render(); }
+}
+/** Invisibilidade acaba quando quem está invisível ataca ou conjura. */
+async function sairDaInvisibilidade(nome) {
+  const c = concAtual();
+  if (!c || c.status !== "invisível" || RE_INVISIVEL.test(nome || "")) return;
+  const eu = await meuToken([]).catch(() => null);
+  if (!eu || !c.ids?.includes(eu.id)) return;
+  if (c.ids.length > 1) { // os outros continuam invisíveis
+    salvarConc({ ...c, ids: c.ids.filter((x) => x !== eu.id) });
+    return statusNoMeuToken("remove", "invisível");
+  }
+  encerrarConcentracao("atacou ou conjurou");
+}
+function recuperarEspaco(chave, quantos, texto) {
+  const r = recursoChave(sheet, chave), pacto = espacoDePacto(sheet);
+  if (!r || poolValue(r) <= 0) return setStatus(`${texto}: já foi usada hoje.`, true);
+  if (!pacto || poolDamage(pacto) <= 0) return setStatus("Os espaços de pacto já estão cheios.", true);
+  changePool(r, -1);
+  const antes = poolValue(pacto);
+  changePool(pacto, quantos);
+  meuToken([]).then((eu) => brilho("generic.healing.purple", eu)).catch(() => {});
+  announce(`usa ${texto}`, [`recupera ${poolValue(pacto) - antes} espaço de pacto`], "").catch(() => {});
+  render();
+}
+const astuciaMagica = () => { const p = espacoDePacto(sheet); return recuperarEspaco("magicalCunning", nivelBruxo(sheet) >= 20 ? p?.total : Math.ceil((p?.total || 2) / 2), "Astúcia Mágica"); };
+async function menteDesperta() {
+  const alvo = (await escolherAlvos({ titulo: "Mente Desperta: com quem?", max: 1, incluirEu: false, dica: "Alguém que você vê a até 9 m." }))?.[0];
+  if (!alvo && OBR.isAvailable) return;
+  const min = nivelBruxo(sheet), km = Math.max(1, modDe(sheet, "charisma")) * 1.5;
+  for (const i of [await meuToken([]).catch(() => null), alvo]) brilho("generic.healing.purple", i);
+  buffsAtivos = buffsAtivos.filter((x) => x.nome !== "Mente Desperta");
+  buffsAtivos.push({ nome: "Mente Desperta", ...prazo(min * 60), defesa: `telepatia com ${nomeToken(alvo) || "o escolhido"} por ${min} min, a até ${String(km).replace(".", ",")} km` });
+  await announce(`abre a mente para ${nomeToken(alvo) || "alguém"}`, ["Mente Desperta", "Ação bônus", `${min} min`], "");
+  render();
+}
+function bruxoCard(s) {
+  if (!ehGrandeAntigo(s)) return null;
+  const pacto = espacoDePacto(s), ast = recursoChave(s, "magicalCunning"), per = recursoChave(s, "pearlOfPower");
+  const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
+  const cheio = !pacto || poolDamage(pacto) <= 0;
+  const botao = (r, fn) => el("button", { class: "use-btn", text: "Usar", disabled: poolValue(r) <= 0 || cheio, onclick: fn });
+  return el("div", { class: "card smite" },
+    pacto && el("div", { class: "pool" }, el("div", { class: "name" }, `🐙 Espaços de pacto (${pacto.level}º círculo)`, el("small", { text: "voltam no descanso curto" })), counterFor(pacto, "Espaços de pacto")),
+    ast && linha(`Astúcia Mágica (${poolValue(ast)}/${ast.total}): em 1 minuto, recupera ${Math.ceil((pacto?.total || 2) / 2)} espaço.`, botao(ast, astuciaMagica)),
+    per && linha(`Pérola do Poder (${poolValue(per)}/${per.total}): recupera 1 espaço, uma vez por dia.`, botao(per, () => recuperarEspaco("pearlOfPower", 1, "Pérola do Poder"))),
+    linha("Mente Desperta: ação bônus, telepatia com alguém a até 9 m.", el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta })),
+    linha("Magias Psíquicas: o dano das suas magias é", el("button", { class: `chip-btn${magiaPsiquica ? "" : " heal"}`, text: `${magiaPsiquica ? "" : "✓ "}Normal`, onclick: () => { magiaPsiquica = false; render(); } }),
+      el("button", { class: `chip-btn${magiaPsiquica ? " heal" : ""}`, text: `${magiaPsiquica ? "✓ " : ""}Psíquico`, onclick: () => { magiaPsiquica = true; render(); } })));
+}
+
+// ---------- Mestre Bêbado (monge, 2024): foco, Rajada de Golpes, defesas ----------
+const nivelMonge = (s) => s?.classes.find((c) => /monk|monge/i.test(c.name))?.level || 0;
+const ehMestreBebado = (s) => nivelMonge(s) >= 3 && [...s.features, ...s.classes].some((x) => /drunken master|mestre b[eê]bado/i.test(x.name || ""));
+const dadoMarcial = (s) => { const n = nivelMonge(s); return n >= 17 ? "d12" : n >= 11 ? "d10" : n >= 5 ? "d8" : "d6"; };
+const recursoFoco = (s) => (ehMestreBebado(s) && s.resources.find((r) => /focuspoints|kipoints|focus points|ki points|pontos de foco/i.test(`${r.key} ${r.name}`))) || null;
+const cdFoco = (s) => 8 + profDe(s) + modDe(s, "wisdom");
+const socoDe = (s) => s.actions.find((a) => a.attackBonus != null && RE_DESARMADO.test(a.name));
+let rajadaResta = 0; // golpes que faltam da Rajada de Golpes
+const golpeExtra = (nome) => { const a = socoDe(sheet); return a ? { ...a, name: `Unarmed Strike (${nome})`, actionType: "bonus" } : null; };
+function gastarFoco(nome) {
+  const f = recursoFoco(sheet);
+  if (!f || poolValue(f) <= 0) { setStatus(`${nome}: sem pontos de foco (voltam no descanso curto).`, true); return false; }
+  changePool(f, -1);
+  return true;
+}
+const efeitoTurno = (nome, defesa, extra = {}) => { buffsAtivos = buffsAtivos.filter((x) => x.nome !== nome); buffsAtivos.push({ nome, ...prazo(6), defesa, ...extra }); };
+async function rajadaDeGolpes() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  if (!gastarFoco("Rajada de Golpes")) return;
+  rajadaResta = nivelMonge(sheet) >= 10 ? 3 : 2;
+  efeitoTurno("Técnica Bêbada", "sem levar ataques de oportunidade e +3 m de deslocamento neste turno");
+  brilho("generic.marker.simple.yellow.complete", await meuToken([]).catch(() => null));
+  await announce("usa Rajada de Golpes", ["Ação bônus", "1 foco", `${rajadaResta} golpes`, "Técnica Bêbada: Desengajar e +3 m"], "");
+  setStatus(`Rajada de Golpes: escolha o alvo e bata ${rajadaResta} vezes.`);
+  render();
+}
+async function golpeDaRajada() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  if (ataquePendente) return setStatus("Diga antes se o golpe anterior acertou.", true);
+  const a = golpeExtra("rajada de golpes");
+  if (!a || rajadaResta <= 0) return;
+  rajadaResta--;
+  await useAndRoll(a, "golpeia na Rajada de Golpes", ["Ação bônus"], "");
+  render();
+}
+async function manobraDeFoco(nome, foco) {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  if (foco && !gastarFoco(nome)) return;
+  const eu = await meuToken([]).catch(() => null);
+  if (nome === "Defesa Paciente") {
+    brilho("generic.marker.shield_rampart.complete", eu);
+    if (foco) efeitoTurno("Defesa Paciente", "Esquiva: ataques contra você têm desvantagem e vantagem em resistências de Destreza, até o seu próximo turno", { vantagemDes: true });
+    return announce("usa Defesa Paciente", ["Ação bônus", foco ? "1 foco: Desengajar e Esquivar" : "Desengajar"], "");
+  }
+  brilho("whirlwind", eu);
+  if (foco) efeitoTurno("Passo do Vento", "Desengajar e Disparada; salto dobrado neste turno");
+  return announce("usa Passo do Vento", ["Ação bônus", foco ? "1 foco: Desengajar e Disparada, salto dobrado" : "Disparada"], "");
+}
+let deflexao = null; // { reduz } última deflexão, para devolver o golpe
+async function defletir() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  busy = true;
+  try {
+    brilho("shield.complete", await meuToken([]).catch(() => null));
+    const o = await rollDice("Defletir Ataques (reduz o dano)", `1d10+${Math.max(0, modDe(sheet, "dexterity")) + nivelMonge(sheet)}`);
+    if (o && typeof o.total === "number") { deflexao = { reduz: o.total, em: Date.now() }; setStatus(`Defletir Ataques: reduz ${o.total} do dano (reação).`); }
+  } finally { busy = false; render(); }
+}
+async function devolverGolpe() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  const f = recursoFoco(sheet);
+  if (!f || poolValue(f) <= 0) return setStatus("Sem pontos de foco.", true);
+  const alvos = await escolherAlvos({ titulo: "Devolver o golpe em quem?", max: 1, incluirEu: false, dica: "A até 1,5 m se o ataque foi corpo a corpo, ou 18 m se foi à distância." });
+  if (!alvos) return;
+  gastarFoco("Defletir Ataques");
+  deflexao = null;
+  const mod = modDe(sheet, "dexterity");
+  const dano = `2${dadoMarcial(sheet)}${mod ? fmtMod(mod).replace("−", "-") : ""}`;
+  busy = true;
+  try {
+    const eu = await meuToken([]).catch(() => null);
+    if (eu && alvos[0]) enviar(instrucoes({ kind: "proj", id: "generic.weapon_attacks.ranged.bullet.orange" }, eu, alvos), "defletir").catch(() => {});
+    await announce("devolve o golpe", ["Defletir Ataques", "1 foco", `CD ${cdFoco(sheet)} Destreza`], "");
+    if (OBR.isAvailable && alvos.length) await pedirResistencia({ nome: "Defletir Ataques", atr: ["DES"], cd: cdFoco(sheet), falha: "leva o dano", passa: "nada acontece" }, null);
+    await rollDice("Defletir Ataques (dano, mesmo tipo do ataque)", dano);
+  } finally { busy = false; render(); }
+}
+async function metabolismo() {
+  if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+  const r = recursoChave(sheet, "uncannyMetabolism"), f = recursoFoco(sheet);
+  if (r && poolValue(r) <= 0) return setStatus("Metabolismo Sobrenatural: já foi usado hoje.", true);
+  busy = true;
+  try {
+    if (r) changePool(r, -1);
+    if (f) setPoolValue(f, f.total);
+    brilho("generic.healing.green", await meuToken([]).catch(() => null));
+    const o = await rollDice("Metabolismo Sobrenatural (cura)", `1${dadoMarcial(sheet)}+${nivelMonge(sheet)}`);
+    if (o && typeof o.total === "number" && mainHp()) changePool(mainHp(), o.total);
+    await announce("usa Metabolismo Sobrenatural", ["ao rolar iniciativa", "foco cheio", o?.total ? `+${o.total} PV` : ""], "");
+  } finally { busy = false; render(); }
+}
+function mongeCard(s) {
+  if (!ehMestreBebado(s)) return null;
+  const f = recursoFoco(s), n = f ? poolValue(f) : 0, met = recursoChave(s, "uncannyMetabolism"), ri = recursoChave(s, "relentlessEndurance");
+  const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
+  const b = (texto, fn, forte, off) => el("button", { class: forte ? "use-btn" : "chip-btn", text: texto, disabled: !!off, onclick: fn });
+  const golpes = nivelMonge(s) >= 10 ? 3 : 2;
+  return el("div", { class: `card smite${rajadaResta ? " armada" : ""}` },
+    f && el("div", { class: "pool" }, el("div", { class: "name" }, "👊 Pontos de foco", el("small", { text: `voltam no descanso curto · CD ${cdFoco(s)}` })), counterFor(f, "Pontos de foco")),
+    rajadaResta ? linha(`Rajada de Golpes: falta${rajadaResta > 1 ? "m" : ""} ${rajadaResta}. Escolha o alvo no mapa.`, b(`Golpear (${rajadaResta})`, golpeDaRajada, true), b("Parar", () => { rajadaResta = 0; render(); }))
+      : linha(`Rajada de Golpes: ${golpes} socos na ação bônus. Bêbado: sem ataques de oportunidade e +3 m.`, b("1 foco", rajadaDeGolpes, true, n <= 0)),
+    linha("Artes Marciais: 1 soco na ação bônus.", b("Soco extra", async () => { const a = golpeExtra("ação bônus"); if (a) await useAction(a); }, true)),
+    linha("Defesa Paciente: Desengajar. Com foco, também Esquivar.", b("Grátis", () => manobraDeFoco("Defesa Paciente", false)), b("1 foco", () => manobraDeFoco("Defesa Paciente", true), false, n <= 0)),
+    linha("Passo do Vento: Disparada. Com foco, também Desengajar.", b("Grátis", () => manobraDeFoco("Passo do Vento", false)), b("1 foco", () => manobraDeFoco("Passo do Vento", true), false, n <= 0)),
+    linha(`Defletir Ataques (reação): reduz 1d10+${Math.max(0, modDe(s, "dexterity")) + nivelMonge(s)} do dano.`, b("Defletir", defletir, true)),
+    deflexao && Date.now() - deflexao.em < 5 * 60000 && linha(`Reduziu ${deflexao.reduz}. Se zerou o dano, devolva: 2${dadoMarcial(s)}+${modDe(s, "dexterity")}.`, b("Devolver (1 foco)", devolverGolpe, true, n <= 0), b("Não zerou", () => { deflexao = null; render(); })),
+    met && linha(`Metabolismo Sobrenatural (${poolValue(met)}/${met.total}): ao rolar iniciativa, enche o foco e cura 1${dadoMarcial(s)}+${nivelMonge(s)}.`, b("Usar", metabolismo, true, poolValue(met) <= 0)),
+    ri && el("p", { class: "desc", text: `🛡️ Resistência Implacável (${poolValue(ri)}/${ri.total}): ao cair a 0 PV aqui no painel, fica com 1 sozinho.` }));
 }
 
 let laminaArmada = null; // Lâmina Trovejante conjurada: espera o próximo ataque com arma
@@ -1581,6 +1884,7 @@ function resolverSlot(sp, nivel) {
   if (!sp.damages.some((d) => /slotLevel/i.test(d.amount))) return sp;
   const conta = (txt) => {
     let t = String(txt).replace(/slotLevel/gi, String(nivel)).replace(/\s+/g, "");
+    t = t.replace(/\b(max|min)\((-?[\d.]+),(-?[\d.]+)\)/g, (_, f, x, y) => String(Math[f](Number(x), Number(y))));
     for (let i = 0; i < 5 && /\(([\d+\-*/.]+)\)/.test(t); i++) t = t.replace(/\(([\d+\-*/.]+)\)/g, (_, e) => String(contaSimples(e)));
     if (/^[\d+\-*/.]+$/.test(t)) return String(contaSimples(t));
     return t.replace(/(\d+)\*(\d+)/g, (_, x, y) => String(x * y));
@@ -1618,7 +1922,7 @@ function ativarBuff(b, { p = prazo(b.min * 60), de = "" } = {}) {
   buffsAtivos.push({ nome: b.nome, ate: p.ate, rod: p.rod, conc: b.conc, de, dano: b.dano?.(), ataque: b.ataque?.(), dado: b.dado, salva: b.salva, vantagem: b.vantagem, alvo: b.marcado || null,
     fixo: b.fixo?.(), crit19: b.crit19, umaVez: b.umaVez, qualquerAtaque: b.qualquerAtaque, marca: b.marca, curaNaMorte: b.curaNaMorte || null, defesa: b.defesa || "" });
   if (b.defesa) { setStatus(`${b.nome} ativo${b.conc ? " (concentração)" : ""}: ${b.defesa}. Dura ${b.min >= 60 ? "1 hora" : `${b.min} min`}${emCombate ? ` (${b.min * 10} rodadas)` : ""}.`); return render(); }
-  setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo${b.marcado ? ` contra ${b.marcado.nome}` : ""}: entra nos ataques${b.qualquerAtaque ? "" : " com arma"}${b.min >= 60 ? " (1 hora)" : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
+  setStatus(de ? `${de} lançou ${b.nome} em você: +${b.dado} nos ataques e resistências.` : `${b.nome} ativo${b.marcado ? ` contra ${b.marcado.nome}` : ""}: entra nos ataques${b.qualquerAtaque ? "" : " com arma"}${b.min >= 60 ? ` (${b.min / 60} hora${b.min > 60 ? "s" : ""})` : b.min > 1 ? ` (${b.min} min)` : " (1 min)"}.`);
   render();
 }
 
@@ -1645,7 +1949,7 @@ async function receberBuff({ nome, ids, ate, de }) {
   const eu = await meuToken([]);
   if (eu && ids.includes(eu.id)) ativarBuff(b, { p: { ate, rod: emCombate ? rodadaMesa + Math.max(1, Math.ceil((ate - Date.now()) / (SEG_RODADA * 1000))) : null }, de });
 }
-const buffsValidos = () => (buffsAtivos = buffsAtivos.filter((x) => vivo(x)));
+const buffsValidos = () => (buffsAtivos = buffsAtivos.filter((x) => vivo(x) && !(x.enquanto === "pvTemp" && poolValue(tempHp()) <= 0)));
 function buffsCard() {
   const lista = buffsValidos();
   if (!lista.length) return null;
@@ -1657,6 +1961,7 @@ function buffsCard() {
         const novo = (await escolherAlvos({ titulo: `${x.nome}: novo alvo`, max: 1, incluirEu: false }))?.[0];
         if (novo) { x.alvo = { id: novo.id, nome: novo.text?.plainText?.trim() || novo.name }; render(); }
       } }),
+      x.botao && el("button", { class: "use-btn", text: x.botao.texto, onclick: x.botao.fn }),
       x.curaNaMorte && el("button", { class: "chip-btn heal", text: `Alvo morreu: +${x.curaNaMorte} PV`, onclick: async () => {
         const hp = mainHp();
         if (hp) changePool(hp, x.curaNaMorte);
@@ -1816,8 +2121,8 @@ async function pedirResistencia(cfg, a) {
   let alvos = await alvosAtuais();
   if (!alvos.length) return setStatus(`${cfg.nome}: selecione os alvos no mapa antes de usar.`, true);
   if (cfg.max && alvos.length > cfg.max) alvos = alvos.slice(0, cfg.max);
-  const cd = cdMagia();
-  await OBR.broadcast.sendMessage(CANAL_RESISTENCIA, { acao: cfg.nome, cd, atr: cfg.atr, cond: cfg.cond, tipos: cfg.tipos || "", desvTipos: cfg.desvTipos || "", ids: alvos.map((i) => i.id), de: sheet?.name || "" }, { destination: "ALL" });
+  const cd = cfg.cd ?? cdMagia();
+  await OBR.broadcast.sendMessage(CANAL_RESISTENCIA, { acao: cfg.nome, cd, atr: cfg.atr, cond: cfg.cond, conds: cfg.conds || [], falha: cfg.falha || "", passa: cfg.passa || "", tipos: cfg.tipos || "", desvTipos: cfg.desvTipos || "", ids: alvos.map((i) => i.id), de: sheet?.name || "" }, { destination: "ALL" });
   setStatus(`${cfg.nome}: CD ${cd}. O mestre rola a resistência de ${alvos.length} alvo${alvos.length > 1 ? "s" : ""}.`);
 }
 
@@ -1840,7 +2145,7 @@ function pendenteCard() {
   const fim = async (acertouMesmo) => {
     ataquePendente = null;
     render();
-    if (acertouMesmo) { await rolarDanos(p.a, p); if (!p.isSpell) await aplicarMaestria(p.a, true).catch(() => {}); }
+    if (acertouMesmo) { await rolarDanos(p.a, p); if (p.isSpell && RE_RAJADA_MISTICA.test(p.a.name) && temInvocacao(sheet, RE_REPULSIVA)) await avisarRepulsiva(); if (!p.isSpell) await aplicarMaestria(p.a, true).catch(() => {}); }
     else { await publish({ kind: "resultado", res: "erro", label: tr(p.a.name), sub: `ataque ${p.atk.total}`, total: p.atk.total }); if (!p.isSpell) aplicarMaestria(p.a, false).catch(() => {}); }
   };
   return el("div", { class: "card smite armada pendente" },
@@ -2015,6 +2320,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
   const warning = spendFor(a);
   if (isSpell && a.concentration) iniciarConcentracao(a);
   try {
+    if (ehGrandeAntigo(sheet) && a.attackBonus == null) await sairDaInvisibilidade(a.name);
     await announce(label, [...sub, !isSpell && peloEco(a) && "a partir do eco", a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
     const fx = await efeitoDe(a, isSpell);
     let critico = false;
@@ -2030,13 +2336,19 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const nomes = ativos.filter((x) => x.ataque || x.dado || x.crit19 || (x.vantagem && (!x.alvo || x.alvo.id === (selAlvo?.id)))).map((x) => x.nome);
       const descuidado = arma && descuidadoAtivo() && usaForca(a);
       if (descuidado) nomes.push("Ataque Descuidado");
-      const vant = descuidado || ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
+      const alvoFx = selAlvo || (await alvosAtuais())[0];
+      const brilha = !!alvoFx?.metadata?.["mesa-do-mestre/ficha"]?.cond?.includes("fogo das fadas");
+      if (brilha) nomes.push("Fogo das Fadas");
+      const oculto = ehGrandeAntigo(sheet) && concAtual()?.status === "invisível" && (await statusDoToken()).includes("invisível");
+      if (oculto) nomes.push("Invisível");
+      const vant = descuidado || brilha || oculto || ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
       const usados = ativos.filter((x) => x.umaVez && x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id));
       if (usados.length) { buffsAtivos = buffsAtivos.filter((x) => !usados.includes(x)); }
       const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""}${magMun ? ` + munição +${magMun}` : ""})`, a.attackBonus + bonus + magMun, vant, dados);
       const crit19 = ativos.some((x) => x.crit19);
       if (crit19 && r && r.natural === 19 && r.nat !== 20) r.nat = 20; // Maldição do Hexblade: crítico com 19
+      if (ehGrandeAntigo(sheet)) await sairDaInvisibilidade(a.name);
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
       atk = r;
@@ -2059,6 +2371,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     }
     await rolarDanos(a, { critico, isSpell, fx, atk, magMun, semAlvo: res === "semAlvo" });
     if (!isSpell) await aplicarMaestria(a, true).catch(() => {});
+    if (isSpell && RE_RAJADA_MISTICA.test(a.name) && temInvocacao(sheet, RE_REPULSIVA)) await avisarRepulsiva();
   } finally {
     busy = false;
     if (warning) setStatus(warning, true);
@@ -2071,6 +2384,8 @@ const ACOES_STATUS = [
 ];
 const useAction = async (a) => {
   if (nivelBarbaro(sheet) && RE_FURIA.test(a.name)) return entrarEmFuria(a);
+  if (ehGrandeAntigo(sheet) && /^(magical cunning|ast[uú]cia m[aá]gica)$/i.test(a.name)) return astuciaMagica();
+  if (ehMestreBebado(sheet) && /^(uncanny metabolism|metabolismo sobrenatural)$/i.test(a.name)) return metabolismo();
   if (ehCavaleiroEco(sheet)) {
     if (RE_ECO_TROCA.test(a.name)) return trocarEco();
     if (RE_ECO_INVOCAR.test(a.name)) return manifestarEco();
@@ -2127,8 +2442,9 @@ const useAction = async (a) => {
 };
 const RE_LAMINA = /booming blade|l[aâ]mina trovejante/i;
 const RE_AGATHYS = /armor of agathys|armadura de agathys/i;
-const castSpell = async (sp) => {
+const castSpell = async (sp, direto = false) => {
   if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
+  if (!direto && ehGrandeAntigo(sheet) && (await conjurarGrandeAntigo(sp))) return;
   if (RE_SMITE.test(sp.name) && sp.attackBonus == null && sp.level > 0) return armarPelaMagia(sp);
   if (RE_LAMINA.test(sp.name)) {
     // Truque de ataque com arma: arma agora, o dano vem no próximo ataque com arma que acertar.
@@ -2152,8 +2468,11 @@ const castSpell = async (sp) => {
   if (b.marca && OBR.isAvailable) {
     const alvo = (await escolherAlvos({ titulo: `${b.nome}: em quem?`, max: 1, incluirEu: false }))?.[0];
     if (!alvo) return;
+    const nvUsado = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
     await useAndRoll0({ ...sp, damages: [] });
-    return ativarBuff({ ...b, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
+    // 2024: a Bruxaria dura mais com espaço maior (o bruxo de nível 3 só tem espaços de 2º).
+    const min = b.nome === "Bruxaria" && ehGrandeAntigo(sheet) && nvUsado >= 2 ? (nvUsado >= 5 ? 1440 : nvUsado >= 3 ? 480 : 240) : b.min;
+    return ativarBuff({ ...b, min, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
   }
   if (b.alvos && OBR.isAvailable) {
     const alvos = await escolherAlvos(b.inimigos
@@ -2191,7 +2510,8 @@ const shareBtn = (verb, name, text) =>
 function spellCard(sp) {
   if (sp.level > 0) sp = resolverSlot(sp, slotPara(sp.level)?.level || sp.level);
   if (RE_LAMINA.test(sp.name)) { const q = Math.floor(((sheet.level || 1) + 1) / 6); sp = { ...sp, damages: [], summary: sp.summary, lamina: `ataque com arma${q ? ` +${q}d8 trovejante` : ""}; se o alvo se mover, ${q + 1}d8 trovejante` }; }
-  const semEspaco = !!(sp.level > 0 && !sp.noSlot && sheet.spellSlots.length && !slotPara(sp.level));
+  const livre = RE_FOGO_FADAS.test(sp.name) && ehGrandeAntigo(sheet) ? recursoChave(sheet, "drowFaerieFire") : null;
+  const semEspaco = !(livre && poolValue(livre) > 0) && !!(sp.level > 0 && !sp.noSlot && sheet.spellSlots.length && !slotPara(sp.level));
   const noSlot = semEspaco && !sp.ritual;
   const meta = [
     ["Tempo", CAST_PT[sp.castingTime] || trTexto(sp.castingTime)],
@@ -2203,7 +2523,7 @@ function spellCard(sp) {
   return entryCard({
     key: `s:${sp.id}`,
     title: sp.name,
-    tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp)],
+    tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp), livre && poolValue(livre) > 0 && { text: "1 grátis", cls: "accent" }],
     sub: sp.lamina || rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
     use: el("button", {
       class: "use-btn", text: semEspaco && sp.ritual ? "Ritual" : "Conjurar",
@@ -2224,6 +2544,8 @@ function tabMagias(s) {
   const out = [];
   const cc = concentracaoCard();
   if (cc) out.push(cc);
+  const brc = bruxoCard(s);
+  if (brc) out.push(brc);
   const bf = buffsCard(); // concentração e efeitos ativos também aparecem aqui
   if (bf) out.push(bf);
   const lists = s.spellLists.filter((l) => l.dc != null || typeof l.attackBonus === "number");
@@ -2852,6 +3174,7 @@ async function rollCheck(label, mod, sheetAdvantage = 0, extraDados = "", { semS
     extraDados += st.map((x) => x.dado).join("");
     label += ` + ${st.map((x) => x.nome).join(", ")}`;
   }
+  if (tipo === "resistencia" && /destreza|dexterity/i.test(label) && buffsValidos().some((x) => x.vantagemDes)) { sheetAdvantage = sheetAdvantage < 0 ? 0 : 1; label += " + Defesa Paciente"; }
   const inspiracao = await perguntarInspiracao(label);
   if (inspiracao) { extraDados += `+1${inspiracao}`; label += " + Inspiração"; }
   // semSeletor: rolagem automática (concentração); o Vantagem/Desvantagem deixado ligado para outra jogada não vale nela.
@@ -2931,7 +3254,7 @@ async function loadSheet({ silent = false } = {}) {
     if (fichaCarregada && fichaCarregada !== id) {
       buffsAtivos = []; smite = null; furtivoArmado = false; arcanoArmado = null; arcanoPendente = null;
       laminaArmada = null; laminaPendente = null; ataquePendente = null; editandoMaestria = false;
-      ecoToken = null; origemEco = false; ultimoTeste = null; surpresaManual = false;
+      ecoToken = null; origemEco = false; ultimoTeste = null; surpresaManual = false; rajadaResta = 0; deflexao = null; magiaPsiquica = false;
     }
     fichaCarregada = id;
     sheet = parseCreature(JSON.parse(text));
@@ -2942,6 +3265,7 @@ async function loadSheet({ silent = false } = {}) {
     garantirCanalizar(sheet, id);
     garantirEco(sheet, id);
     garantirPsi(sheet, id);
+    garantirPoderes(sheet, id);
     lerEco().catch(() => {});
     aplicarHexWarrior(sheet);
     gravarCaNoToken().catch(() => {});
