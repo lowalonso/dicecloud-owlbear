@@ -123,6 +123,7 @@ Todo ladino tem Ação Ardilosa (nível 2) e golpe desarmado, e Mira Firme se a 
 ## Druida
 
 - **Forma Selvagem**: 83 animais do SRD 5.1 (`feras.js`), filtrados por nível (ND, voo e Círculo da Lua), com busca, ficha e estrela para marcar as formas conhecidas. Ao virar, gasta 1 uso, dá os PV temporários, troca CA, Força, Destreza e Constituição, põe o token do tamanho do animal com o status 🐾 e mostra os ataques dele. Transformado, só conjura o que a regra permite.
+- **Formas conhecidas**: lidas da ficha, na frase "Formas conhecidas: Cavalo de Montaria, Gato." da característica Forma Selvagem. Mexer nas estrelas passa a valer no lugar dela.
 - **Regra**: 2024 por padrão. Se a Forma Selvagem da ficha é ação ou volta toda no descanso curto, segue a de 2014 (os PV do animal entram como temporários, e a forma acaba com eles).
 - **Círculos**: Terra (Auxílio da Terra), Lua, Mar (Ira do Mar), Estrelas (Forma Estrelada, Raio Guia grátis), Esporos (Halo, Entidade Simbiótica), Fogo Selvagem (token do espírito), Pastor (Totem) e Sonhos (Bálsamo).
 - **Golpe Certeiro** (2024, qualquer classe): aparece por arma em Armas e ataques, com o atributo de conjuração, opção de dano radiante e o dado extra dos níveis 5, 11 e 17. O de 2014 (com concentração) segue como vantagem.
@@ -135,6 +136,9 @@ Vale para qualquer classe. As magias aparecem também na aba Combate.
 - **Cura** (Curar Ferimentos, Palavra Curativa, poções dadas, Cura pelas Mãos, Bálsamo…): você escolhe quem recebe, e a extensão rola, mostra o efeito e soma. Em outro jogador, entra na ficha dele; se a extensão dele estiver fechada, fica anotada no token até abrir. Em NPC com vida na Mesa, o mestre soma no token. "Só rolar" mantém a cura na mão.
 - **Auxílio**: até 3 criaturas ganham PV atuais e máximos (+5 por círculo acima do 1º). Na ficha de jogador, o máximo extra só aparece na extensão, até o descanso longo.
 - **Restauração Menor**: tira do token cego, surdo, paralisado ou envenenado.
+- **Resistência** (2024): escolhe o aliado e o tipo de dano, e um botão rola o 1d4 a menos.
+- **Mente Tática** (guerreiro) e **Vida Passada** (renascido): depois de um teste de atributo ou perícia, um cartão soma o dado. A Mente Tática só gasta o Retomar o Fôlego se o teste passar.
+- **Retomar o Fôlego** soma a cura na sua vida e volta 1 uso no descanso curto (2024).
 - **Bom Fruto**: 10 frutos por 24 horas, entregues pelo cartão 🍓.
 - **Uma vez por dia sem espaço**: se a característica da ficha disser isso de uma magia, ela ganha um uso grátis.
 - **Braçadeiras de Arqueiro** equipadas somam +2 no dano dos arcos, também no Golpe Certeiro. Se a ação da ficha citar as braçadeiras ou já tiver o +2, nada é somado.
