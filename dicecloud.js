@@ -208,8 +208,17 @@ export function parseCreature(data) {
       })
       .filter((d) => d.amount);
 
+  /** Bônus mágico da arma: o +1 do nome do item ou da ação, ou true se o item está marcado como mágico sem número. */
+  const itensDaFicha = ofType(all, "item");
+  const magicoDe = (p) => {
+    const item = itensDaFicha.filter((i) => inside(p, i)).pop();
+    const mais = `${item?.name || ""} ${p.name || ""}`.match(/\+\s?([1-3])\b/) || txt(p.summary).match(/\barma \+([1-3])\b|\+([1-3]) (?:magic )?weapon/i);
+    if (mais) return Number(mais[1] || mais[2]);
+    return !!item?.tags?.some((t) => /^(magic|m[aá]gic[ao]|uncommon|rare|very rare|legendary|artifact)$/i.test(t));
+  };
   const actionInfo = (p) => ({
     id: p._id,
+    magico: magicoDe(p),
     usesUsed: num(p.usesUsed),
     reset: p.reset || "",
     // Recursos gastos ao usar (ex.: pontos de ki): [{ key, quantity }]

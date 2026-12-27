@@ -2,13 +2,13 @@ import OBR, { buildCurve, buildImage, buildShape } from "https://esm.sh/@owlbear
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.9.1";
-import { createSync } from "./ddp.js?v=2.9.1";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.9.1";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.9.1";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.9.1";
-import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.9.1";
-import { FERAS } from "./feras.js?v=2.9.1";
+} from "./dicecloud.js?v=2.9.2";
+import { createSync } from "./ddp.js?v=2.9.2";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.9.2";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.9.2";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.9.2";
+import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.9.2";
+import { FERAS } from "./feras.js?v=2.9.2";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -93,8 +93,10 @@ const sectionTitle = (text, ...extra) => el("div", { class: "section-title" }, e
 function entryCard({ key, title, tags = [], sub = "", use, body = [] }) {
   const content = body.filter(Boolean);
   const isOpen = openEntries.has(key);
-  const card = el("div", { class: `entry${isOpen ? " open" : ""}`, title: tr(title) !== title ? String(title) : "" });
+  const card = el("div", { class: `entry${isOpen ? " open" : ""}` });
+  const original = String(title);
   title = tr(title);
+  if (content.length && title !== original && !/[à-ú]/i.test(original)) content.push(el("p", { class: "note small", text: `Em inglês: ${original}` }));
   const toggle = () => {
     if (!content.length) return;
     if (openEntries.has(key)) openEntries.delete(key); else openEntries.add(key);
@@ -112,6 +114,16 @@ function entryCard({ key, title, tags = [], sub = "", use, body = [] }) {
   return card;
 }
 
+/** O dano como aparece na tela, com os bônus fixos somados: "d12+3+1" vira "d12+4". */
+function danoTexto(d) {
+  const t = d.amount.replace(/\s+/g, "");
+  if (!/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(t) || !/d/i.test(t)) return t;
+  const termos = t.match(/[+-]?[^+-]+/g), fixos = termos.filter((x) => !/d/i.test(x));
+  if (!fixos.length || (fixos.length === 1 && Number(fixos[0]))) return t;
+  const soma = fixos.reduce((n, x) => n + Number(x), 0);
+  return termos.filter((x) => /d/i.test(x)).join("").replace(/^\+/, "") + (soma ? fmtMod(soma) : "");
+}
+
 /** Botões de ataque e dano de uma ação ou magia. */
 function rollChips(a) {
   const chips = [];
@@ -124,7 +136,7 @@ function rollChips(a) {
     const heal = d.damageType === "healing" || d.damageType === "temporary";
     chips.push(d.notation
       ? el("button", { class: `chip-btn${heal ? " heal" : ""}`, onclick: () => rollDice(dmgLabel(a, d), d.notation) },
-          d.amount.replace(/\s+/g, ""), type && el("small", { text: type }))
+          danoTexto(d), type && el("small", { text: type }))
       : el("span", { class: "tag", text: `${d.amount} ${type}` }));
   }
   return chips.length ? el("div", { class: "actions" }, chips) : null;
@@ -134,7 +146,7 @@ function rollChips(a) {
 function rollSummary(a) {
   const parts = [];
   if (a.attackBonus != null) parts.push(`${fmtMod(a.attackBonus)} para acertar`);
-  for (const d of a.damages) parts.push(`${d.amount.replace(/\s+/g, "")} ${damagePt(d.damageType)}`.trim());
+  for (const d of a.damages) parts.push(`${danoTexto(d)} ${damagePt(d.damageType)}`.trim());
   return parts.join(" · ");
 }
 
@@ -507,6 +519,8 @@ function ardilosaBotoes(a) {
     }));
 }
 
+const etiquetaMagica = (a) => (a.magico ? { text: a.magico === true ? "mágica" : `+${a.magico}`, cls: "magica" } : null);
+const RE_SURTO = /^(action surge|surto de a[cç][aã]o)$/i;
 function actionCard(a, prefix) {
   if (RE_ARDILOSA.test(a.name)) return entryCard({
     key: `${prefix}:${a.id}`, title: a.name, tags: [],
@@ -517,8 +531,8 @@ function actionCard(a, prefix) {
   return entryCard({
     key: `${prefix}:${a.id}`,
     title: a.name,
-    tags: [usesTag(a), maestriaDe(a) && { text: MAESTRIAS[maestriaDe(a)][0], cls: "accent" }],
-    sub: (buffDe(a.name)?.fixo ? "ação bônus · +proficiência de dano e crítico com 19 no alvo amaldiçoado" : RE_LAMENTOS.test(a.name) && nivelLadino(sheet) ? `${Math.ceil(Math.ceil(nivelLadino(sheet) / 2) / 2)}d6 necrótico em outra criatura, depois do Ataque Furtivo` : rollSummary(a)) || ACTION_TYPES[a.actionType] || "",
+    tags: [usesTag(a), etiquetaMagica(a), maestriaDe(a) && { text: MAESTRIAS[maestriaDe(a)][0], cls: "accent" }],
+    sub: (buffDe(a.name)?.fixo ? "ação bônus · +proficiência de dano e crítico com 19 no alvo amaldiçoado" : RE_SURTO.test(a.name) ? "Uma ação a mais, sem gastar a sua" : RE_LAMENTOS.test(a.name) && nivelLadino(sheet) ? `${Math.ceil(Math.ceil(nivelLadino(sheet) / 2) / 2)}d6 necrótico em outra criatura, depois do Ataque Furtivo` : rollSummary(a)) || ACTION_TYPES[a.actionType] || "",
     use: podeMaoInabil(a)
       ? el("div", { class: "actions" },
         el("button", { class: "use-btn", text: "Usar", disabled: !!(a.usesTotal && !usesLeft(a)), onclick: () => useAction(a) }),
@@ -589,7 +603,7 @@ function tabAcoes(s) {
     key: `bb:${w.id}`,
     title: `${tr(lamina.name)} (${tr(w.name)})`,
     tags: [{ text: "Truque", cls: "accent" }],
-    sub: `${fmtMod(w.attackBonus)} para acertar · ${w.damages.map((d) => `${d.amount.replace(/\s+/g, "")} ${damagePt(d.damageType)}`).join(" + ")}${q ? ` + ${q}d8 trovejante` : ""} · se o alvo se mover, ${q + 1}d8 trovejante`,
+    sub: `${fmtMod(w.attackBonus)} para acertar · ${w.damages.map((d) => `${danoTexto(d)} ${damagePt(d.damageType)}`).join(" + ")}${q ? ` + ${q}d8 trovejante` : ""} · se o alvo se mover, ${q + 1}d8 trovejante`,
     use: el("button", { class: "use-btn", text: "Usar", onclick: async () => {
       if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
       await castSpell(lamina);
@@ -1328,7 +1342,7 @@ function tiroArcanoCard(s) {
   const int = s.abilities?.find((x) => /^int/i.test(x.key || x.name))?.mod ?? 0;
   const prof = s.modifiers.find((m) => /proficiency/i.test(m.key || m.name))?.value || 2;
   const cd = 8 + prof + int;
-  const desc = (a) => `${a.damages.map((d) => `${d.amount.replace(/\s+/g, "")} ${damagePt(d.damageType)}`).join(" + ")}${/grasping|agarr/i.test(a.name) ? `, deslocamento −3 m; ${a.damages[0]?.amount || "2d6"} cortante se ele se mover` : /bursting|explos/i.test(a.name) ? " no alvo e em cada criatura a até 3 m dele" : ""}`;
+  const desc = (a) => `${a.damages.map((d) => `${danoTexto(d)} ${damagePt(d.damageType)}`).join(" + ")}${/grasping|agarr/i.test(a.name) ? `, deslocamento −3 m; ${a.damages[0]?.amount || "2d6"} cortante se ele se mover` : /bursting|explos/i.test(a.name) ? " no alvo e em cada criatura a até 3 m dele" : ""}`;
   const out = [];
   if (arcanoArmado) out.push(el("div", { class: "card smite armada" },
     el("b", { text: `🏹 ${tr(arcanoArmado.name)}: armada` }),
@@ -2518,7 +2532,7 @@ async function salvaDaFera(nome, x) {
 function cartasDaFera(f) {
   const b = (text, onclick, classe = "chip-btn") => el("button", { class: classe, text, onclick });
   const cartas = ataquesDaFera(f).map((a) => entryCard({
-    key: `fera:${a.id}`, title: a.name, sub: `${fmtMod(a.attackBonus)} para acertar${a.damages.length ? ` · ${a.damages.map((d) => `${d.amount} ${damagePt(d.damageType)}`).join(" + ")}` : ""}`,
+    key: `fera:${a.id}`, title: a.name, sub: `${fmtMod(a.attackBonus)} para acertar${a.damages.length ? ` · ${a.damages.map((d) => `${danoTexto(d)} ${damagePt(d.damageType)}`).join(" + ")}` : ""}`,
     use: el("div", { class: "actions" }, b("Usar", () => useAction(a), "use-btn"),
       a.fera.salva && b(`${a.fera.salva.atr} CD ${a.fera.salva.cd}`, () => salvaDaFera(a.name, a.fera.salva)),
       a.fera.agarra && b(a.fera.agarra.includes("agarrado") ? "Agarrar" : "Prender", async () => {
@@ -2744,8 +2758,8 @@ function cartasGolpeCerteiro(s, armas) {
   const armaDe = (nome) => normNome(tr(nome.replace(/.*\((.+)\).*/, "$1"))); // "Golpe Certeiro (Arco Longo)" → arco longo
   return armas.filter((w) => prontas.includes(w) || !prontas.some((x) => armaDe(x.name) === normNome(tr(w.name)))).filter((w) => w.attackBonus != null && w.actionType !== "bonus" && !w.psi && !RE_DESARMADO.test(w.name) && w.damages[0]?.notation).map((w) => {
     const a = armaCerteira(s, sp, w);
-    return entryCard({ key: `gc:${w.id}`, title: prontas.includes(w) ? tr(w.name) : `${tr(sp.name)} (${tr(w.name)})`, tags: [{ text: "Truque", cls: "accent" }],
-      sub: `${fmtMod(a.attackBonus)} para acertar · ${a.damages.map((d) => `${d.amount} ${damagePt(d.damageType)}`).join(" + ")}`,
+    return entryCard({ key: `gc:${w.id}`, title: prontas.includes(w) ? tr(w.name) : `${tr(sp.name)} (${tr(w.name)})`, tags: [{ text: "Truque", cls: "accent" }, etiquetaMagica(w)],
+      sub: `${fmtMod(a.attackBonus)} para acertar · ${a.damages.map((d) => `${danoTexto(d)} ${damagePt(d.damageType)}`).join(" + ")}`,
       use: el("div", { class: "actions" }, el("button", { class: "use-btn", text: "Usar", onclick: () => useAction(a) }),
         el("button", { class: "chip-btn", text: "Radiante", title: "O dano da arma vira radiante", onclick: () => useAction(armaCerteira(s, sp, w, true)) })),
       body: [el("p", { class: "desc", text: "Um ataque com a arma, com o seu atributo de conjuração no ataque e no dano. Você escolhe se o dano é o da arma ou radiante." }), sp.description && paragrafoPt(sp.description)] });
@@ -4370,6 +4384,7 @@ async function loadSheet({ silent = false } = {}) {
     garantirPoderes(sheet, id);
     garantirDruida(sheet, id);
     garantirMagiasGratis(sheet, id);
+    for (const a of sheet.actions) if (RE_SURTO.test(a.name)) a.actionType = "free"; // muitas fichas marcam como ação
     garantirBracadeiras(sheet);
     garantirAuxilio(sheet, id);
     lerEco().catch(() => {});
