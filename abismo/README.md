@@ -32,7 +32,7 @@ não são copiados. Duas cenas duplicadas com o mesmo mapa dividem a mesma cópi
 Sem o Firebase, a Jornada fica só nos metadados da sala. O painel não mostra aos jogadores, mas não é um cofre: não escreva senhas nas notas.
 
 ## Bestiário
-- O filtro **Abismo** mostra as criaturas do SRD que aparecem na campanha. As que não são do SRD ficam em listas de nomes:
+- O filtro **Abismo** mostra as criaturas do SRD que aparecem na campanha; ao buscar pelo nome, aparece também o que só está em **Todos**. As que não são do SRD ficam em listas de nomes:
   clique, cole a ficha do seu livro e ela vai para "Meus", só no seu navegador.
 - O token arrastado da biblioteca liga na ficha de mesmo nome. Personagens como Jimjar e Ront usam a ficha da criatura
   e mantêm o próprio nome (`FICHA_DO_PERSONAGEM` em `campanha.js`).

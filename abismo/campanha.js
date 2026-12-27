@@ -8,13 +8,13 @@ export const CHAVES_JORNADA = { viagem: "mesa-abismo/viagem", pers: "mesa-abismo
 
 /** Fichas do SRD que aparecem na campanha (filtro "Abismo"). */
 export const SRD_ABISMO = new Set([
-  "aboleth", "acolyte", "adult-red-dragon", "animated-armor", "archmage", "assassin", "balor", "bandit", "bandit-captain", "basilisk",
+  "aboleth", "acolyte", "adult-red-dragon", "animated-armor", "archmage", "assassin", "awakened-tree", "balor", "bandit", "bandit-captain", "basilisk",
   "behir", "black-pudding", "brown-bear", "bugbear", "bulette", "chuul", "cloaker", "commoner", "cult-fanatic", "cultist", "darkmantle",
   "death-dog", "deep-gnome-svirfneblin", "dretch", "drider", "drow", "druid", "duergar", "dust-mephit", "earth-elemental", "ettin",
   "fire-elemental", "gargoyle", "gelatinous-cube", "ghast", "ghost", "ghoul", "giant-badger", "giant-bat", "giant-centipede",
   "giant-fire-beetle", "giant-lizard", "giant-octopus", "giant-rat", "giant-spider", "giant-wolf-spider", "gibbering-mouther", "glabrezu",
-  "gnoll", "goblin", "gray-ooze", "green-hag", "grick", "grimlock", "hezrou", "hyena", "knight", "kobold", "mage", "magmin", "marilith",
-  "medusa", "merrow", "mimic", "minotaur", "mummy", "nalfeshnee", "noble", "ochre-jelly", "ogre", "orc", "otyugh", "phase-spider", "priest",
+  "gnoll", "goblin", "gray-ooze", "green-hag", "grick", "grimlock", "hezrou", "hobgoblin", "hyena", "knight", "kobold", "mage", "magmin", "marilith",
+  "medusa", "merrow", "mimic", "minotaur", "mummy", "nalfeshnee", "noble", "ochre-jelly", "ogre", "orc", "otyugh", "phase-spider", "polar-bear", "priest",
   "purple-worm", "quasit", "quipper", "roper", "rust-monster", "salamander", "scout", "shadow", "shrieker", "skeleton", "specter", "spider",
   "spirit-naga", "spy", "stirge", "stone-giant", "stone-golem", "succubus-incubus", "swarm-of-bats", "swarm-of-insects",
   "swarm-of-centipedes", "swarm-of-quippers", "swarm-of-rats", "swarm-of-spiders", "thug", "troll", "veteran", "violet-fungus", "vrock",
