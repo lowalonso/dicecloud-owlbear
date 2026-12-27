@@ -2,13 +2,13 @@ import OBR, { buildCurve, buildImage, buildShape } from "https://esm.sh/@owlbear
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.9.0";
-import { createSync } from "./ddp.js?v=2.9.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.9.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.9.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.9.0";
-import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.9.0";
-import { FERAS } from "./feras.js?v=2.9.0";
+} from "./dicecloud.js?v=2.9.1";
+import { createSync } from "./ddp.js?v=2.9.1";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.9.1";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.9.1";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.9.1";
+import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.9.1";
+import { FERAS } from "./feras.js?v=2.9.1";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -432,11 +432,24 @@ async function rolarDadoDeVida(p) {
   render();
 }
 
+/** Quando o recurso volta. Alguns devolvem 1 uso no descanso curto e todos no longo, como em rest(). */
+function voltaDe(s, p) {
+  if (p.reset === "shortRest") return "volta no descanso curto";
+  if (p.reset !== "longRest") return "";
+  const umNoCurto = p === recursoPsi(s) || p.key === "secondWind" || (nivelDruida(s) && p === recursoForma(s));
+  return umNoCurto ? "1 volta no descanso curto, todos no longo" : "volta no descanso longo";
+}
+const ehPacto = (p) => /pact|pacto/i.test(`${p.key} ${p.name}`) || p.reset === "shortRest";
+/** Espaços de magia por círculo e, no bruxo, os de pacto. São os mesmos contadores das abas Magias e Combate. */
+const linhasDeEspacos = (s) => [...s.spellSlots].sort((a, b) => ehPacto(a) - ehPacto(b) || a.level - b.level).map((x) => [x,
+  ehPacto(x) ? `Espaços de pacto (${x.level}º círculo)` : `Espaços de ${x.level}º círculo`, x.reset === "shortRest" ? "voltam no descanso curto" : "voltam no descanso longo"]);
+
 function poolsCard(s) {
   const rows = [
     ...s.hitDice.map((x) => [x, `${tr(x.name)}`, x.size && `Dados de vida ${x.size} · metade volta no descanso longo`]),
     // Variáveis auxiliares da ficha (ex.: "Amount", "Spell Level" do Poder Divino) não são recursos de verdade.
-    ...s.resources.filter((x) => x.total > 0 && !(/^(amount|spell level)$/i.test(x.name) && !x.reset)).map((x) => [x, tr(x.name), x.reset === "longRest" ? "volta no descanso longo" : x.reset === "shortRest" ? "volta no descanso curto" : ""]),
+    ...s.resources.filter((x) => x.total > 0 && !(/^(amount|spell level)$/i.test(x.name) && !x.reset)).map((x) => [x, tr(x.name), voltaDe(s, x)]),
+    ...linhasDeEspacos(s),
   ];
   return [
     sectionTitle("Recursos e descanso"),
@@ -3663,7 +3676,7 @@ function tabMagias(s) {
       el("button", { class: onlyPrepared ? "active" : "", role: "radio", "aria-checked": String(onlyPrepared), text: "Preparadas", onclick: () => { onlyPrepared = true; render(); } }),
       el("button", { class: onlyPrepared ? "" : "active", role: "radio", "aria-checked": String(!onlyPrepared), text: "Todas", onclick: () => { onlyPrepared = false; render(); } }));
     out.push(sectionTitle(label, filter || null, slot ? counterFor(slot, `espaço de ${label}`) : null));
-    if (slot && poolValue(slot) === 0) out.push(el("p", { class: "note small", text: "Espaços deste círculo gastos. Voltam no Descanso longo (aba Ficha) ou clicando nas bolinhas. Rituais ainda podem ser conjurados." }));
+    if (slot && poolValue(slot) === 0) out.push(el("p", { class: "note small", text: `Espaços deste círculo gastos. Voltam no Descanso ${slot.reset === "shortRest" ? "curto" : "longo"} (aba Ficha) ou clicando nas bolinhas. Rituais ainda podem ser conjurados.` }));
     const spells = visible.filter((x) => x.level === level);
     out.push(spells.length
       ? el("div", { class: "list" }, spells.map((x) => spellCard(x)))
