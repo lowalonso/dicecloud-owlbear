@@ -94,12 +94,13 @@ function montarArquivo(e, agora = new Date()) {
   const root = { id, collection: "creatures" };
   const props = [];
   let conta = 1;
-  const por = (peca, parentId) => {
+  // Formato 2 do arquivo, o que o dicecloud.com aceita hoje: cada peça guarda o pai, os ancestrais e a ordem.
+  const por = (peca, acima = [root]) => {
     const { filhos = [], ...resto } = peca;
-    const doc = { _id: novoId(), tags: [], ...resto, root, ...(parentId && { parentId }), left: conta++ };
+    const doc = { _id: novoId(), tags: [], ...resto, order: conta++, parent: acima[acima.length - 1], ancestors: acima };
     props.push(doc);
-    for (const f of filhos.filter(Boolean)) por(f, doc._id);
-    doc.right = conta++;
+    const meus = [...acima, { id: doc._id, collection: "creatureProperties" }];
+    for (const f of filhos.filter(Boolean)) por(f, meus);
   };
   [
     ...base(e),
@@ -122,7 +123,7 @@ function montarArquivo(e, agora = new Date()) {
   ].forEach((p) => por(p));
 
   return {
-    meta: { type: "DiceCloud V2 Creature Archive", schemaVersion: 3, archiveDate: agora.toISOString(), criador: e.escolhas },
+    meta: { type: "DiceCloud V2 Creature Archive", schemaVersion: 2, archiveDate: agora.toISOString(), criador: e.escolhas },
     creature: {
       _id: id, name: e.nome, type: "pc", owner: novoId(), // o site troca o dono por quem sobe o arquivo
       readers: [], writers: [], public: true, // a extensão lê fichas públicas sem login
@@ -191,7 +192,9 @@ const ACOES_SUB = {
 /** Arquivo do DiceCloud pronto a partir das escolhas do criador. */
 function montarFicha(e, agora = new Date()) {
   const k = calcular(e), R = k.c;
-  const lista = (kind, nomes) => nomes.filter(Boolean).map((n, i) => treino(kind, n[0].toUpperCase() + n.slice(1), `${kind}Treino${i + 1}`));
+  // atributo do teste de cada ferramenta, para o site mostrar a rolagem pronta
+  const ATR_FER = [[/ferreiro|carpinteiro|pedreiro/, "strength"], [/ladrão|calígraf|sapateiro|coureiro|funileiro|tecelão|entalhador|falsifica/, "dexterity"], [/cozinheiro|cartógraf|pintor|navega|jogo/, "wisdom"], [/disfarce|instrumento/, "charisma"], [/alquimi|cervejeiro|herbalismo|vidreiro|joalheiro|oleiro|envenenador/, "intelligence"]];
+  const lista = (kind, nomes) => nomes.filter(Boolean).map((n, i) => ({ ...treino(kind, n[0].toUpperCase() + n.slice(1), `${kind}Treino${i + 1}`), ...(kind === "tool" && (ATR_FER.find(([r]) => r.test(n.toLowerCase())) || [])[1] && { ability: ATR_FER.find(([r]) => r.test(n.toLowerCase()))[1] }) }));
   const resist = [...(RESISTENCIAS[e.raca] || []), RESISTE_OPCAO[["Dragonborn", "Tiefling", "Genasi"].includes(e.raca) ? e.opcao.split(" ")[0] : ""]].filter(Boolean);
   const poder = ([n, texto, rec, dona = e.classe]) => {
     const f = caracteristica(n, texto);
@@ -255,7 +258,7 @@ function montarFicha(e, agora = new Date()) {
       ...lista("language", k.idiomas),
     ] },
     antecedente: { nome: `Background: ${k.bg.n}`, bonus: Object.fromEntries(e.bonus.map((b, i) => [ATR[i][0], b]).filter((x) => x[1])), pecas: [
-      ...lista("tool", [k.bg.f, R.fer]),
+      ...lista("tool", [k.bg.f, ...(R.fer || "").split(", ")]),
       ...k.tal.map((t) => caracteristica(t.n, t.d ? t.d[0].toUpperCase() + t.d.slice(1) + "." : "Talento de origem.")),
       ...(k.talentos.some((t) => t.startsWith("Alerta")) ? [efeito("Alerta", "add", "initiative", "proficiencyBonus")] : []),
       ...(e.historia ? [{ type: "note", name: "História", description: { text: e.historia } }] : []),
