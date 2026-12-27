@@ -9,9 +9,9 @@ import {
   ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha, tirarFichaDeMonstro,
-} from "./comum.js?v=2.2.0";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.0";
-import { tamanhoToken } from "../embers.js?v=2.2.0";
+} from "./comum.js?v=2.2.1";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.1";
+import { tamanhoToken } from "../embers.js?v=2.2.1";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -124,7 +124,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.2.0"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.2.1"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -243,7 +243,7 @@ async function vincularAutomatico(itens) {
 // O jogador seleciona os alvos; o mestre rola a resistência de cada monstro com ficha e aplica a condição se falhar.
 const CANAL_RESISTENCIA = "dicecloud-roller/resistencia";
 const NOME_ATR = { FOR: "Força", DES: "Destreza", CON: "Constituição", INT: "Inteligência", SAB: "Sabedoria", CAR: "Carisma" };
-async function pedidoResistencia({ acao, cd, atr = ["SAB"], cond, tipos, desvTipos, ids = [], de }) {
+async function pedidoResistencia({ acao, cd, atr = ["SAB"], cond, conds = [], falha = "", passa = "", tipos, desvTipos, ids = [], de }) {
   if (papel !== "GM" || !ids.length || typeof cd !== "number") return;
   if (!(await souOMestreDaVez())) return;
   const itens = await OBR.scene.items.getItems(ids);
@@ -258,8 +258,8 @@ async function pedidoResistencia({ acao, cd, atr = ["SAB"], cond, tipos, desvTip
     const modo = desvTipos && new RegExp(desvTipos, "i").test(m.tipo || "") ? "dis" : "normal";
     const r = await rolarD20(bonusSalv(m, a), modo, { rotulo: `${nome}: resistência de ${NOME_ATR[a]} CD ${cd} (${acao})`, quem: nome });
     const passou = r.total >= cd;
-    if (!passou && cond) await setFicha([it.id], (x) => ({ ...x, cond: [...new Set([...(x.cond || []), cond])] }));
-    linhas.push(`${nome}: ${r.total} ${passou ? "passou" : `falhou → ${cond}`}`);
+    if (!passou && cond) await setFicha([it.id], (x) => ({ ...x, cond: [...new Set([...(x.cond || []), cond, ...conds])] }));
+    linhas.push(`${nome}: ${r.total} ${passou ? `passou${passa ? ` → ${passa}` : ""}` : `falhou${falha || cond ? ` → ${falha || cond}` : ""}`}`);
   }
   const texto = `${acao}${de ? ` de ${de}` : ""} (CD ${cd}): ${linhas.join(" · ")}`;
   OBR.notification.show(texto, "INFO");

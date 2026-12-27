@@ -102,6 +102,29 @@ export function toNotation(amount) {
   return s.replace(/(^|[+-])d/g, "$11d");
 }
 
+// Atributo de cada ferramenta (Livro do Jogador 2024), para fichas que só anotam a proficiência.
+const ATRIBUTO_FERRAMENTA = [
+  [/thieves|ladr[aã]o|ladino|cobbler|sapateir|leatherwork|coureir|curtid|tinker|funileir|weaver|tecel|woodcarv|entalhad|calligra|cal[ií]graf|forgery|falsifica/i, "dexterity"],
+  [/smith|ferreir|mason|pedreir|carpent|carpinteir/i, "strength"],
+  [/cook|cozin|cartograph|cart[oó]graf|navigat|naveg|painter|pint(or|ura)|gaming|\bjogos?\b|dados|baralho|cartas|dice set|card set|chess|xadrez|three-dragon/i, "wisdom"],
+  [/alchem|alquim|brew|cervej|glassblow|vidr|jewel|joalh|potter|oleir|ceramist|herbal|herbo|poison|venen/i, "intelligence"],
+  [/disguise|disfarce|instrument|bagpipe|gaita|drum|tambor|dulcimer|flute|flauta|lute|ala[uú]de|\blyre|\blira|\bhorn\b|trompa|pan pipes|shawm|charamela|viol/i, "charisma"],
+];
+/** Ferramentas em que é proficiente. Sem atributo na ficha, soma o do livro; uma linha com várias vira várias. */
+function ferramentas(lista, abilities) {
+  const vistas = new Map();
+  for (const f of lista) {
+    if (!(f.proficiency > 0)) continue;
+    for (const nome of f.ability ? [f.name] : f.name.split(/\s*[,;]\s*(?:e\s+)?/)) {
+      if (!nome || vistas.has(nome.toLowerCase())) continue;
+      const ability = f.ability || ATRIBUTO_FERRAMENTA.find(([re]) => re.test(nome))?.[1] || "";
+      const soma = f.ability ? 0 : abilities.find((a) => a.key === ability)?.mod ?? 0;
+      vistas.set(nome.toLowerCase(), { ...f, name: nome[0].toUpperCase() + nome.slice(1), ability, mod: f.mod + soma });
+    }
+  }
+  return [...vistas.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function parseCreature(data) {
   const all = (data.creatureProperties || [])
     .filter((p) => !p.removed)
@@ -294,6 +317,7 @@ export function parseCreature(data) {
     abilities,
     saves,
     skills: skillsOf("skill").sort((a, b) => a.name.localeCompare(b.name)),
+    tools: ferramentas(skillsOf("tool"), abilities),
     checks: skillsOf("check"),
     proficiencies: {
       armor: namesOf("armor"),

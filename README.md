@@ -118,6 +118,24 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 - **Maestria**: as escolhas anotadas pelo criador ("Tipos escolhidos") valem mesmo sem a arma no inventário.
 - O que a ficha não tiver (dados, lâminas, ações) a extensão completa com contadores locais.
 
+## Grande Antigo (bruxo, regra de 2024)
+
+- Cartão com os espaços de pacto, Astúcia Mágica, Pérola do Poder (se tiver o item), Mente Desperta e a troca de dano das Magias Psíquicas.
+- Sussurros Dissonantes, Riso Histérico, Força Fantasmagórica e Fogo das Fadas pedem a resistência ao mestre e põem o status em quem falhar.
+  Quem brilha com o Fogo das Fadas (🎆) dá vantagem a todos os ataques feitos pela extensão. Com a linhagem drow, há um uso grátis por dia.
+- Invisibilidade põe o status no token, dá vantagem ao ataque e acaba sozinha. Armadura de Agathys devolve o frio com um botão.
+- Rajada Agonizante e Rajada Repulsiva são lidas das características da ficha; o Carisma só entra se o dano ainda não tiver o bônus.
+
+## Mestre Bêbado (monge, regra de 2024)
+
+- Cartão com os pontos de foco, Rajada de Golpes (golpe a golpe, com a Técnica Bêbada), soco extra, Defesa Paciente e Passo do Vento.
+- Defletir Ataques rola a redução e pode devolver o golpe; Metabolismo Sobrenatural enche o foco e cura.
+
+## Ferramentas
+
+As ferramentas em que o personagem é proficiente aparecem com 🛠️ depois das perícias e rolam do mesmo jeito. O atributo vem da ficha;
+se ela só tiver a proficiência, vale o do livro de 2024 (ladrão com Destreza, cervejeiro com Inteligência, cozinheiro com Sabedoria, ferreiro com Força).
+
 ## Versão nova
 
 O Owlbear guarda a versão com que a sala abriu. Se sair outra, o painel avisa e o botão **Atualizar** troca na hora.
