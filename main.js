@@ -2,12 +2,12 @@ import OBR, { buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.7.0";
-import { createSync } from "./ddp.js?v=2.7.0";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.7.0";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.7.0";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.7.0";
-import { FERAS } from "./feras.js?v=2.7.0";
+} from "./dicecloud.js?v=2.8.0";
+import { createSync } from "./ddp.js?v=2.8.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.8.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.8.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.8.0";
+import { FERAS } from "./feras.js?v=2.8.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -257,6 +257,9 @@ function rest(kind) {
   // Forma Selvagem (2024): o descanso curto devolve 1 uso.
   const fs = !longo && nivelDruida(sheet) && recursoForma(sheet);
   if (fs && fs.reset !== "shortRest" && poolDamage(fs) > 0) { changePool(fs, 1); feitos.push("+1 Forma Selvagem"); }
+  // Retomar o Fôlego (2024): o descanso curto devolve 1 uso.
+  const sw = !longo && recursoChave(sheet, "secondWind");
+  if (sw && sw.reset === "longRest" && poolDamage(sw) > 0) { changePool(sw, 1); feitos.push("+1 Retomar o Fôlego"); }
   if (longo && formaSalva()) voltarDaForma("descanso longo").catch(() => {});
   // Descanso longo: recupera metade dos Dados de Vida (mínimo 1). A ficha não marca reset neles.
   if (longo) for (const p of sheet.hitDice) {
@@ -528,6 +531,8 @@ function tabAcoes(s) {
   if (sc) out.push(sc);
   const ecc = ecoCard(s);
   if (ecc) out.push(ecc);
+  const rfc = reforcoCard(s);
+  if (rfc) out.push(rfc);
   const psc = psiCard(s);
   if (psc) out.push(psc);
   const brc = bruxoCard(s);
@@ -1432,7 +1437,49 @@ async function receitaLaminaPsi(caster, alvo, nome) {
     : { kind: "proj", id: "generic.ranged_spell.overcharged_sphere.purple" };
 }
 let ultimoTeste = null; // { nome, total, em, dado?, novo? } última perícia proficiente rolada
+/** Traços que somam um dado a um teste de atributo que falhou. `soSePassar`: o uso só é gasto se o teste passar. */
+const REFORCOS = [
+  { re: /^(tactical mind|mente t[aá]tica)$/i, nome: "Mente Tática", dado: "1d10", chave: "secondWind", custo: "1 Retomar o Fôlego", soSePassar: true },
+  { re: /^(knowledge from a past life|vida passada|conhecimento de uma vida passada)$/i, nome: "Vida Passada", dado: "1d6", chave: "pastLife", custo: "1 uso" },
+];
+const reforcosDe = (s) => REFORCOS.filter((x) => temTraco(s, x.re) && recursoChave(s, x.chave));
+let testeReforco = null; // { nome, total, em, usou?, dado?, novo? } último teste de atributo ou perícia
+async function reforcarTeste(x) {
+  const r = recursoChave(sheet, x.chave), t = testeReforco;
+  if (busy || !t || !r || poolValue(r) <= 0) return;
+  busy = true;
+  try {
+    brilho("generic.healing.yellow", OBR.isAvailable ? await meuToken([]).catch(() => null) : null);
+    const o = await rollDice(`${x.nome} (${t.nome})`, x.dado);
+    if (typeof o?.total !== "number") return;
+    if (!x.soSePassar) changePool(r, -1);
+    Object.assign(t, { usou: x, dado: o.total, novo: t.total + o.total, em: Date.now() });
+    await announce(`usa ${x.nome} em ${t.nome}: total ${t.novo}`, [`${t.total} + ${o.total}`], "");
+  } finally { busy = false; render(); }
+}
+function reforcoCard(s) {
+  const lista = reforcosDe(s);
+  if (!lista.length) return null;
+  const t = testeReforco && Date.now() - testeReforco.em < 5 * 60000 ? testeReforco : null;
+  const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
+  const fim = (passou) => {
+    if (passou && t.usou.soSePassar) changePool(recursoChave(s, t.usou.chave), -1);
+    setStatus(passou ? `${t.usou.nome}: teste salvo${t.usou.soSePassar ? `, gastou ${t.usou.custo}` : ""}.` : t.usou.soSePassar ? "Ainda falhou: nada é gasto." : "Ainda falhou.");
+    testeReforco = null; render();
+  };
+  const usos = (x) => `${x.nome} (+${x.dado}): ${poolValue(recursoChave(s, x.chave))}/${recursoChave(s, x.chave).total}`;
+  return el("div", { class: `card smite${t ? " armada" : ""}` },
+    el("b", { text: "🎲 Falhou num teste?" }),
+    t?.usou ? linha(`${t.usou.nome} em ${t.nome}: ${t.total} + ${t.dado} = ${t.novo}. Passou?`,
+        el("button", { class: "use-btn", text: "Passou", onclick: () => fim(true) }), el("button", { class: "chip-btn", text: "Ainda falhou", onclick: () => fim(false) }))
+      : t ? linha(`${t.nome} deu ${t.total}. Some um dado:`, ...lista.map((x) => el("button", { class: "use-btn", text: `${x.nome} +${x.dado}`, title: `Gasta ${x.custo}${x.soSePassar ? " só se passar" : ""}`, disabled: poolValue(recursoChave(s, x.chave)) <= 0, onclick: () => reforcarTeste(x) })))
+      : linha(`${lista.map(usos).join(" · ")}. Role um atributo ou perícia e o botão aparece aqui.`));
+}
 function anotarPericia(label, tipo, r) {
+  if (tipo === "teste" && typeof r?.total === "number" && reforcosDe(sheet).length) {
+    testeReforco = { nome: label.split(/ \+ | \(/)[0], total: r.total, em: Date.now() };
+    render();
+  }
   if (tipo !== "teste" || !r || typeof r.total !== "number" || !ehLaminaDaAlma(sheet)) return;
   const k = [...sheet.skills, ...sheet.tools].find((x) => x.proficiency >= 1 && label.startsWith(tr(x.name)));
   ultimoTeste = k ? { nome: tr(k.name), total: r.total, em: Date.now() } : null;
@@ -1535,6 +1582,7 @@ function recursoLocal(s, id, chave, name, reset = "longRest", total = 1) {
 function garantirPoderes(s, id) {
   if (temTraco(s, /^resist[eê]ncia implac[aá]vel$/i) && !s.resources.some((x) => /relentless endurance|resist[eê]ncia implac[aá]vel/i.test(x.name))) recursoLocal(s, id, "relentlessEndurance", "Relentless Endurance");
   if (temTraco(s, /^linhagem: drow$/i) && s.spells.some((x) => RE_FOGO_FADAS.test(x.name))) recursoLocal(s, id, "drowFaerieFire", "Fogo das Fadas (linhagem)");
+  if (temTraco(s, REFORCOS[1].re)) recursoLocal(s, id, "pastLife", "Vida Passada", "longRest", profDe(s));
   if (nivelBruxo(s)) {
     if (s.items.some((i) => RE_PEROLA.test(i.name))) recursoLocal(s, id, "pearlOfPower", "Pérola do Poder");
     const car = modDe(s, "charisma");
@@ -1592,6 +1640,10 @@ const FRUTOS_KEY = "dicecloud-roller/bom-fruto"; // { [ficha]: { n, ate } }
 const RE_AUXILIO = /^(aid|aux[ií]lio|ajuda)$/i;
 const RE_RESTAURACAO_MENOR = /^(lesser restoration|restaura[cç][aã]o menor)$/i;
 const RE_BOM_FRUTO = /^(goodberry|bom fruto|bons frutos)$/i;
+const RE_RESISTENCIA = /^(resistance|resist[eê]ncia)$/i;
+/** Na regra de 2014, o truque soma 1d4 numa resistência; na de 2024, reduz dano. */
+const resistenciaAntiga = (sp) => /saving throw|salvaguarda|teste de resist/i.test(`${sp.summary} ${sp.description}`);
+const TIPOS_RESISTENCIA = ["cortante", "perfurante", "contundente", "fogo", "frio", "elétrico", "trovejante", "ácido", "veneno", "necrótico", "radiante"];
 const RE_SEM_PEGADAS = /^(pass without trace|passos? sem (pegadas|rastros?))$/i;
 const RE_ESPIRITO_CURADOR = /^(healing spirit|esp[ií]rito curador|esp[ií]rito curativo)$/i;
 const RE_CURA_VARIOS = /^(mass (cure wounds|healing word)|prayer of healing|curar ferimentos em massa|palavra curativa em massa|ora[cç][aã]o (de cura|curativa))$/i;
@@ -1711,6 +1763,20 @@ async function conjurarSuporte(sp) {
   if (RE_SEM_PEGADAS.test(sp.name)) {
     await useAndRoll0(sp);
     porBuff("Passos sem Pegadas", 3600, "+10 em Furtividade para você e quem estiver a até 9 m", { conc: true });
+    return true;
+  }
+  if (RE_RESISTENCIA.test(sp.name) && sp.level === 0 && !resistenciaAntiga(sp)) {
+    const alvos = await escolherAliados("Resistência: em quem?", 1, "Toque. Uma vez por turno, o dano do tipo escolhido cai 1d4 por até 1 minuto.");
+    if (!alvos) return true;
+    const tipo = await escolherOpcao("Contra qual dano?", TIPOS_RESISTENCIA);
+    if (!tipo) return true;
+    await useAndRoll0(sp);
+    const quem = nomeToken(alvos[0]) || "o alvo";
+    porBuff("Resistência", 60, `${quem} reduz 1d4 de dano ${tipo}, 1 vez por turno`, { conc: true, botao: { texto: "Reduzir 1d4", fn: async () => {
+      if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
+      const o = await rollDice(`Resistência (${quem}, menos dano ${tipo})`, "1d4");
+      if (typeof o?.total === "number") setStatus(`Resistência: ${quem} leva ${o.total} a menos de dano ${tipo}.`);
+    } } });
     return true;
   }
   if (!ehMagiaDeCura(sp)) return false;
@@ -1911,7 +1977,7 @@ async function menteDesperta() {
   render();
 }
 // Magias de fora do combate: ficam só na aba Magias.
-const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm|druidcraft|elementalism|purify|create or destroy|locate|find traps|gentle repose|augury|animal messenger|pass without|enhance ability|darkvision|beast sense|longstrider|jump$|protection from poison)/i;
+const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm|druidcraft|elementalism|purify|create or destroy|locate|find traps|gentle repose|augury|animal messenger|pass without|enhance ability|darkvision|beast sense|longstrider|jump$|protection from poison)/i;
 /** O que a magia faz, em poucas palavras, para a aba Combate. */
 function efeitoCurto(sp) {
   const livre = usoGratis(sp);
@@ -1927,6 +1993,9 @@ function efeitoCurto(sp) {
   if (cfg) return `${cfg.atr[0]} ${cd}: ${cfg.falha}`;
   if (RE_AUXILIO.test(sp.name)) return `+${5 * (nv - 1)} PV atuais e máximos em até 3`;
   if (RE_RESTAURACAO_MENOR.test(sp.name)) return "Tira cego, surdo, paralisado ou envenenado";
+  if (/^(guidance|orienta[cç][aã]o)$/i.test(sp.name)) return "+1d4 nos testes de uma perícia de um aliado";
+  if (RE_RESISTENCIA.test(sp.name) && !resistenciaAntiga(sp)) return "Aliado reduz 1d4 de um tipo de dano, 1 vez por turno";
+  if (/^(fog cloud|n[eé]voa( obscurecente)?|nuvem de n[eé]voa)$/i.test(sp.name)) return "Névoa de 6 m de raio: ninguém enxerga dentro";
   if (RE_BOM_FRUTO.test(sp.name)) return "10 frutos de 1 PV cada";
   if (ehMagiaDeCura(sp)) { const d = curaNoCirculo(sp, nv).damages[0]; return `Cura ${d.notation || d.amount}${RE_CURA_VARIOS.test(sp.name) ? " em até 6" : ""}`; }
   if (/^(hex|bruxaria)$/i.test(sp.name)) return "+1d6 necrótico nos seus ataques";
@@ -2239,7 +2308,19 @@ function conferirForma() {
   else if (druidaAntigo(sheet) && poolValue(tempHp()) <= 0) voltarDaForma("acabaram os PV do animal").catch(() => {});
 }
 
-const formasConhecidas = (s) => store.get(CONHECIDAS_KEY, {})[idFicha()] || (temCirculo(s, "lua") ? ["brown-bear", "dire-wolf", "spider", "rat"] : ["wolf", "riding-horse", "spider", "rat"]);
+/** Formas anotadas na ficha: "Formas conhecidas: Cavalo de Montaria, Gato." (nomes em português ou inglês). */
+function formasDaFicha(s) {
+  const texto = s.features.concat(s.actions).map((x) => `${x.summary} ${x.description}`).join("\n").match(/(?:formas conhecidas|known forms)[\s*]*:[\s*]*([^.\n]+)/i)?.[1];
+  if (!texto) return [];
+  const nomes = texto.split(/,|\s+e\s+|\s+and\s+/i).map(normNome).filter(Boolean);
+  return nomes.map((n) => FERAS.find((f) => normNome(f.n) === n || normNome(f.en) === n)?.id).filter(Boolean);
+}
+function formasConhecidas(s) {
+  const marcadas = store.get(CONHECIDAS_KEY, {})[idFicha()];
+  if (marcadas) return marcadas; // o jogador já mexeu nas estrelas
+  const ficha = formasDaFicha(s);
+  return ficha.length ? ficha : temCirculo(s, "lua") ? ["brown-bear", "dire-wolf", "spider", "rat"] : ["wolf", "riding-horse", "spider", "rat"];
+}
 function marcarConhecida(id) {
   const lista = formasConhecidas(sheet), max = limiteForma(sheet).formas;
   if (!lista.includes(id) && lista.length >= max) return `Você já marcou ${max} formas. Tire uma antes: no descanso longo dá para trocar 1.`;
@@ -2819,6 +2900,7 @@ function buffsCard() {
 // ---------- Escolher alvos (lista dos tokens da cena) ----------
 // Abre por cima do painel: marca até `max` tokens (já vem marcado o que estiver selecionado no mapa).
 // Ao confirmar, seleciona esses tokens no mapa, e o resto do fluxo (efeitos, alvos) usa essa seleção.
+let ultimaEscolha = null; // última seleção feita pela lista: { ids, aliados }
 async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vazio = false }) {
   if (!OBR.isAvailable) return [];
   const [todos, sel] = await Promise.all([
@@ -2829,13 +2911,16 @@ async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vaz
   const nomeDe = (i) => (i.text?.plainText || "").trim() || i.name || "Token";
   const lista = todos.filter((i) => (incluirEu || !eu || i.id !== eu.id) && i.id !== ecoToken?.id)
     .sort((a, b) => (eu && b.id === eu.id) - (eu && a.id === eu.id) || nomeDe(a).localeCompare(nomeDe(b)));
-  const marcados = new Set(sel.filter((id) => lista.some((i) => i.id === id)).slice(0, max));
+  // Quem foi escolhido para uma cura não vem marcado como alvo do próximo ataque, nem o contrário.
+  const deOutroUso = ultimaEscolha && ultimaEscolha.aliados !== incluirEu && ultimaEscolha.ids === [...sel].sort().join();
+  const marcados = new Set((deOutroUso ? [] : sel).filter((id) => lista.some((i) => i.id === id)).slice(0, max));
   return new Promise((resolve) => {
     const caixa = el("section", { class: "sheet-overlay alvos" });
     const fechar = (valor) => { caixa.remove(); resolve(valor); };
     const contador = el("span", { class: "desc" });
     const ok = el("button", { class: "use-btn", text: "Confirmar", onclick: async () => {
       const ids = [...marcados];
+      ultimaEscolha = { ids: [...ids].sort().join(), aliados: incluirEu };
       await OBR.player.select(ids, true).catch(() => {});
       fechar(lista.filter((i) => marcados.has(i.id)));
     } });
@@ -3240,6 +3325,14 @@ const useAction = async (a) => {
   if (ehLaminaDaAlma(sheet)) {
     if (RE_SUSSURROS.test(a.name)) return sussurros();
     if (RE_REFORCO.test(a.name)) return reforcar();
+  }
+  if (/^(second wind|segundo f[oô]lego|retomar o f[oô]lego)$/i.test(a.name)) { // a cura entra sozinha na sua vida
+    const pv = somaCura(await useAndRoll(a, `usa ${tr(a.name)}`, [ACTION_TYPES[a.actionType]], a.summary || a.description)), hp = mainHp();
+    if (!pv || !hp) return;
+    const antes = poolValue(hp);
+    changePool(hp, Math.min(pv, hp.total - antes));
+    setStatus(`${tr(a.name)}: ${pv} PV${poolValue(hp) - antes < pv ? `, entraram ${poolValue(hp) - antes} (até o máximo)` : ""}.`);
+    return render();
   }
   if (nivelLadino(sheet) && RE_MIRA.test(a.name)) return miraFirme(a);
   if (nivelBarbaro(sheet) && RE_DESCUIDADO.test(a.name)) return ativarDescuidado(a);
@@ -4116,7 +4209,7 @@ async function loadSheet({ silent = false } = {}) {
     if (fichaCarregada && fichaCarregada !== id) {
       buffsAtivos = []; smite = null; furtivoArmado = false; arcanoArmado = null; arcanoPendente = null;
       laminaArmada = null; laminaPendente = null; ataquePendente = null; editandoMaestria = false;
-      ecoToken = null; origemEco = false; ultimoTeste = null; surpresaManual = false; rajadaResta = 0; deflexao = null; magiaPsiquica = false;
+      ecoToken = null; origemEco = false; ultimoTeste = null; testeReforco = null; surpresaManual = false; rajadaResta = 0; deflexao = null; magiaPsiquica = false;
     }
     fichaCarregada = id;
     sheet = parseCreature(JSON.parse(text));
