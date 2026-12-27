@@ -341,7 +341,7 @@ function calcular(e) {
   if (temTal("Anatomia Transmutada") || temTal("Marca da Passagem")) vel += 1.5;
   const ini = m[1] + (temTal("Alerta") ? BP : 0) + (fx.ini != null ? m[fx.ini] : 0);
   const armas = e.armas.map((en) => acha(ARMAS, en)).filter(Boolean).map((w) => {
-    const tem = (x) => w.pr.includes(x), dist = tem("t"), monge = tem("Monk") && !dist && (!tem("m") || tem("l"));
+    const tem = (x) => w.pr.includes(x), dist = tem("t"), monge = !!niveis.Monk && !dist && (!tem("m") || tem("l"));
     const ken = fx.marX === "ken" && (!tem("p") || w.en === "Longbow");
     let i = dist ? 1 : (tem("a") || monge || ken) && m[1] > m[0] ? 1 : 0;
     if (fx.atkA != null && !tem("d") && m[fx.atkA] > m[i]) i = fx.atkA;
