@@ -128,6 +128,17 @@ Todo ladino tem Ação Ardilosa (nível 2) e golpe desarmado, e Mira Firme se a 
 - **Golpe Certeiro** (2024, qualquer classe): aparece por arma em Armas e ataques, com o atributo de conjuração, opção de dano radiante e o dado extra dos níveis 5, 11 e 17. O de 2014 (com concentração) segue como vantagem.
 - **Magias com resistência** (Constrição, Onda Trovejante, Raio Lunar, Esquentar Metal…): o mestre rola pela Mesa. Valem também para o bruxo.
 
+## Cura e suporte
+
+Vale para qualquer classe. As magias aparecem também na aba Combate.
+
+- **Cura** (Curar Ferimentos, Palavra Curativa, poções dadas, Cura pelas Mãos, Bálsamo…): você escolhe quem recebe, e a extensão rola, mostra o efeito e soma. Em outro jogador, entra na ficha dele; se a extensão dele estiver fechada, fica anotada no token até abrir. Em NPC com vida na Mesa, o mestre soma no token. "Só rolar" mantém a cura na mão.
+- **Auxílio**: até 3 criaturas ganham PV atuais e máximos (+5 por círculo acima do 1º). Na ficha de jogador, o máximo extra só aparece na extensão, até o descanso longo.
+- **Restauração Menor**: tira do token cego, surdo, paralisado ou envenenado.
+- **Bom Fruto**: 10 frutos por 24 horas, entregues pelo cartão 🍓.
+- **Uma vez por dia sem espaço**: se a característica da ficha disser isso de uma magia, ela ganha um uso grátis.
+- **Braçadeiras de Arqueiro** equipadas somam +2 no dano dos arcos, também no Golpe Certeiro. Se a ação da ficha citar as braçadeiras ou já tiver o +2, nada é somado.
+
 ## Bruxo
 
 Vale para todo bruxo; Mente Desperta e Magias Psíquicas são só do Grande Antigo (2024).

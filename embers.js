@@ -77,6 +77,8 @@ const RECEITAS = [
   [/flaming sphere|esfera flamejante/, { kind: "area", id: "flaming_sphere.transparent.orange", size: 1 }],
   [/wall of fire|muralha de fogo|parede de fogo/, { kind: "area", id: "wall_of_fire.transparent.ring.yellow", radius: 10 }],
   [/cure wounds|curar ferimentos|curar feridas/, { kind: "area", id: "cure_wounds", size: "alvo", selfIfAlone: true }],
+  [/^aid$|^auxilio$|^ajuda$/, { kind: "area", id: "bless.intro", size: "alvo", selfIfAlone: true }],
+  [/lesser restoration|restauracao menor|goodberry|bom fruto/, { kind: "area", id: "generic.healing.green", size: "alvo", selfIfAlone: true }],
   [/healing word|palavra curativa|palavra de cura/, { kind: "area", id: "generic.healing.yellow", size: "alvo", selfIfAlone: true }],
   [/burning hands|maos flamejantes|maos ardentes/, { kind: "cone", id: "burning_hands", length: 15 }],
   [/cone of cold|cone de frio/, { kind: "cone", id: "cone_of_cold", length: 60 }],

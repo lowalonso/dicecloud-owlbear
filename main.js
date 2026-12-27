@@ -2,12 +2,12 @@ import OBR, { buildImage, buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.6.1";
-import { createSync } from "./ddp.js?v=2.6.1";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.6.1";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.6.1";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.6.1";
-import { FERAS } from "./feras.js?v=2.6.1";
+} from "./dicecloud.js?v=2.7.0";
+import { createSync } from "./ddp.js?v=2.7.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.7.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.7.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.7.0";
+import { FERAS } from "./feras.js?v=2.7.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -241,6 +241,7 @@ function rest(kind) {
   const longo = kind === "long";
   const names = longo ? ["longRest", "shortRest"] : ["shortRest"];
   const feitos = [];
+  if (longo && sheet.auxilio) { mudarAuxilio(0); feitos.push("Auxílio acabou"); }
   const pools = allPools(sheet).filter((p) => !sheet.hitDice.includes(p) &&
     (names.includes(p.reset) || (longo && (sheet.healthBars.includes(p) || sheet.spellSlots.includes(p)))));
   // Vida temporária tem "dano" negativo; o descanso longo também a zera.
@@ -541,6 +542,8 @@ function tabAcoes(s) {
   if (ta) out.push(...ta);
   const mc = municaoCard(s);
   if (mc) out.push(mc);
+  const suc = suporteCard(s);
+  if (suc) out.push(suc);
   const pc = pocoesCard(s);
   if (pc) out.push(pc);
   const cc = concentracaoCard();
@@ -578,7 +581,7 @@ function tabAcoes(s) {
   // Bruxo e druida: os truques de ataque são a arma principal e vêm antes.
   if (fera) out.push(sectionTitle(`Ataques: ${fera.n}`), el("div", { class: "list" }, cartasDaFera(fera)));
   const truques = nivelBruxo(s) || nivelDruida(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null && x !== golpeCerteiro(s) && (!fera || podeNaForma(s, x))) : [];
-  if (weapons.length || truques.length) out.push(sectionTitle(fera ? "Truques" : "Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), cartasGolpeCerteiro(s, weapons), weapons.map((a) => actionCard(a, "a")), laminaCards));
+  if (weapons.length || truques.length) out.push(sectionTitle(fera ? "Truques" : "Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), cartasGolpeCerteiro(s, weapons), weapons.filter((a) => !(golpeCerteiro(s) && RE_GC_PRONTO.test(a.name))).map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
   const extras = {};
@@ -1578,24 +1581,208 @@ const MAGIAS_SALVA = [
   { re: /^(gust of wind|lufada de vento)$/i, nome: "Lufada de Vento", atr: ["FOR"], max: () => 12, area: "Marque quem está na linha de 18 m.", semDano: true, falha: "empurrado 4,5 m", passa: "nada acontece" },
   { re: RE_FOGO_FADAS, nome: "Fogo das Fadas", atr: ["DES"], max: () => 12, cond: "fogo das fadas", falha: "brilha: ataques contra ele têm vantagem", passa: "nada acontece", dica: "Marque quem está no cubo de 6 m." },
 ];
+// ---------- Cura e suporte em aliados ----------
+// Quem cura escolhe os alvos. Em você, entra na sua ficha; em outro jogador, a extensão dele soma na ficha dele;
+// em NPC com vida na Mesa, o mestre soma no token. Cada cura tem um id, para nunca entrar duas vezes.
+const CANAL_CURA = "dicecloud-roller/cura";
+const CURAS_KEY = "dicecloud-roller/curas-feitas"; // localStorage: ids que esta extensão já aplicou
+const K_CURAS = "dicecloud-roller/curas"; // metadado do token: curas esperando o jogador abrir a extensão
+const AUXILIO_KEY = "dicecloud-roller/auxilio"; // { [ficha]: PV máximos a mais }
+const FRUTOS_KEY = "dicecloud-roller/bom-fruto"; // { [ficha]: { n, ate } }
+const RE_AUXILIO = /^(aid|aux[ií]lio|ajuda)$/i;
+const RE_RESTAURACAO_MENOR = /^(lesser restoration|restaura[cç][aã]o menor)$/i;
+const RE_BOM_FRUTO = /^(goodberry|bom fruto|bons frutos)$/i;
+const RE_SEM_PEGADAS = /^(pass without trace|passos? sem (pegadas|rastros?))$/i;
+const RE_ESPIRITO_CURADOR = /^(healing spirit|esp[ií]rito curador|esp[ií]rito curativo)$/i;
+const RE_CURA_VARIOS = /^(mass (cure wounds|healing word)|prayer of healing|curar ferimentos em massa|palavra curativa em massa|ora[cç][aã]o (de cura|curativa))$/i;
+/** Magia que só cura (sem ataque nem dano): pede o alvo antes de conjurar. */
+const ehMagiaDeCura = (sp) => sp.attackBonus == null && sp.damages.some((d) => d.damageType === "healing") && sp.damages.every((d) => d.damageType === "healing") && !buffDe(sp.name);
+const ehSuporte = (sp) => ehMagiaDeCura(sp) || [RE_AUXILIO, RE_RESTAURACAO_MENOR, RE_BOM_FRUTO].some((re) => re.test(sp.name));
+/** Com espaço maior, Curar Ferimentos e Palavra Curativa rolam os dados da magia de novo por círculo (só se a ficha não faz a conta). */
+function curaNoCirculo(sp, nv) {
+  if (!/^(cure wounds|curar ferimentos|healing word|palavra curativa)$/i.test(sp.name) || nv <= sp.level) return sp;
+  if (sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount))) return sp;
+  return { ...sp, damages: sp.damages.map((d) => {
+    const q = Number(d.notation?.match(/^(\d+)d/)?.[1]);
+    const n = q ? somaDados(d.notation, q * (nv - sp.level)) : d.notation;
+    return { ...d, notation: n, amount: n || d.amount };
+  }) };
+}
+const escolherAliados = async (titulo, max = 1, dica = "") => {
+  if (!OBR.isAvailable || !(await OBR.scene.isReady().catch(() => false))) return [];
+  return escolherAlvos({ titulo, max, incluirEu: true, dica, vazio: "Só rolar" });
+};
+const curasFeitas = () => store.get(CURAS_KEY, []);
+/** Soma a cura na ficha aberta aqui. Devolve quantos PV entraram, ou null se ela já tinha entrado. */
+function curarFicha({ id, valor = 0, max = 0 }) {
+  const hp = mainHp();
+  if (!hp || curasFeitas().includes(id)) return null;
+  store.set(CURAS_KEY, [...curasFeitas(), id].slice(-60));
+  const antes = poolValue(hp);
+  if (max) mudarAuxilio(max); // o máximo sobe e a vida atual sobe junto
+  if (valor) changePool(hp, Math.max(0, Math.min(valor, hp.total - poolValue(hp))));
+  render();
+  return poolValue(hp) - antes;
+}
+/** Auxílio: PV máximos a mais. Não acumula: vale o maior. Fica guardado aqui, porque o DiceCloud calcula o máximo sozinho. */
+function mudarAuxilio(mais) {
+  const hp = mainHp(), antes = sheet.auxilio || 0;
+  if (!hp || (mais && mais <= antes)) return;
+  const vida = poolValue(hp);
+  hp.total += mais - antes;
+  sheet.auxilio = mais;
+  if (!mais) setPoolValue(hp, Math.min(vida, hp.total)); // acabou: a vida atual só cai se passar do máximo
+  store.set(AUXILIO_KEY, { ...store.get(AUXILIO_KEY, {}), [idFicha()]: mais || undefined });
+}
+function garantirAuxilio(s, id) {
+  const mais = store.get(AUXILIO_KEY, {})[id] || 0, hp = s.healthBars.find((p) => !isTemp(p));
+  if (mais && hp) { hp.total += mais; s.auxilio = mais; }
+}
+/** Entrega a cura (valor) ou os PV máximos (max) para cada alvo escolhido. */
+async function aplicarCura(alvos, { nome, valor = 0, max = 0 }) {
+  if (!OBR.isAvailable || !alvos?.length || !(valor > 0 || max > 0)) return;
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const eu = await meuToken([]).catch(() => null);
+  const emMim = !!eu && alvos.some((i) => i.id === eu.id);
+  const ganho = emMim ? curarFicha({ id, valor, max }) : 0;
+  if (emMim && alvos.length > 1) brilho(max ? "bless.intro" : "generic.healing.yellow", eu); // o efeito da magia só vai para os outros
+  await OBR.broadcast.sendMessage(CANAL_CURA, { id, ids: alvos.map((i) => i.id), nome, valor, max, de: sheet?.name || "" }, { destination: "ALL" });
+  const quem = alvos.map((i) => (eu && i.id === eu.id ? "você" : nomeToken(i))).join(", ");
+  setStatus(max ? `${nome}: +${max} PV atuais e máximos em ${quem}.` : `${nome}: ${valor} PV em ${quem}${emMim && ganho < valor ? ` (em você entraram ${ganho}, até o máximo)` : ""}.`);
+}
+/** Outra ficha curou o meu token. Se o jogador dono da ficha também está na sala, é a extensão dele que aplica, não a do mestre. */
+async function receberCura({ id, ids = [], nome, valor, max, de }) {
+  if (!sheet || !id) return;
+  const eu = await meuToken([]).catch(() => null);
+  if (!eu || !ids.includes(eu.id)) return;
+  if ((await OBR.player.getRole()) === "GM" && (await OBR.party.getPlayers()).some((p) => p.role !== "GM" && p.metadata?.[FICHA_META]?.id === fichaCarregada)) return;
+  const ganho = curarFicha({ id, valor, max });
+  OBR.broadcast.sendMessage(CANAL_CURA, { recebida: id, token: eu.id }, { destination: "ALL" }).catch(() => {});
+  if (ganho === null || de === sheet.name) return;
+  const texto = max ? `${nome} de ${de}: +${max} PV atuais e máximos.` : `${nome} de ${de}: +${ganho} PV${ganho < valor ? ` (de ${valor}, até o máximo)` : ""}.`;
+  setStatus(texto);
+  OBR.notification.show(texto, "SUCCESS").catch(() => {});
+}
+/** Curas que chegaram com a extensão fechada ficam anotadas no token pelo mestre. */
+async function curasPendentes() {
+  const eu = sheet && await meuToken([]).catch(() => null);
+  for (const c of eu?.metadata?.[K_CURAS] || []) await receberCura({ ...c, ids: [eu.id] });
+}
+/** Pergunta curta com botões, no mesmo estilo da escolha de alvos. */
+const escolherOpcao = (titulo, opcoes) => new Promise((resolve) => {
+  const caixa = el("section", { class: "sheet-overlay alvos" });
+  const fechar = (v) => { caixa.remove(); resolve(v); };
+  caixa.append(el("div", { class: "overlay-head" }, el("h2", { text: titulo }), el("button", { class: "chip-btn", text: "Cancelar", onclick: () => fechar(null) })),
+    el("div", { class: "list" }, opcoes.map((x) => el("button", { class: "alvo-opcao", onclick: () => fechar(x) }, el("span", { text: x })))));
+  document.body.append(caixa);
+});
+const somaCura = (partes) => (Array.isArray(partes) ? partes.filter((x) => x.rotulo === "cura").reduce((n, x) => n + x.total, 0) : 0);
+
+/** Magias de cura e suporte, de qualquer classe. Devolve false se a magia não é daqui. */
+async function conjurarSuporte(sp) {
+  const nome = tr(sp.name), nv = sp.level > 0 && !sp.noSlot ? slotPara(sp.level)?.level || sp.level : sp.level;
+  const alcance = [trTexto(sp.range), sp.duration && !/instant/i.test(sp.duration) && trTexto(sp.duration)].filter(Boolean).join(" · ");
+  if (RE_AUXILIO.test(sp.name)) {
+    const mais = 5 * (nv - 1);
+    const alvos = await escolherAliados(`${nome}: em quem?`, 3, `Até 3 criaturas (pode se incluir): +${mais} PV atuais e máximos por 8 horas.`);
+    if (!alvos) return true;
+    await useAndRoll0({ ...sp, damages: [] });
+    await aplicarCura(alvos, { nome, max: mais });
+    return true;
+  }
+  if (RE_RESTAURACAO_MENOR.test(sp.name)) {
+    const alvos = await escolherAliados(`${nome}: em quem?`, 1, "Toque. Acaba com uma condição: cego, surdo, paralisado ou envenenado.");
+    if (!alvos) return true;
+    const tem = (alvos[0]?.metadata?.["mesa-do-mestre/ficha"]?.cond || []).filter((c) => /^(cego|surdo|paralisado|envenenado)$/.test(c));
+    const cond = tem.length > 1 ? await escolherOpcao("Qual condição acaba?", tem) : tem[0];
+    if (cond === null) return true;
+    await useAndRoll0({ ...sp, damages: [] });
+    if (cond) await OBR.broadcast.sendMessage(CANAL_STATUS, { remove: cond, ids: [alvos[0].id], de: sheet?.name || "", magia: nome }, { destination: "ALL" });
+    if (alvos.length) setStatus(cond ? `${nome}: ${nomeToken(alvos[0])} não está mais ${cond}.` : `${nome}: o token de ${nomeToken(alvos[0])} não tem cego, surdo, paralisado nem envenenado marcado.`);
+    return true;
+  }
+  if (RE_BOM_FRUTO.test(sp.name)) {
+    await useAndRoll0({ ...sp, damages: [] });
+    salvarFrutos({ n: 10, ate: Date.now() + 86400000 });
+    setStatus("Bom Fruto: 10 frutos por 24 horas. Entregue pelo cartão 🍓 na aba Combate.");
+    render();
+    return true;
+  }
+  if (RE_SEM_PEGADAS.test(sp.name)) {
+    await useAndRoll0(sp);
+    porBuff("Passos sem Pegadas", 3600, "+10 em Furtividade para você e quem estiver a até 9 m", { conc: true });
+    return true;
+  }
+  if (!ehMagiaDeCura(sp)) return false;
+  const magia = curaNoCirculo(sp, nv), varios = RE_CURA_VARIOS.test(sp.name);
+  const alvos = await escolherAliados(`${nome}: em quem?`, varios ? 6 : 1, alcance);
+  if (!alvos) return true;
+  const valor = somaCura(await useAndRoll0(magia));
+  await aplicarCura(alvos, { nome, valor });
+  if (RE_ESPIRITO_CURADOR.test(sp.name)) {
+    const d = resolverSlot(magia, nv).damages.find((x) => x.notation)?.notation;
+    if (d) porBuff(nome, 60, `cura ${d} em quem entra no espaço dele ou começa o turno ali`, { conc: true, botao: { texto: "Curar", fn: () => curar(nome, d, `${nome}: quem é curado?`) } });
+  }
+  return true;
+}
+const frutos = () => { const f = store.get(FRUTOS_KEY, {})[idFicha()]; return f?.n > 0 && f.ate > Date.now() ? f : null; };
+const salvarFrutos = (f) => store.set(FRUTOS_KEY, { ...store.get(FRUTOS_KEY, {}), [idFicha()]: f || undefined });
+async function darFruto() {
+  const alvos = await escolherAliados("Quem come o fruto?", 1, "Recupera 1 PV e fica alimentado por um dia. Comer é uma ação bônus (ação, na regra de 2014).");
+  const f = frutos();
+  if (!alvos || !f) return;
+  salvarFrutos({ ...f, n: f.n - 1 });
+  brilho("generic.healing.green", alvos[0]);
+  await announce(alvos.length ? `dá um Bom Fruto para ${nomeToken(alvos[0])}` : "usa um Bom Fruto", ["1 PV", `restam ${f.n - 1}`], "");
+  await aplicarCura(alvos, { nome: "Bom Fruto", valor: 1 });
+  render();
+}
+function suporteCard(s) {
+  const f = frutos();
+  if (!f && !s.auxilio) return null;
+  return el("div", { class: "card smite" },
+    f && el("div", { class: "linha" }, el("span", { class: "desc", text: `🍓 Bom Fruto: ${f.n} de 1 PV cada` }), el("button", { class: "use-btn", text: "Dar um fruto", onclick: darFruto })),
+    s.auxilio ? el("div", { class: "linha" }, el("span", { class: "desc", text: `💪 Auxílio: +${s.auxilio} PV máximos, até o descanso longo` }), el("button", { class: "chip-btn", text: "Encerrar", onclick: () => { mudarAuxilio(0); render(); } })) : null);
+}
+/** Magias que a ficha deixa conjurar uma vez por dia sem espaço ("Bom Fruto, uma vez por dia sem gastar espaço"). */
+function garantirMagiasGratis(s, id) {
+  const minusculo = (x) => String(x || "").toLowerCase();
+  const frases = s.features.flatMap((x) => `${x.summary} ${x.description}`.split(/[.;:]\s/)).map(minusculo).filter((x) => /uma vez por dia,? sem gastar espa[cç]o/.test(x) && Number(x.match(/n[ií]vel (\d+)/)?.[1] || 1) <= (s.level || 1));
+  if (!frases.length) return;
+  for (const sp of s.spells) {
+    if (sp.level < 1 || RE_FOGO_FADAS.test(sp.name) || RE_RAIO_GUIA.test(sp.name)) continue;
+    if (frases.some((x) => x.includes(minusculo(tr(sp.name))) || x.includes(minusculo(sp.name)))) recursoLocal(s, id, `gratis:${sp.id}`, `${tr(sp.name)} (sem espaço)`);
+  }
+}
+/** Braçadeiras de Arqueiro: +2 no dano dos arcos, se estão equipadas e a ficha ainda não somou. */
+function garantirBracadeiras(s) {
+  const item = s.items.find((i) => /bracers of archery|bra[cç]adeiras? d[eo] arque/i.test(`${i.nomeBase || ""} ${i.name}`));
+  if (!item?.equipped) return;
+  for (const a of [...s.actions, ...s.items.flatMap((i) => i.actions || [])]) {
+    if (a.bracadeiras || !/long ?bow|short ?bow|arco (longo|curto)/i.test(a.name) || /crossbow/i.test(a.name) || /bra[cç]adeira|bracers/i.test(`${a.summary} ${a.description}`)) continue;
+    const d = a.damages[0], bonus = d?.notation?.match(/^\d*d\d+((?:[+-]\d+)*)$/)?.[1];
+    if (bonus === undefined) continue;
+    const soma = (bonus.match(/[+-]\d+/g) || []).reduce((n, x) => n + Number(x), 0), magico = Number(a.name.match(/\+(\d)/)?.[1] || 0);
+    if (soma >= modDe(s, "dexterity") + magico + 2) continue;
+    const texto = `${d.notation.match(/^\d*d\d+/)[0]}${soma + 2 ? fmtMod(soma + 2) : ""}`;
+    a.damages[0] = { ...d, amount: texto, notation: texto };
+    a.bracadeiras = true;
+  }
+}
 const somaDados = (notacao, n) => String(notacao).replace(/^(\d+)d/, (_, q) => `${Number(q) + n}d`);
 /** Uso sem espaço de magia: Fogo das Fadas da linhagem drow, Raio Guia do Círculo das Estrelas. */
-const usoGratis = (sp) => (RE_FOGO_FADAS.test(sp.name) ? recursoChave(sheet, "drowFaerieFire") : RE_RAIO_GUIA.test(sp.name) ? recursoChave(sheet, "starMap") : null);
+const usoGratis = (sp) => (RE_FOGO_FADAS.test(sp.name) ? recursoChave(sheet, "drowFaerieFire") : RE_RAIO_GUIA.test(sp.name) ? recursoChave(sheet, "starMap") : recursoChave(sheet, `gratis:${sp.id}`) || null);
 /** Magias do bruxo e do druida: devolve false se a magia segue o caminho comum. */
 async function conjurarComMesa(sp) {
   if (magiaPsiquica) sp = { ...sp, damages: sp.damages.map((d) => (d.notation && d.damageType !== "healing" ? { ...d, damageType: "psychic" } : d)) };
   const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
-  const livre = usoGratis(sp);
-  const gratis = !!livre && poolValue(livre) > 0;
-  if (gratis && RE_RAIO_GUIA.test(sp.name)) { changePool(livre, -1); await castSpell({ ...sp, noSlot: true }, true); return true; }
-  const nv = sp.level > 0 && !sp.noSlot ? (gratis ? sp.level : slotPara(sp.level)?.level || sp.level) : sp.level;
+  const nv = sp.level > 0 && !sp.noSlot ? slotPara(sp.level)?.level || sp.level : sp.level;
   if (cfg) {
     const alvos = await escolherAlvos({ titulo: `${cfg.nome}: em quem?`, max: cfg.max(nv), incluirEu: false, vazio: !!cfg.area, dica: `${cfg.dica || cfg.area || ""} O mestre rola a resistência de quem tiver ficha na Mesa.`.trim() });
     if (!alvos) return true; // cancelou: não conjura
     const danosTurno = sp.damages;
     const jaSobe = sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount)); // a própria ficha já conta o círculo do espaço
     let mag = cfg.semDano ? { ...sp, damages: [] } : cfg.sobe && nv > sp.level && !jaSobe ? { ...sp, damages: sp.damages.map((d) => (d.notation ? { ...d, notation: somaDados(d.notation, cfg.sobe * (nv - sp.level)), amount: somaDados(d.notation, cfg.sobe * (nv - sp.level)) } : d)) } : sp;
-    if (gratis) { changePool(livre, -1); mag = { ...mag, noSlot: true }; }
     const danoCheio = mag.damages;
     if (cfg.area && OBR.isAvailable && !alvos.length) mag = { ...mag, damages: [] }; // ninguém na área: só o efeito no mapa
     await useAndRoll0(mag);
@@ -1686,7 +1873,7 @@ async function danoDaMagia(sp) {
   busy = true;
   try {
     const fx = await efeitoDe({ ...sp, duration: "" }, true);
-    await rolarDanos({ ...sp, attackBonus: null }, { isSpell: true, fx });
+    return await rolarDanos({ ...sp, attackBonus: null }, { isSpell: true, fx });
   } finally { busy = false; render(); }
 }
 /** Invisibilidade acaba quando quem está invisível ataca ou conjura. */
@@ -1724,10 +1911,11 @@ async function menteDesperta() {
   render();
 }
 // Magias de fora do combate: ficam só na aba Magias.
-const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm|druidcraft|elementalism|goodberry|purify|create or destroy|locate|find traps|gentle repose|augury|animal messenger|pass without|enhance ability|lesser restoration|darkvision|beast sense|longstrider|jump$|protection from poison)/i;
+const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm|druidcraft|elementalism|purify|create or destroy|locate|find traps|gentle repose|augury|animal messenger|pass without|enhance ability|darkvision|beast sense|longstrider|jump$|protection from poison)/i;
 /** O que a magia faz, em poucas palavras, para a aba Combate. */
 function efeitoCurto(sp) {
-  const cd = `CD ${sp.dc ?? cdMagia()}`, nv = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
+  const livre = usoGratis(sp);
+  const cd = `CD ${sp.dc ?? cdMagia()}`, nv = sp.noSlot || (livre && poolValue(livre) > 0) ? sp.level : slotPara(sp.level)?.level || sp.level;
   const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
   const dano = sp.damages.find((d) => d.notation);
   if (cfg?.sobe && dano) {
@@ -1737,6 +1925,10 @@ function efeitoCurto(sp) {
   if (cfg?.porTurno) return `${cfg.atr[0]} ${cd}: ${dano?.notation || "2d8"} psíquico por turno`;
   if (RE_FOGO_FADAS.test(sp.name)) return `DES ${cd}: vantagem contra o alvo`;
   if (cfg) return `${cfg.atr[0]} ${cd}: ${cfg.falha}`;
+  if (RE_AUXILIO.test(sp.name)) return `+${5 * (nv - 1)} PV atuais e máximos em até 3`;
+  if (RE_RESTAURACAO_MENOR.test(sp.name)) return "Tira cego, surdo, paralisado ou envenenado";
+  if (RE_BOM_FRUTO.test(sp.name)) return "10 frutos de 1 PV cada";
+  if (ehMagiaDeCura(sp)) { const d = curaNoCirculo(sp, nv).damages[0]; return `Cura ${d.notation || d.amount}${RE_CURA_VARIOS.test(sp.name) ? " em até 6" : ""}`; }
   if (/^(hex|bruxaria)$/i.test(sp.name)) return "+1d6 necrótico nos seus ataques";
   if (RE_AGATHYS.test(sp.name)) return `${5 * nv} PV temporários e frio de volta`;
   if (RE_INVISIVEL.test(sp.name)) return "Some até atacar ou conjurar";
@@ -1745,10 +1937,10 @@ function efeitoCurto(sp) {
 }
 /** Magias e poderes para as listas da aba Combate. As magias continuam na aba Magias e gastam o mesmo espaço. */
 function magiasDeCombate(s) {
-  if (!nivelBruxo(s) && !nivelDruida(s)) return {};
+  const todas = nivelBruxo(s) || nivelDruida(s); // nas outras classes, só cura e suporte
   const fera = feraAtual();
   const temPreparada = s.spells.some((x) => x.prepared);
-  const magias = s.spells.filter((x) => x !== golpeCerteiro(s) && !(x.level === 0 && x.attackBonus != null) && (!fera || podeNaForma(s, x)) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
+  const magias = s.spells.filter((x) => (todas || ehSuporte(x)) && x !== golpeCerteiro(s) && !(x.level === 0 && x.attackBonus != null) && (!fera || podeNaForma(s, x)) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
   const tipo = (x) => (/bonus|b[oô]nus/i.test(`${x.castingTime} ${x.actionType}`) ? "bonus" : /reaction|rea[cç]/i.test(`${x.castingTime} ${x.actionType}`) ? "reaction" : "action");
   const cartas = (t) => magias.filter((x) => tipo(x) === t).map((x) => spellCard(x, true));
   const mente = ehGrandeAntigo(s) && entryCard({ key: "b:mente", title: "Mente Desperta", sub: "Telepatia com alguém a até 9 m", use: el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta }) });
@@ -2141,8 +2333,8 @@ async function danoComResistencia(nome, dados, tipo, atr, falha, passa, extra = 
   if (OBR.isAvailable && (await alvosAtuais()).length) await pedirResistencia({ nome, atr: [atr], cd: cdDruida(sheet), falha, passa, ...extra });
 }
 const curar = async (nome, dados, titulo) => {
-  const a = await escolherAlvos({ titulo, max: 1, incluirEu: true });
-  if (a) await danoDaMagia(poder(nome, dados, "healing"));
+  const a = await escolherAliados(titulo);
+  if (a) await aplicarCura(a, { nome, valor: somaCura(await danoDaMagia(poder(nome, dados, "healing"))) });
   return a?.[0] || null;
 };
 
@@ -2267,7 +2459,7 @@ async function balsamo() {
   if (!alvo) return;
   changePool(r, -q);
   await announce("usa o Bálsamo da Corte do Verão", ["Ação bônus", `${q}d6`, `${q} PV temporário${q > 1 ? "s" : ""}`], "");
-  await danoDaMagia(poder("Bálsamo da Corte do Verão", `${q}d6`, "healing"));
+  await aplicarCura(alvo, { nome: "Bálsamo da Corte do Verão", valor: somaCura(await danoDaMagia(poder("Bálsamo da Corte do Verão", `${q}d6`, "healing"))) });
 }
 /** Curou com espaço de magia: o Cálice e o totem do Unicórnio curam mais gente. */
 async function depoisDaCura(sp) {
@@ -2314,25 +2506,29 @@ const RE_GOLPE_CERTEIRO = /^(true strike|golpe certeiro)$/i;
 /** Golpe Certeiro de 2024 (sem concentração): um ataque com a arma. O de 2014 continua como vantagem no próximo ataque. */
 const golpeCerteiro = (s) => s.spells.find((x) => RE_GOLPE_CERTEIRO.test(x.name) && !x.concentration) || null;
 /** O ataque da arma pelo truque: atributo de conjuração no ataque e no dano, e dado radiante extra nos níveis 5, 11 e 17. */
+const RE_GC_PRONTO = /^(true strike|golpe certeiro)\b.*\(/i; // ação já montada na ficha
 function armaCerteira(s, sp, a, radiante = false) {
   const lista = s.spellLists.find((l) => l.name === sp.list && typeof l.attackBonus === "number") || s.spellLists.find((l) => typeof l.attackBonus === "number");
   const conj = typeof sp.dc === "number" ? sp.dc - 8 - profDe(s) : lista ? lista.attackBonus - profDe(s) : Math.max(...["intelligence", "wisdom", "charisma"].map((k) => modDe(s, k)));
-  const dif = conj - modDaArma(a), n = s.level || 1, extra = n >= 17 ? 3 : n >= 11 ? 2 : n >= 5 ? 1 : 0;
+  const pronta = RE_GC_PRONTO.test(a.name); // a ficha já fez a conta com o atributo de conjuração
+  const dif = pronta ? 0 : conj - modDaArma(a), jaTemExtra = pronta && a.damages.length > 1, n = s.level || 1, extra = n >= 17 ? 3 : n >= 11 ? 2 : n >= 5 ? 1 : 0;
   const troca = (d) => {
     const [, dados, bonus] = d.notation.match(/^(\d*d\d+)((?:[+-]\d+)*)$/) || [];
     if (!dados) return d;
     const total = (bonus.match(/[+-]\d+/g) || []).reduce((t, x) => t + Number(x), 0) + dif, texto = `${dados}${total ? fmtMod(total) : ""}`;
     return { ...d, amount: texto, notation: texto, damageType: radiante ? "radiant" : d.damageType };
   };
-  return { ...a, name: `${a.name} (Golpe Certeiro)`, actionType: "attack", attackBonus: a.attackBonus + dif,
-    damages: [...a.damages.map((d, i) => (i === 0 && d.notation ? troca(d) : d)), ...(extra ? [{ amount: `${extra}d6`, notation: `${extra}d6`, damageType: "radiant" }] : [])] };
+  return { ...a, name: pronta ? a.name : `${a.name} (Golpe Certeiro)`, actionType: "attack", attackBonus: a.attackBonus + dif,
+    damages: [...a.damages.map((d, i) => (i === 0 && d.notation ? troca(d) : d)), ...(extra && !jaTemExtra ? [{ amount: `${extra}d6`, notation: `${extra}d6`, damageType: "radiant" }] : [])] };
 }
 function cartasGolpeCerteiro(s, armas) {
   const sp = golpeCerteiro(s);
   if (!sp) return [];
-  return armas.filter((w) => w.attackBonus != null && w.actionType !== "bonus" && !w.psi && !RE_DESARMADO.test(w.name) && w.damages[0]?.notation).map((w) => {
+  const prontas = armas.filter((w) => RE_GC_PRONTO.test(w.name));
+  const armaDe = (nome) => normNome(tr(nome.replace(/.*\((.+)\).*/, "$1"))); // "Golpe Certeiro (Arco Longo)" → arco longo
+  return armas.filter((w) => prontas.includes(w) || !prontas.some((x) => armaDe(x.name) === normNome(tr(w.name)))).filter((w) => w.attackBonus != null && w.actionType !== "bonus" && !w.psi && !RE_DESARMADO.test(w.name) && w.damages[0]?.notation).map((w) => {
     const a = armaCerteira(s, sp, w);
-    return entryCard({ key: `gc:${w.id}`, title: `${tr(sp.name)} (${tr(w.name)})`, tags: [{ text: "Truque", cls: "accent" }],
+    return entryCard({ key: `gc:${w.id}`, title: prontas.includes(w) ? tr(w.name) : `${tr(sp.name)} (${tr(w.name)})`, tags: [{ text: "Truque", cls: "accent" }],
       sub: `${fmtMod(a.attackBonus)} para acertar · ${a.damages.map((d) => `${d.amount} ${damagePt(d.damageType)}`).join(" + ")}`,
       use: el("div", { class: "actions" }, el("button", { class: "use-btn", text: "Usar", onclick: () => useAction(a) }),
         el("button", { class: "chip-btn", text: "Radiante", title: "O dano da arma vira radiante", onclick: () => useAction(armaCerteira(s, sp, w, true)) })),
@@ -2485,10 +2681,13 @@ function lohCard(s) {
     const v = Math.floor(Number(qtd.value));
     if (!v || v < 1) return setStatus("Digite quantos PV da Cura pelas Mãos.", true);
     if (v > poolValue(p)) return setStatus(`Só restam ${poolValue(p)} PV na Cura pelas Mãos.`, true);
+    const alvos = emMim ? [] : await escolherAliados("Cura pelas Mãos: em quem?", 1, "Toque.");
+    if (!alvos) return;
     changePool(p, -v);
     if (emMim) { const hp = mainHp(); if (hp) changePool(hp, Math.min(v, hp.total - poolValue(hp))); }
     await announce("usa Cura pelas Mãos", [emMim ? "em si" : "no alvo tocado"], "");
     await publish({ label: `Cura pelas Mãos (cura)`, total: v, detail: `${v} PV da reserva`, nat: null });
+    await aplicarCura(alvos, { nome: "Cura pelas Mãos", valor: v });
     qtd.value = "";
   };
   const curarMal = async () => {
@@ -2658,7 +2857,7 @@ async function escolherAlvos({ titulo, max = 3, incluirEu = true, dica = "", vaz
             },
           }, i.image?.url ? el("img", { src: i.image.url, alt: "" }) : null, el("span", { text: nomeDe(i) + (eu && i.id === eu.id ? " (você)" : "") }))))
         : el("p", { class: "desc", text: "Nenhum token de personagem na cena." }),
-      el("div", { class: "linha alvos-rodape" }, contador, vazio && el("button", { class: "chip-btn", text: "Ninguém", onclick: () => fechar([]) }), ok));
+      el("div", { class: "linha alvos-rodape" }, contador, vazio && el("button", { class: "chip-btn", text: typeof vazio === "string" ? vazio : "Ninguém", onclick: () => fechar([]) }), ok));
     document.body.append(caixa);
     atualizar();
   });
@@ -2902,7 +3101,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     }
   }
   ultimoAtaque = { acao: a.name, atk: atk?.total ?? null, critico, partes: partes.map((x) => `${x.total} ${x.rotulo}`) };
-  if (!partes.length || (!atk && !danoDeArma && partes.length < 2)) return;
+  if (!partes.length || (!atk && !danoDeArma && partes.length < 2)) return partes;
   const total = partes.reduce((t, x) => t + x.total, 0);
   setStatus("", false, [`${tr(a.name)}: ${a.damages.every((d) => d.damageType === "healing") ? "cura" : "dano"} total `, el("b", { text: String(total) }), partes.length > 1 ? ` (${partes.map((x) => x.total).join(" + ")})` : ""]);
   await publish({
@@ -2911,6 +3110,7 @@ async function rolarDanos(a, { critico = false, isSpell = false, fx = null, atk 
     sub: partes.length > 1 ? partes.map((x) => `${x.total} ${x.rotulo}`).join(" + ") : `${partes[0].total} ${partes[0].rotulo}`,
     total, cura,
   });
+  return partes;
 }
 
 async function aplicarSmite(r, critico, jaAcertou = false) {
@@ -2959,6 +3159,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
     if (b != null) a = { ...a, attackBonus: b };
   }
   busy = true;
+  if (a.livre) changePool(a.livre, -1);
   const warning = spendFor(a);
   if (isSpell && a.concentration) iniciarConcentracao(a);
   try {
@@ -2995,7 +3196,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       critico = r?.nat === 20;
       atk = r;
     }
-    if (!atk) { await rolarDanos(a, { critico, isSpell, fx, magMun }); if (isSpell) await depoisDaCura(a); return; }
+    if (!atk) { const partes = await rolarDanos(a, { critico, isSpell, fx, magMun }); if (isSpell) await depoisDaCura(a); return partes; }
     const res = await resultadoAtaque(atk, critico);
     if (res === "erro") {
       aplicarMaestria(a, false).catch(() => {});
@@ -3091,6 +3292,11 @@ const castSpell = async (sp, direto = false) => {
   if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
   const fera = feraAtual();
   if (fera && !podeNaForma(sheet, sp)) return setStatus(`Você é ${fera.n}: volte ao normal para conjurar ${tr(sp.name)}.`, true);
+  if (!direto && !sp.noSlot) {
+    const livre = usoGratis(sp);
+    if (livre && poolValue(livre) > 0) sp = { ...sp, noSlot: true, livre }; // gasta em useAndRoll, para não perder o uso se cancelar
+  }
+  if (!direto && (await conjurarSuporte(sp))) return;
   if (!direto && (nivelBruxo(sheet) || nivelDruida(sheet)) && (await conjurarComMesa(sp))) return;
   if (RE_GOLPE_CERTEIRO.test(sp.name) && !sp.concentration) { tab = "acoes"; render(); return setStatus("Golpe Certeiro: escolha a arma em Armas e ataques."); }
   if (nivelDruida(sheet) && RE_BORDAO_MISTICO.test(sp.name)) {
@@ -3531,6 +3737,8 @@ const pocoes = (s) => (s?.items || []).filter((i) => i.id && pocaoDe(i));
 async function usarPocao(it, emMim) {
   if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
   const [, dados, nome] = pocaoDe(it);
+  const alvos = emMim ? [] : await escolherAliados(`${nome}: quem bebe?`);
+  if (!alvos) return;
   const antes = qtd(it);
   if (antes <= 0) return setStatus(`Sem ${nome} no inventário.`, true);
   busy = true;
@@ -3544,7 +3752,8 @@ async function usarPocao(it, emMim) {
         const ganho = Math.min(o.total, hp.total - poolValue(hp));
         changePool(hp, ganho);
         setStatus(`${nome}: +${o.total} PV${ganho < o.total ? ` (${ganho} até o máximo)` : ""}. Restam ${antes - 1}.`);
-      } else setStatus(`${nome}: ${o.total} PV para quem bebeu (aplique na ficha dele). Restam ${antes - 1}.`);
+      } else if (alvos.length) await aplicarCura(alvos, { nome, valor: o.total });
+      else setStatus(`${nome}: ${o.total} PV para quem bebeu (aplique na ficha dele). Restam ${antes - 1}.`);
       await publish({ kind: "resultado", res: "dano", label: `${nome}${emMim ? "" : " (para um aliado)"}`, sub: `${o.total} cura`, total: o.total, cura: true });
     }
   } finally { busy = false; render(); }
@@ -3560,7 +3769,7 @@ function pocoesCard(s) {
       return el("div", { class: "linha" },
         el("span", { class: "desc", text: `${nome} ×${n} · ${dados} PV` }),
         el("button", { class: "use-btn", text: "Beber", disabled: n <= 0, onclick: () => usarPocao(it, true) }),
-        el("button", { class: "chip-btn", text: "Dar", title: "Rola a cura para um aliado (ele aplica na ficha dele)", disabled: n <= 0, onclick: () => usarPocao(it, false) }));
+        el("button", { class: "chip-btn", text: "Dar", title: "Escolhe o aliado, rola a cura e soma na vida dele", disabled: n <= 0, onclick: () => usarPocao(it, false) }));
     }),
     el("p", { class: "note small", text: "Beber ou dar uma poção é uma ação bônus (regra de 2024). Desconta do inventário sozinho." }));
 }
@@ -3920,6 +4129,9 @@ async function loadSheet({ silent = false } = {}) {
     garantirPsi(sheet, id);
     garantirPoderes(sheet, id);
     garantirDruida(sheet, id);
+    garantirMagiasGratis(sheet, id);
+    garantirBracadeiras(sheet);
+    garantirAuxilio(sheet, id);
     lerEco().catch(() => {});
     aplicarHexWarrior(sheet);
     gravarCaNoToken().catch(() => {});
@@ -3927,6 +4139,7 @@ async function loadSheet({ silent = false } = {}) {
     pruneOverrides(sheet);
     conferirXpDaSala(id, sheet.xp);
     avisarFicha();
+    curasPendentes().catch(() => {});
     aplicarMoedasDaSala().catch(() => {});
     render();
     if (!silent) setStatus("");
@@ -4124,6 +4337,7 @@ if (OBR.isAvailable) {
     OBR.theme.onChange(applyTheme);
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));
     OBR.broadcast.onMessage(CANAL_BUFF, (event) => receberBuff(event.data || {}));
+    OBR.broadcast.onMessage(CANAL_CURA, (event) => receberCura(event.data || {}).catch(() => {}));
     const papel = (role) => { const mestre = role === "GM"; $("openPremios").hidden = !mestre; if (!mestre) $("premios").hidden = true; };
     papel(await OBR.player.getRole());
     OBR.player.onChange((p) => papel(p.role));
@@ -4141,6 +4355,7 @@ if (OBR.isAvailable) {
     OBR.scene.items.onChange(async (itens) => {
       if (!sheet) return;
       lerEco(itens).catch(() => {});
+      if (itens.some((i) => i.metadata?.[K_CURAS]?.length)) curasPendentes().catch(() => {});
       const sig = JSON.stringify(await statusDoToken());
       if (sig !== assinaturaStatus) { assinaturaStatus = sig; if (tab === "acoes") render(); }
     });

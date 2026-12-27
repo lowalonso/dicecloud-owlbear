@@ -1,10 +1,10 @@
 // Aba Jornada: viagem, perseguição drow e loucura; guarda também a lista de companheiros da aba NPCs. Tudo salvo nos metadados da sala e mostrado só ao mestre.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { cartaoNuvem, nuvemTranquila } from "./nuvem-painel.js?v=2.3.3";
+import { cartaoNuvem, nuvemTranquila } from "./nuvem-painel.js?v=2.4.0";
 import {
   CHAVES_JORNADA as K, AGUA_DIA, COMIDA_DIA, COMPANHEIROS_INICIAIS, LOUCURA, PERS_INICIO, PERS_MOTIVOS, PERS_TEXTO, RITMOS,
   anotar, efeitoLoucura, mudarNivel, passarDia, proximoNivelLoucura,
-} from "./campanha.js?v=2.3.3";
+} from "./campanha.js?v=2.4.0";
 
 const PADRAO = {
   viagem: { dia: 0, km: 0, ritmo: "normal", comida: 0, agua: 0, pjs: 4 },
