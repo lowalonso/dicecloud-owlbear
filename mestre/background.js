@@ -6,12 +6,12 @@
 // - iniciativa rolada na ficha do DiceCloud entra sozinha no combate.
 import OBR, { buildShape, buildText } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
-  ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe,
+  ID, K_COMBATE, K_FOCO, CANAL_ROLAGENS, CANAL_AVISO, EMOJI_COND, combateVazio, fichaDe, aplicarPV,
   ordenar, mudarCombate, novaChave, norm, adicionarAoCombate, K_PENDENTE, FERRAMENTA, MODO_FERRAMENTA, criarMarcadorEm,
   K_FICHA, todosMonstros, tokensSalvos, salvarToken, monstroPorId, bonusSalv, setFicha, tirarFichaDeMonstro,
-} from "./comum.js?v=2.2.2";
-import { iniciarDados, rolarD20 } from "./dados.js?v=2.2.2";
-import { tamanhoToken } from "../embers.js?v=2.2.2";
+} from "./comum.js?v=2.3.0";
+import { iniciarDados, rolarD20 } from "./dados.js?v=2.3.0";
+import { tamanhoToken } from "../embers.js?v=2.3.0";
 
 const LOCAL = `${ID}/local`;
 const AQUI = (arq) => new URL(arq, location.href).href;
@@ -124,7 +124,7 @@ function criarMenus() {
   OBR.contextMenu.create({
     id: `${ID}/vida`,
     icons: [{ icon: AQUI("./icones/coracao.svg"), label: "Vida e condições", filter: { ...so, max: 6 } }],
-    embed: { url: AQUI("./menu.html?v=2.2.2"), height: 128 },
+    embed: { url: AQUI("./menu.html?v=2.3.0"), height: 128 },
   });
   OBR.contextMenu.create({
     id: `${ID}/combate`,
@@ -266,6 +266,52 @@ async function pedidoResistencia({ acao, cd, atr = ["SAB"], cond, conds = [], fa
   OBR.broadcast.sendMessage(CANAL_AVISO, { texto }, { destination: "REMOTE" });
 }
 
+// ---------- Cura vinda da ficha do DiceCloud ----------
+// Token com vida na Mesa (NPC, companheiro): soma aqui. Token de jogador: a extensão dele soma na ficha; se ela estiver
+// fechada, a cura fica anotada no token até ele abrir. O id evita somar duas vezes.
+const CANAL_CURA = "dicecloud-roller/cura";
+const K_CURAS = "dicecloud-roller/curas";
+const curasRecebidas = new Set();
+async function pedidoCura({ id, ids = [], nome = "Cura", valor = 0, max = 0, de, recebida, token }) {
+  if (papel !== "GM") return;
+  if (recebida) {
+    curasRecebidas.add(`${recebida}:${token}`);
+    const [it] = await OBR.scene.items.getItems([token]);
+    if (it?.metadata?.[K_CURAS]?.some((c) => c.id === recebida)) await tirarCura(token, recebida);
+    return;
+  }
+  if (!id || !ids.length || !(valor > 0 || max > 0) || !(await souOMestreDaVez())) return;
+  const itens = await OBR.scene.items.getItems(ids);
+  const comVida = itens.filter((it) => fichaDe(it)?.max), linhas = [];
+  await setFicha(comVida.map((it) => it.id), (x, it) => {
+    if (x.curas?.includes(id)) return x;
+    const mais = Math.max(0, max - (x.auxilio || 0)); // Auxílio não acumula: vale o maior
+    let r = { ...x, curas: [...(x.curas || []), id].slice(-5) };
+    if (mais) r = { ...r, auxilio: max, max: x.max + mais, pv: (x.pv ?? 0) + mais };
+    if (valor > 0) r = aplicarPV(r, -valor);
+    linhas.push(`${(it.text?.plainText || "").trim() || x.n || it.name}: ${x.pv ?? 0} → ${r.pv}/${r.max} PV`);
+    return r;
+  });
+  const deJogador = itens.filter((it) => !comVida.includes(it) && ehTokenDeJogador(it));
+  const semVida = itens.filter((it) => !comVida.includes(it) && !deJogador.includes(it)).map((it) => `${(it.text?.plainText || "").trim() || it.name}: sem vida na Mesa`);
+  const texto = [...linhas, ...semVida].join(" · ");
+  if (texto) OBR.notification.show(`${nome}${de ? ` de ${de}` : ""} (${max ? `+${max} PV máximos` : `${valor} PV`}): ${texto}`, "INFO");
+  for (const it of deJogador) {
+    await new Promise((r) => setTimeout(r, 1500)); // a extensão do jogador costuma responder antes
+    if (curasRecebidas.has(`${id}:${it.id}`)) continue;
+    await OBR.scene.items.updateItems([it.id], (its) => {
+      for (const x of its) if (!x.metadata[K_CURAS]?.some((c) => c.id === id)) x.metadata[K_CURAS] = [...(x.metadata[K_CURAS] || []), { id, nome, valor, max, de }].slice(-8);
+    });
+    if (curasRecebidas.has(`${id}:${it.id}`)) await tirarCura(it.id, id);
+  }
+}
+const tirarCura = (token, id) => OBR.scene.items.updateItems([token], (its) => {
+  for (const x of its) {
+    const resta = (x.metadata[K_CURAS] || []).filter((c) => c.id !== id);
+    if (resta.length) x.metadata[K_CURAS] = resta; else delete x.metadata[K_CURAS];
+  }
+});
+
 OBR.onReady(async () => {
   [papel, eu] = await Promise.all([OBR.player.getRole(), OBR.player.getId()]);
   OBR.player.onChange(async (p) => {
@@ -302,6 +348,7 @@ OBR.onReady(async () => {
     if (!silencioso) OBR.notification.show(`${magia || add}${de ? ` de ${de}` : ""}: status "${add}" em ${ids.length} token${ids.length > 1 ? "s" : ""}. Tire pelo menu do token quando acabar.`, "INFO");
   });
   OBR.broadcast.onMessage(CANAL_RESISTENCIA, (e) => pedidoResistencia(e.data || {}).catch((err) => console.warn("[Mesa] resistência", err)));
+  OBR.broadcast.onMessage(CANAL_CURA, (e) => pedidoCura(e.data || {}).catch((err) => console.warn("[Mesa] cura", err)));
   OBR.broadcast.onMessage(CANAL_AVISO, (e) => {
     const { texto, para, tipo } = e.data || {};
     if (!texto) return;

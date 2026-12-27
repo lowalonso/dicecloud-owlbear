@@ -7,14 +7,14 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, tokenDoCompanheiro, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.3.3";
-import { paragrafoPt } from "../pt.js?v=2.3.3";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.3.3";
-import { lerFicha } from "../mestre/parser.js?v=2.3.3";
-import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.3.3";
-import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.3.3";
-import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.3.3";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.3.3";
+} from "./comum.js?v=2.4.0";
+import { paragrafoPt } from "../pt.js?v=2.4.0";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.4.0";
+import { lerFicha } from "../mestre/parser.js?v=2.4.0";
+import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.4.0";
+import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.4.0";
+import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.4.0";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.4.0";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
