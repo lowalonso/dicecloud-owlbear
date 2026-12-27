@@ -7,14 +7,14 @@ import {
   tokensSalvos, salvarToken, porTokens, CANAL_ROLAGENS, CANAL_AVISO, ATRS, CONDICOES, EMOJI_COND,
   norm, modDe, fmtMod, ndTexto, todosMonstros, monstroPorId, meusMonstros, salvarMeus, bonusSalv,
   fichaDe, setFicha, nomeDoItem, aplicarPV, tokenDoCompanheiro, combateVazio, lerCombate, mudarCombate, ordenar, novaChave, adicionarAoCombate,
-} from "./comum.js?v=2.4.0";
-import { paragrafoPt } from "../pt.js?v=2.4.0";
-import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.4.0";
-import { lerFicha } from "../mestre/parser.js?v=2.4.0";
-import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.4.0";
-import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.4.0";
-import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.4.0";
-import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.4.0";
+} from "./comum.js?v=2.4.1";
+import { paragrafoPt } from "../pt.js?v=2.4.1";
+import { iniciarDados, aoRolar, rolar, rolarD20, dobrarDados, media, rolarLocal, temDicePlus, limpar } from "./dados.js?v=2.4.1";
+import { lerFicha } from "../mestre/parser.js?v=2.4.1";
+import { FORA_DO_SRD, EXPANDED, entraNaIniciativa } from "./campanha.js?v=2.4.1";
+import { companheiros, iniciarJornada, lerJornada, vistaJornada } from "./jornada.js?v=2.4.1";
+import { botaoIniciativaDoGrupo, fecharFichaNPC, iniciarNPCs, vidaDoCompanheiro, vistaNPCs } from "./npcs.js?v=2.4.1";
+import { receitaPara, instrucoes, instrucoesResultado, enviar, embersAtivo, setEmbersAtivo, tamanhoToken } from "../embers.js?v=2.4.1";
 
 const $ = (id) => document.getElementById(id);
 const PREF = `${ID}/prefs`;
@@ -513,14 +513,21 @@ function vistaBestiario() {
   const lista = el("div", { class: "lista-monstros" });
   const desenharLista = () => {
     const q = norm(filtro.busca);
-    let ms = monstros.filter((m) => filtro.grupo === "todos" || (filtro.grupo === "meus" ? m.meu : m.camp || m.meu));
-    if (q) ms = ms.filter((m) => norm(m.n).includes(q) || norm(m.en).includes(q) || m.ap?.some((a) => norm(a).includes(q)) || norm(m.tipo).includes(q));
-    ms.sort((a, b) => a.n.localeCompare(b.n, "pt"));
-    trocar(lista, ...ms.slice(0, 120).map((m) => el("button", { class: "monstro", onclick: () => { aberto = { monstro: m, itemId: null }; render(); } },
+    const achados = q ? monstros.filter((m) => norm(m.n).includes(q) || norm(m.en).includes(q) || m.ap?.some((a) => norm(a).includes(q)) || norm(m.tipo).includes(q)) : [...monstros];
+    achados.sort((a, b) => a.n.localeCompare(b.n, "pt"));
+    const noFiltro = (m) => filtro.grupo === "todos" || (filtro.grupo === "meus" ? m.meu : m.camp || m.meu);
+    const ms = achados.filter(noFiltro);
+    const fora = q ? achados.filter((m) => !noFiltro(m)) : []; // buscou pelo nome: mostra também o que o filtro esconde
+    const linha = (m) => el("button", { class: "monstro", onclick: () => { aberto = { monstro: m, itemId: null }; render(); } },
       el("div", {}, el("b", { text: m.n }), m.en && m.en !== m.n ? el("small", { text: ` ${m.en}` }) : null, m.meu ? el("span", { class: "tag", text: "meu" }) : null),
-      el("span", { class: "nd", text: `ND ${ndTexto(m.nd)}` }))),
-    ms.length > 120 ? el("p", { class: "nota", text: `Mais ${ms.length - 120}… refine a busca.` }) : null,
-    !ms.length ? el("p", { class: "nota", text: "Nada encontrado." }) : null);
+      el("span", { class: "nd", text: `ND ${ndTexto(m.nd)}` }));
+    const LIMITE = 120, LIMITE_FORA = 40;
+    trocar(lista, ...ms.slice(0, LIMITE).map(linha),
+      ms.length > LIMITE ? el("p", { class: "nota", text: `Mais ${ms.length - LIMITE}… refine a busca.` }) : null,
+      fora.length ? el("p", { class: "nota", text: `${ms.length ? "Também" : "Nada neste filtro, mas"} há ${fora.length} em “Todos”:` }) : null,
+      ...fora.slice(0, LIMITE_FORA).map(linha),
+      fora.length > LIMITE_FORA ? el("p", { class: "nota", text: `Mais ${fora.length - LIMITE_FORA}… refine a busca.` }) : null,
+      !ms.length && !fora.length ? el("p", { class: "nota", text: "Nada encontrado." }) : null);
   };
   desenharLista();
   out.push(el("div", { class: "linha" }, busca), grupos,
