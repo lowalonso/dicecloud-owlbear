@@ -105,7 +105,9 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 - O eco some sozinho com 0 PV, se o guerreiro cair ou ficar incapacitado, ou se terminar o turno a mais de 9 m (no combate da Mesa do Mestre).
 - Jogador sem permissão para criar ou mover tokens: a extensão pede ao mestre, que precisa estar na sala.
 
-## Lâmina da Alma (ladino, regra de 2024)
+## Ladino e Lâmina da Alma (regra de 2024)
+
+Todo ladino tem Ação Ardilosa (nível 2) e golpe desarmado, e Mira Firme se a ficha citar. O resto é da Lâmina da Alma.
 
 - **Lâminas psíquicas** (1d6 e, na ação bônus, 1d4) com Vex e Ataque Furtivo. O Embers corta de perto e arremessa de longe.
 - Nome próprio: se o jogador trocar o título em negrito das lâminas no texto da subclasse, a extensão usa esse nome. Com "cartas" ou "baralho", o Embers arremessa.
@@ -118,7 +120,9 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 - **Maestria**: as escolhas anotadas pelo criador ("Tipos escolhidos") valem mesmo sem a arma no inventário.
 - O que a ficha não tiver (dados, lâminas, ações) a extensão completa com contadores locais.
 
-## Grande Antigo (bruxo, regra de 2024)
+## Bruxo
+
+Vale para todo bruxo; Mente Desperta e Magias Psíquicas são só do Grande Antigo (2024).
 
 - Cartão com os espaços de pacto, Astúcia Mágica, Pérola do Poder (se tiver o item), Mente Desperta e a troca de dano das Magias Psíquicas.
 - As magias de combate aparecem também na aba Combate, em Ações e Ações bônus, com o efeito resumido. Gastam o mesmo espaço da aba Magias.
@@ -127,7 +131,9 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 - Invisibilidade põe o status no token, dá vantagem ao ataque e acaba sozinha. Armadura de Agathys devolve o frio com um botão.
 - Rajada Agonizante e Rajada Repulsiva são lidas das características da ficha; o Carisma só entra se o dano ainda não tiver o bônus.
 
-## Mestre Bêbado (monge, regra de 2024)
+## Monge
+
+Vale para todo monge; a Técnica Bêbada é só do Mestre Bêbado. Ficha com pontos de ki segue a regra de 2014, com foco, a de 2024. Ação que a ficha já traz não se repete.
 
 - Cartão com os pontos de foco. Em Ações bônus: Rajada de Golpes (golpe a golpe, com a Técnica Bêbada), Defesa Paciente, Passo do Vento e soco extra. Em Reações: Defletir Ataques e Devolver o ataque.
 - Metabolismo Sobrenatural enche o foco e cura.
