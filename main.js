@@ -2,11 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.4.2";
-import { createSync } from "./ddp.js?v=2.4.2";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.4.2";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.4.2";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.4.2";
+} from "./dicecloud.js?v=2.5.0";
+import { createSync } from "./ddp.js?v=2.5.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.5.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.5.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.5.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -566,12 +566,13 @@ function tabAcoes(s) {
     body: [lamina.summary && paragrafoPt(lamina.summary), lamina.description && paragrafoPt(lamina.description)],
   }));
   // Bruxo do Grande Antigo: os truques de ataque são a arma principal e vêm antes.
-  const truques = ehGrandeAntigo(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null) : [];
+  const truques = nivelBruxo(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null) : [];
   if (weapons.length || truques.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), weapons.map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
-  const extras = ehGrandeAntigo(s) ? bruxoAcoes(s) : mongeAcoes(s);
-  for (const tipo of Object.keys(extras)) if (!byType.has(tipo)) byType.set(tipo, []);
+  const extras = {};
+  for (const grupo of [mongeAcoes(s), bruxoAcoes(s)]) for (const [tipo, cartas] of Object.entries(grupo)) extras[tipo] = [...(extras[tipo] || []), ...cartas];
+  for (const tipo of Object.keys(extras)) if (extras[tipo].length && !byType.has(tipo)) byType.set(tipo, []);
   const order = ["action", "bonus", "reaction", "free", "long"];
   for (const type of [...byType.keys()].sort((x, y) => order.indexOf(x) - order.indexOf(y))) {
     const title = { action: "Ações", bonus: "Ações bônus", reaction: "Reações", free: "Livres", long: "Ações longas" }[type] || "Outras ações";
@@ -1364,24 +1365,29 @@ function dadosPsi(s) {
   const [dado, total] = n >= 17 ? ["d12", 12] : n >= 13 ? ["d10", 10] : n >= 11 ? ["d10", 8] : n >= 9 ? ["d8", 8] : n >= 5 ? ["d8", 6] : ["d6", 4];
   return { dado, total };
 }
-/** Completa o que a ficha não tiver: os dados, o 1º sussurro grátis e as duas lâminas. */
-function garantirPsi(s, id) {
-  if (!ehLaminaDaAlma(s)) return;
-  const local = (chave, name, total) => s.resources.push({ id: `local-${chave}-${id}`, key: chave, name, total, damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
-  if (!recursoPsi(s)) local("psionicEnergyDice", "Psionic Energy Dice", dadosPsi(s).total);
-  if (!recursoSussurro(s)) local("psychicWhispersFree", "Psychic Whispers (free)", 1);
+/** Todo ladino: Ação Ardilosa (nível 2), Mira Firme se a ficha citar, e golpe desarmado. */
+function garantirLadino(s, id) {
+  if (!nivelLadino(s)) return;
   // Ação Ardilosa e Mira Firme às vezes vêm só como texto (fichas do criador): viram ações.
-  const acaoLocal = (re, chave, name) => {
+  const acaoLocal = (re, chave, name, sempre = false) => {
     const f = s.features.find((x) => re.test(x.name));
-    if (f && !s.actions.some((x) => re.test(x.name))) s.actions.push({ id: `local-${chave}-${id}`, usesUsed: 0, reset: "", consumes: [], name, actionType: "bonus", summary: f.summary, description: f.description, usesTotal: 0, attackBonus: null, damages: [] });
+    if ((f || sempre) && !s.actions.some((x) => re.test(x.name))) s.actions.push({ id: `local-${chave}-${id}`, usesUsed: 0, reset: "", consumes: [], name, actionType: "bonus", summary: f?.summary || "", description: f?.description || "", usesTotal: 0, attackBonus: null, damages: [] });
   };
-  acaoLocal(RE_ARDILOSA, "ardilosa", "Cunning Action");
+  acaoLocal(RE_ARDILOSA, "ardilosa", "Cunning Action", nivelLadino(s) >= 2);
   acaoLocal(RE_MIRA, "mira", "Steady Aim");
   if (!s.actions.some((a) => RE_DESARMADO.test(a.name))) {
     const forca = modDe(s, "strength"), dano = Math.max(0, 1 + forca);
     s.actions.push({ id: `local-desarmado-${id}`, usesUsed: 0, reset: "", consumes: [], name: "Unarmed Strike", actionType: "attack", summary: `Dano fixo de 1 + Força. No lugar do dano, pode agarrar ou empurrar: o alvo resiste com Força ou Destreza, CD ${8 + forca + profDe(s)}.`, description: "", usesTotal: 0, semFurtivo: true,
       attackBonus: forca + profDe(s), damages: [{ amount: String(dano), notation: null, fixo: dano, damageType: "bludgeoning" }] });
   }
+}
+/** Completa o que a ficha não tiver: os dados, o 1º sussurro grátis e as duas lâminas. */
+function garantirPsi(s, id) {
+  garantirLadino(s, id);
+  if (!ehLaminaDaAlma(s)) return;
+  const local = (chave, name, total) => s.resources.push({ id: `local-${chave}-${id}`, key: chave, name, total, damage: 0, reset: "longRest", ignoreUpper: false, ignoreLower: false, local: true });
+  if (!recursoPsi(s)) local("psionicEnergyDice", "Psionic Energy Dice", dadosPsi(s).total);
+  if (!recursoSussurro(s)) local("psychicWhispersFree", "Psychic Whispers (free)", 1);
   const proprio = nomeDasLaminas(s);
   const nomeDe = (bonus) => (proprio ? `${proprio}${bonus ? " (ação bônus)" : ""}` : bonus ? "Psychic Blade (second blade)" : "Psychic Blade");
   for (const a of s.actions) {
@@ -1500,10 +1506,10 @@ function surpresaCard(s) {
 // ---------- Grande Antigo (bruxo, 2024): magias com resistência, pacto, Mente Desperta e Magias Psíquicas ----------
 const nivelBruxo = (s) => s?.classes.find((c) => /warlock|bruxo/i.test(c.name))?.level || 0;
 const ehGrandeAntigo = (s) => nivelBruxo(s) >= 3 && [...s.features, ...s.classes].some((x) => /great old one|grande antigo/i.test(x.name || ""));
-const temInvocacao = (s, re) => ehGrandeAntigo(s) && s.features.some((f) => re.test(f.name || "") || /invoca[cç]/i.test(f.name || "") && re.test(`${f.summary} ${f.description}`));
+const temInvocacao = (s, re) => nivelBruxo(s) > 0 && s.features.some((f) => re.test(f.name || "") || /invoca[cç]/i.test(f.name || "") && re.test(`${f.summary} ${f.description}`));
 const RE_AGONIZANTE = /agonizing blast|rajada agonizante/i, RE_REPULSIVA = /repelling blast|rajada repulsiva/i;
 const RE_RAJADA_MISTICA = /^(eldritch blast|rajada m[ií]stica)$/i;
-const espacoDePacto = (s) => s.spellSlots.find((x) => /pact|pacto/i.test(`${x.key} ${x.name}`)) || s.spellSlots[0] || null;
+const espacoDePacto = (s) => s.spellSlots.find((x) => /pact|pacto/i.test(`${x.key} ${x.name}`)) || (s.classes.length === 1 && s.spellSlots[0]) || null;
 const recursoChave = (s, chave) => s?.resources.find((r) => r.key === chave) || null;
 let magiaPsiquica = false; // Magias Psíquicas: troca o tipo do dano das magias para psíquico
 function recursoLocal(s, id, chave, name, reset = "longRest", total = 1) {
@@ -1513,16 +1519,25 @@ function recursoLocal(s, id, chave, name, reset = "longRest", total = 1) {
 function garantirPoderes(s, id) {
   if (temTraco(s, /^resist[eê]ncia implac[aá]vel$/i) && !s.resources.some((x) => /relentless endurance|resist[eê]ncia implac[aá]vel/i.test(x.name))) recursoLocal(s, id, "relentlessEndurance", "Relentless Endurance");
   if (temTraco(s, /^linhagem: drow$/i) && s.spells.some((x) => RE_FOGO_FADAS.test(x.name))) recursoLocal(s, id, "drowFaerieFire", "Fogo das Fadas (linhagem)");
-  if (ehGrandeAntigo(s)) {
+  if (nivelBruxo(s)) {
     if (s.items.some((i) => RE_PEROLA.test(i.name))) recursoLocal(s, id, "pearlOfPower", "Pérola do Poder");
     const car = modDe(s, "charisma");
     if (temInvocacao(s, RE_AGONIZANTE) && car > 0) for (const sp of s.spells) {
       if (!RE_RAJADA_MISTICA.test(sp.name)) continue;
       // Só soma se a ficha ainda não trouxe o bônus.
-      sp.damages = sp.damages.map((d) => (/^\d*d\d+$/.test(d.notation || "") ? { ...d, amount: `${d.notation}+${car}`, notation: `${d.notation}+${car}` } : d));
+      sp.damages = sp.damages.map((d) => {
+        // Vários raios num dado só (2d10): o Carisma entra em cada um.
+        const q = d.notation?.match(/^(\d+)d\d+$/)?.[1];
+        return q ? { ...d, amount: `${d.notation}+${car * q}`, notation: `${d.notation}+${car * q}` } : d;
+      });
     }
   }
-  if (ehMestreBebado(s) && !s.actions.some((a) => /dagger|adaga/i.test(a.name)) && s.items.some((i) => /dagger|adaga/i.test(i.name))) {
+  if (nivelMonge(s) && !s.actions.some((a) => a.attackBonus != null && RE_DESARMADO.test(a.name))) {
+    const mod = Math.max(modDe(s, "strength"), modDe(s, "dexterity")), dano = `1${dadoMarcial(s)}${mod ? (mod > 0 ? `+${mod}` : mod) : ""}`;
+    s.actions.push({ id: `local-soco-${id}`, usesUsed: 0, reset: "", consumes: [], name: "Unarmed Strike", actionType: "attack", summary: "", description: "", usesTotal: 0,
+      attackBonus: mod + profDe(s), damages: [{ amount: dano, notation: dano, damageType: "bludgeoning" }] });
+  }
+  if (nivelMonge(s) && !s.actions.some((a) => /dagger|adaga/i.test(a.name)) && s.items.some((i) => /dagger|adaga/i.test(i.name) && !i.actions.length)) {
     const mod = Math.max(modDe(s, "strength"), modDe(s, "dexterity")), dano = `1${dadoMarcial(s)}${mod ? (mod > 0 ? `+${mod}` : mod) : ""}`;
     s.actions.push({ id: `local-adaga-${id}`, usesUsed: 0, reset: "", consumes: [], name: "Dagger", actionType: "attack", summary: "Arma de monge. De perto ou arremessada: 6 m, ou 18 m com desvantagem.", description: "", usesTotal: 0,
       attackBonus: mod + profDe(s), damages: [{ amount: dano, notation: dano, damageType: "piercing" }] });
@@ -1539,8 +1554,8 @@ const MAGIAS_SALVA = [
   { re: RE_FOGO_FADAS, nome: "Fogo das Fadas", atr: ["DES"], max: () => 12, cond: "fogo das fadas", falha: "brilha: ataques contra ele têm vantagem", passa: "nada acontece", dica: "Marque quem está no cubo de 6 m." },
 ];
 const somaDados = (notacao, n) => String(notacao).replace(/^(\d+)d/, (_, q) => `${Number(q) + n}d`);
-/** Magias do Grande Antigo: devolve false se a magia segue o caminho comum. */
-async function conjurarGrandeAntigo(sp) {
+/** Magias do bruxo: devolve false se a magia segue o caminho comum. */
+async function conjurarBruxo(sp) {
   if (magiaPsiquica) sp = { ...sp, damages: sp.damages.map((d) => (d.notation && d.damageType !== "healing" ? { ...d, damageType: "psychic" } : d)) };
   const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
   const livre = RE_FOGO_FADAS.test(sp.name) && recursoChave(sheet, "drowFaerieFire");
@@ -1673,7 +1688,7 @@ async function menteDesperta() {
 const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm)/i;
 /** O que a magia faz, em poucas palavras, para a aba Combate. */
 function efeitoCurto(sp) {
-  const cd = `CD ${cdMagia()}`, nv = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
+  const cd = `CD ${sp.dc ?? cdMagia()}`, nv = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
   const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
   const dano = sp.damages.find((d) => d.notation);
   if (cfg?.sobe && dano) {
@@ -1691,20 +1706,20 @@ function efeitoCurto(sp) {
 }
 /** Magias e poderes para as listas da aba Combate. As magias continuam na aba Magias e gastam o mesmo espaço. */
 function bruxoAcoes(s) {
+  if (!nivelBruxo(s)) return {};
   const temPreparada = s.spells.some((x) => x.prepared);
   const magias = s.spells.filter((x) => !(x.level === 0 && x.attackBonus != null) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
   const tipo = (x) => (/bonus|b[oô]nus/i.test(`${x.castingTime} ${x.actionType}`) ? "bonus" : /reaction|rea[cç]/i.test(`${x.castingTime} ${x.actionType}`) ? "reaction" : "action");
   const cartas = (t) => magias.filter((x) => tipo(x) === t).map((x) => spellCard(x, true));
-  const reacoes = cartas("reaction"), acoes = cartas("action");
-  return {
-    ...(acoes.length && { action: acoes }),
-    bonus: [...cartas("bonus"), entryCard({ key: "b:mente", title: "Mente Desperta", sub: "Telepatia com alguém a até 9 m", use: el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta }) })],
-    ...(reacoes.length && { reaction: reacoes }),
-  };
+  const mente = ehGrandeAntigo(s) && entryCard({ key: "b:mente", title: "Mente Desperta", sub: "Telepatia com alguém a até 9 m", use: el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta }) });
+  const grupos = { action: cartas("action"), bonus: [...cartas("bonus"), mente].filter(Boolean), reaction: cartas("reaction") };
+  return Object.fromEntries(Object.entries(grupos).filter(([, x]) => x.length));
 }
 function bruxoCard(s, naAbaMagias = false) {
-  if (!ehGrandeAntigo(s)) return null;
+  if (!nivelBruxo(s)) return null;
+  const antigo = ehGrandeAntigo(s);
   const pacto = espacoDePacto(s), ast = recursoChave(s, "magicalCunning"), per = recursoChave(s, "pearlOfPower");
+  if (!pacto && !ast && !per && !antigo) return null;
   const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
   const cheio = !pacto || poolDamage(pacto) <= 0;
   const botao = (r, fn) => el("button", { class: "use-btn", text: "Usar", disabled: poolValue(r) <= 0 || cheio, onclick: fn });
@@ -1712,34 +1727,39 @@ function bruxoCard(s, naAbaMagias = false) {
     pacto && el("div", { class: "pool" }, el("div", { class: "name" }, `🐙 Espaços de pacto (${pacto.level}º círculo)`, el("small", { text: "voltam no descanso curto" })), counterFor(pacto, "Espaços de pacto")),
     ast && linha(`Astúcia Mágica (${poolValue(ast)}/${ast.total}): em 1 minuto, recupera ${Math.ceil((pacto?.total || 2) / 2)} espaço.`, botao(ast, astuciaMagica)),
     per && linha(`Pérola do Poder (${poolValue(per)}/${per.total}): recupera 1 espaço, uma vez por dia.`, botao(per, () => recuperarEspaco("pearlOfPower", 1, "Pérola do Poder"))),
-    naAbaMagias && linha("Mente Desperta: ação bônus, telepatia com alguém a até 9 m.", el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta })),
-    linha("Magias Psíquicas: o dano das suas magias é", el("button", { class: `chip-btn${magiaPsiquica ? "" : " heal"}`, text: `${magiaPsiquica ? "" : "✓ "}Normal`, onclick: () => { magiaPsiquica = false; render(); } }),
+    antigo && naAbaMagias && linha("Mente Desperta: ação bônus, telepatia com alguém a até 9 m.", el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta })),
+    antigo && linha("Magias Psíquicas: o dano das suas magias é", el("button", { class: `chip-btn${magiaPsiquica ? "" : " heal"}`, text: `${magiaPsiquica ? "" : "✓ "}Normal`, onclick: () => { magiaPsiquica = false; render(); } }),
       el("button", { class: `chip-btn${magiaPsiquica ? " heal" : ""}`, text: `${magiaPsiquica ? "✓ " : ""}Psíquico`, onclick: () => { magiaPsiquica = true; render(); } })));
 }
 
 // ---------- Mestre Bêbado (monge, 2024): foco, Rajada de Golpes, defesas ----------
 const nivelMonge = (s) => s?.classes.find((c) => /monk|monge/i.test(c.name))?.level || 0;
 const ehMestreBebado = (s) => nivelMonge(s) >= 3 && [...s.features, ...s.classes].some((x) => /drunken master|mestre b[eê]bado/i.test(x.name || ""));
-const dadoMarcial = (s) => { const n = nivelMonge(s); return n >= 17 ? "d12" : n >= 11 ? "d10" : n >= 5 ? "d8" : "d6"; };
-const recursoFoco = (s) => (ehMestreBebado(s) && s.resources.find((r) => /focuspoints|kipoints|focus points|ki points|pontos de foco/i.test(`${r.key} ${r.name}`))) || null;
+// Ficha com "ki" segue a regra de 2014; com "foco", a de 2024.
+const mongeAntigo = (s) => { const r = recursoFoco(s); return !!r && /\bki\b|kipoints/i.test(`${r.key} ${r.name}`); };
+const dadoMarcial = (s) => { const n = nivelMonge(s); if (mongeAntigo(s)) return n >= 17 ? "d10" : n >= 11 ? "d8" : n >= 5 ? "d6" : "d4"; return n >= 17 ? "d12" : n >= 11 ? "d10" : n >= 5 ? "d8" : "d6"; };
+const recursoFoco = (s) => (nivelMonge(s) > 0 && s.resources.find((r) => /focuspoints|kipoints|focus points|\bki\b|pontos de foco/i.test(`${r.key} ${r.name}`))) || null;
 const cdFoco = (s) => 8 + profDe(s) + modDe(s, "wisdom");
 const socoDe = (s) => s.actions.find((a) => a.attackBonus != null && RE_DESARMADO.test(a.name));
 let rajadaResta = 0; // golpes que faltam da Rajada de Golpes
 const golpeExtra = (nome) => { const a = socoDe(sheet); return a ? { ...a, name: `Unarmed Strike (${nome})`, actionType: "bonus" } : null; };
 function gastarFoco(nome) {
   const f = recursoFoco(sheet);
-  if (!f || poolValue(f) <= 0) { setStatus(`${nome}: sem pontos de foco (voltam no descanso curto).`, true); return false; }
+  if (!f || poolValue(f) <= 0) { setStatus(`${nome}: sem pontos de ${nomeFoco(sheet)} (voltam no descanso curto).`, true); return false; }
   changePool(f, -1);
   return true;
 }
 const efeitoTurno = (nome, defesa, extra = {}) => { buffsAtivos = buffsAtivos.filter((x) => x.nome !== nome); buffsAtivos.push({ nome, ...prazo(6), defesa, ...extra }); };
+const golpesDaRajada = (s) => (nivelMonge(s) >= 10 && !mongeAntigo(s) ? 3 : 2);
+const nomeFoco = (s) => (mongeAntigo(s) ? "ki" : "foco");
 async function rajadaDeGolpes() {
   if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
   if (!gastarFoco("Rajada de Golpes")) return;
-  rajadaResta = nivelMonge(sheet) >= 10 ? 3 : 2;
-  efeitoTurno("Técnica Bêbada", "sem levar ataques de oportunidade e +3 m de deslocamento neste turno");
+  rajadaResta = golpesDaRajada(sheet);
+  const bebado = ehMestreBebado(sheet);
+  if (bebado) efeitoTurno("Técnica Bêbada", "sem levar ataques de oportunidade e +3 m de deslocamento neste turno");
   brilho("generic.marker.simple.yellow.complete", await meuToken([]).catch(() => null));
-  await announce("usa Rajada de Golpes", ["Ação bônus", "1 foco", `${rajadaResta} golpes`, "Técnica Bêbada: Desengajar e +3 m"], "");
+  await announce("usa Rajada de Golpes", ["Ação bônus", `1 ${nomeFoco(sheet)}`, `${rajadaResta} golpes`, bebado && "Técnica Bêbada: Desengajar e +3 m"], "");
   setStatus(`Rajada de Golpes: escolha o alvo e bata ${rajadaResta} vezes.`);
   render();
 }
@@ -1756,6 +1776,13 @@ async function manobraDeFoco(nome, foco) {
   if (busy) return setStatus("Espere a rolagem anterior terminar.", true);
   if (foco && !gastarFoco(nome)) return;
   const eu = await meuToken([]).catch(() => null);
+  if (mongeAntigo(sheet)) { // 2014: Defesa Paciente é só Esquivar; Passo do Vento é Desengajar ou Disparada
+    const defesa = nome === "Defesa Paciente";
+    brilho(defesa ? "generic.marker.shield_rampart.complete" : "whirlwind", eu);
+    if (defesa) efeitoTurno(nome, "Esquiva: ataques contra você têm desvantagem e vantagem em resistências de Destreza, até o seu próximo turno", { vantagemDes: true });
+    else efeitoTurno(nome, "Desengajar ou Disparada; salto dobrado neste turno");
+    return announce(`usa ${nome}`, ["Ação bônus", defesa ? "1 ki: Esquivar" : "1 ki: Desengajar ou Disparada, salto dobrado"], "");
+  }
   if (nome === "Defesa Paciente") {
     brilho("generic.marker.shield_rampart.complete", eu);
     if (foco) efeitoTurno("Defesa Paciente", "Esquiva: ataques contra você têm desvantagem e vantagem em resistências de Destreza, até o seu próximo turno", { vantagemDes: true });
@@ -1809,43 +1836,44 @@ async function metabolismo() {
   } finally { busy = false; render(); }
 }
 function mongeCard(s) {
-  if (!ehMestreBebado(s)) return null;
+  if (!nivelMonge(s)) return null;
   const f = recursoFoco(s), met = recursoChave(s, "uncannyMetabolism"), ri = recursoChave(s, "relentlessEndurance");
   const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
   return el("div", { class: "card smite" },
-    f && el("div", { class: "pool" }, el("div", { class: "name" }, "👊 Pontos de foco", el("small", { text: `voltam no descanso curto · CD ${cdFoco(s)}` })), counterFor(f, "Pontos de foco")),
-    f && el("p", { class: "desc", text: "Os golpes de foco estão em Ações bônus e Reações, abaixo das armas." }),
+    f && el("div", { class: "pool" }, el("div", { class: "name" }, `👊 Pontos de ${nomeFoco(s)}`, el("small", { text: `voltam no descanso curto · CD ${cdFoco(s)}` })), counterFor(f, "Pontos de foco")),
+    f && el("p", { class: "desc", text: `O que gasta ${nomeFoco(s)} está em Ações bônus${mongeAntigo(s) ? "" : " e Reações"}, abaixo das armas.` }),
     met && linha(`Metabolismo Sobrenatural (${poolValue(met)}/${met.total}): ao rolar iniciativa, enche o foco e cura 1${dadoMarcial(s)}+${nivelMonge(s)}.`,
       el("button", { class: "use-btn", text: "Usar", disabled: poolValue(met) <= 0, onclick: metabolismo })),
     ri && el("p", { class: "desc", text: `🛡️ Resistência Implacável (${poolValue(ri)}/${ri.total}): ao cair a 0 PV aqui no painel, fica com 1 sozinho.` }));
 }
 /** Ações de monge para as listas da aba Combate: { bonus: [...], reaction: [...] }. */
 function mongeAcoes(s) {
-  if (!ehMestreBebado(s)) return {};
-  const f = recursoFoco(s), n = f ? poolValue(f) : 0, des = modDe(s, "dexterity"), golpes = nivelMonge(s) >= 10 ? 3 : 2;
+  if (!nivelMonge(s)) return {};
+  const f = recursoFoco(s), n = f ? poolValue(f) : 0, des = modDe(s, "dexterity"), golpes = golpesDaRajada(s), antigo = mongeAntigo(s), bebado = ehMestreBebado(s);
+  const naFicha = (re) => s.actions.some((a) => re.test(a.name)); // a ficha já traz a ação: não repete
   const b = (texto, fn, { forte = false, off = false, title = "" } = {}) => el("button", { class: forte ? "use-btn" : "chip-btn", text: texto, title, disabled: off, onclick: fn });
   const botoes = (...x) => el("div", { class: "actions" }, ...x.filter(Boolean));
   const p = (text) => el("p", { class: "desc", text });
-  const custo = { text: "1 foco", cls: n > 0 ? "accent" : "" };
+  const custo = { text: `1 ${nomeFoco(s)}`, cls: n > 0 ? "accent" : "" };
   const devolver = `2${dadoMarcial(s)}${des ? fmtMod(des) : ""}`;
   const manobra = (nome) => botoes(
-    b("1 foco", () => manobraDeFoco(nome, true), { forte: true, off: n <= 0, title: n <= 0 ? "Sem pontos de foco" : "" }),
-    b("Grátis", () => manobraDeFoco(nome, false)));
+    b(antigo ? "Usar" : "1 foco", () => manobraDeFoco(nome, true), { forte: true, off: n <= 0, title: n <= 0 ? "Sem pontos de foco" : "" }),
+    !antigo && b("Grátis", () => manobraDeFoco(nome, false)));
   return {
     bonus: [
-      entryCard({ key: "m:rajada", title: "Rajada de Golpes", tags: [custo],
-        sub: rajadaResta ? `Falta${rajadaResta > 1 ? "m" : ""} ${rajadaResta}: escolha o alvo no mapa e golpeie` : `${golpes} socos, sem ataque de oportunidade e +3 m`,
+      f && !naFicha(/flurry of blows|rajada de golpes/i) && entryCard({ key: "m:rajada", title: "Rajada de Golpes", tags: [custo],
+        sub: rajadaResta ? `Falta${rajadaResta > 1 ? "m" : ""} ${rajadaResta}: escolha o alvo no mapa e golpeie` : `${golpes} socos${bebado ? ", sem ataque de oportunidade e +3 m" : ""}`,
         use: rajadaResta ? botoes(b(`Golpear (${rajadaResta})`, golpeDaRajada, { forte: true }), b("Parar", () => { rajadaResta = 0; render(); }))
           : b("Usar", rajadaDeGolpes, { forte: true, off: n <= 0, title: n <= 0 ? "Sem pontos de foco" : "" }),
-        body: [p(`Gasta 1 foco e dá ${golpes} socos, no mesmo alvo ou em alvos diferentes. Com a Técnica Bêbada, você também se afasta sem levar ataques de oportunidade e anda 3 m a mais neste turno.`)] }),
-      entryCard({ key: "m:defesa", title: "Defesa Paciente", sub: "Desengajar e Esquivar", use: manobra("Defesa Paciente"),
-        body: [p("Com 1 foco, Desengajar e Esquivar juntos: até o seu próximo turno, quem ataca você tem desvantagem, e você tem vantagem em resistências de Destreza. Sem gastar foco, só Desengajar.")] }),
-      entryCard({ key: "m:passo", title: "Passo do Vento", sub: "Desengajar, Disparada e pulo", use: manobra("Passo do Vento"),
-        body: [p("Com 1 foco, Desengajar e Disparada juntos, e a distância do seu pulo dobra neste turno. Sem gastar foco, só Disparada.")] }),
-      socoDe(s) && entryCard({ key: "m:soco", title: "Soco extra (Artes Marciais)", sub: "1 soco, sem gastar foco",
+        body: [p(`Gasta 1 ${nomeFoco(s)} e dá ${golpes} socos, no mesmo alvo ou em alvos diferentes.${bebado ? " Com a Técnica Bêbada, você também se afasta sem levar ataques de oportunidade e anda 3 m a mais neste turno." : ""}`)] }),
+      f && !naFicha(/patient defense|defesa paciente/i) && entryCard({ key: "m:defesa", title: "Defesa Paciente", tags: [antigo && custo], sub: antigo ? "Esquivar" : "Desengajar e Esquivar", use: manobra("Defesa Paciente"),
+        body: [p(antigo ? "Esquivar na ação bônus: até o seu próximo turno, quem ataca você tem desvantagem, e você tem vantagem em resistências de Destreza." : "Com 1 foco, Desengajar e Esquivar juntos: até o seu próximo turno, quem ataca você tem desvantagem, e você tem vantagem em resistências de Destreza. Sem gastar foco, só Desengajar.")] }),
+      f && !naFicha(/step of the wind|passo do vento/i) && entryCard({ key: "m:passo", title: "Passo do Vento", tags: [antigo && custo], sub: antigo ? "Desengajar ou Disparada, e pulo" : "Desengajar, Disparada e pulo", use: manobra("Passo do Vento"),
+        body: [p(antigo ? "Desengajar ou Disparada na ação bônus, e a distância do seu pulo dobra neste turno." : "Com 1 foco, Desengajar e Disparada juntos, e a distância do seu pulo dobra neste turno. Sem gastar foco, só Disparada.")] }),
+      socoDe(s) && !s.actions.some((a) => a.actionType === "bonus" && (RE_DESARMADO.test(a.name) || /martial arts|artes marciais/i.test(a.name))) && entryCard({ key: "m:soco", title: "Soco extra (Artes Marciais)", sub: `1 soco, sem gastar ${nomeFoco(s)}`,
         use: b("Usar", async () => { const a = golpeExtra("ação bônus"); if (a) await useAction(a); }, { forte: true }) }),
     ].filter(Boolean),
-    reaction: [
+    reaction: nivelMonge(s) < 3 || antigo || !f || naFicha(/deflect (attacks|missiles)|defletir/i) ? [] : [
       entryCard({ key: "m:defletir", title: "Defletir Ataques", sub: deflexao ? `Reduziu ${deflexao.reduz}. Se zerou o dano, devolva` : `Reduz 1d10${fmtMod(Math.max(0, des) + nivelMonge(s))} do dano de um ataque`,
         use: b("Defletir", defletir, { forte: !deflexao }),
         body: [p("Quando um ataque com dano contundente, cortante ou perfurante acertar você, use a reação para reduzir o dano. Se zerar, pode devolver o golpe.")] }),
@@ -2209,7 +2237,7 @@ async function pedirResistencia(cfg, a) {
   let alvos = await alvosAtuais();
   if (!alvos.length) return setStatus(`${cfg.nome}: selecione os alvos no mapa antes de usar.`, true);
   if (cfg.max && alvos.length > cfg.max) alvos = alvos.slice(0, cfg.max);
-  const cd = cfg.cd ?? cdMagia();
+  const cd = cfg.cd ?? a?.dc ?? cdMagia();
   await OBR.broadcast.sendMessage(CANAL_RESISTENCIA, { acao: cfg.nome, cd, atr: cfg.atr, cond: cfg.cond, conds: cfg.conds || [], falha: cfg.falha || "", passa: cfg.passa || "", tipos: cfg.tipos || "", desvTipos: cfg.desvTipos || "", ids: alvos.map((i) => i.id), de: sheet?.name || "" }, { destination: "ALL" });
   setStatus(`${cfg.nome}: CD ${cd}. O mestre rola a resistência de ${alvos.length} alvo${alvos.length > 1 ? "s" : ""}.`);
 }
@@ -2408,7 +2436,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
   const warning = spendFor(a);
   if (isSpell && a.concentration) iniciarConcentracao(a);
   try {
-    if (ehGrandeAntigo(sheet) && a.attackBonus == null) await sairDaInvisibilidade(a.name);
+    if (nivelBruxo(sheet) && a.attackBonus == null) await sairDaInvisibilidade(a.name);
     await announce(label, [...sub, !isSpell && peloEco(a) && "a partir do eco", a.usesTotal && `${usesLeft(a)}/${a.usesTotal} usos`], text);
     const fx = await efeitoDe(a, isSpell);
     let critico = false;
@@ -2427,7 +2455,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const alvoFx = selAlvo || (await alvosAtuais())[0];
       const brilha = !!alvoFx?.metadata?.["mesa-do-mestre/ficha"]?.cond?.includes("fogo das fadas");
       if (brilha) nomes.push("Fogo das Fadas");
-      const oculto = ehGrandeAntigo(sheet) && concAtual()?.status === "invisível" && (await statusDoToken()).includes("invisível");
+      const oculto = nivelBruxo(sheet) && concAtual()?.status === "invisível" && (await statusDoToken()).includes("invisível");
       if (oculto) nomes.push("Invisível");
       const vant = descuidado || brilha || oculto || ativos.some((x) => x.vantagem && (!x.alvo || x.alvo.id === selAlvo?.id)) ? 1 : 0;
       if (fx) { const bencao = ativos.filter((x) => x.dado); if (bencao.length) enviar(bencao.flatMap((x) => instrucoesBuff(x.nome, fx.caster, fx.alvo, 0)), "bênção").catch(() => {}); }
@@ -2436,7 +2464,7 @@ async function useAndRoll(a, label, sub, text, isSpell = false) {
       const r = await rollCheck(`${tr(a.name)} (ataque${nomes.length ? " + " + nomes.join(", ") : ""}${magMun ? ` + munição +${magMun}` : ""})`, a.attackBonus + bonus + magMun, vant, dados);
       const crit19 = ativos.some((x) => x.crit19);
       if (crit19 && r && r.natural === 19 && r.nat !== 20) r.nat = 20; // Maldição do Hexblade: crítico com 19
-      if (ehGrandeAntigo(sheet)) await sairDaInvisibilidade(a.name);
+      if (nivelBruxo(sheet)) await sairDaInvisibilidade(a.name);
       efeitoResultado(fx, r);
       critico = r?.nat === 20;
       atk = r;
@@ -2472,10 +2500,10 @@ const ACOES_STATUS = [
 ];
 const useAction = async (a) => {
   if (nivelBarbaro(sheet) && RE_FURIA.test(a.name)) return entrarEmFuria(a);
-  if (ehGrandeAntigo(sheet) && /^(magical cunning|ast[uú]cia m[aá]gica)$/i.test(a.name)) return astuciaMagica();
-  if (ehGrandeAntigo(sheet) && RE_PEROLA.test(a.name)) return recuperarEspaco("pearlOfPower", 1, "Pérola do Poder");
+  if (nivelBruxo(sheet) && /^(magical cunning|ast[uú]cia m[aá]gica)$/i.test(a.name)) return astuciaMagica();
+  if (nivelBruxo(sheet) && RE_PEROLA.test(a.name)) return recuperarEspaco("pearlOfPower", 1, "Pérola do Poder");
   if (RE_BASTAO.test(a.name)) return apertarBastao();
-  if (ehMestreBebado(sheet) && /^(uncanny metabolism|metabolismo sobrenatural)$/i.test(a.name)) return metabolismo();
+  if (nivelMonge(sheet) && /^(uncanny metabolism|metabolismo sobrenatural)$/i.test(a.name)) return metabolismo();
   if (ehCavaleiroEco(sheet)) {
     if (RE_ECO_TROCA.test(a.name)) return trocarEco();
     if (RE_ECO_INVOCAR.test(a.name)) return manifestarEco();
@@ -2484,8 +2512,8 @@ const useAction = async (a) => {
   if (ehLaminaDaAlma(sheet)) {
     if (RE_SUSSURROS.test(a.name)) return sussurros();
     if (RE_REFORCO.test(a.name)) return reforcar();
-    if (RE_MIRA.test(a.name)) return miraFirme(a);
   }
+  if (nivelLadino(sheet) && RE_MIRA.test(a.name)) return miraFirme(a);
   if (nivelBarbaro(sheet) && RE_DESCUIDADO.test(a.name)) return ativarDescuidado(a);
   if (a.attackBonus == null && !a.damages.length && RE_REDE.test(a.name)) return usarRede(a);
   if (ehTiroArcano(a)) { arcanoArmado = a; setStatus(`${tr(a.name)} armada: entra no próximo acerto com arco.`); return render(); }
@@ -2534,7 +2562,7 @@ const RE_LAMINA = /booming blade|l[aâ]mina trovejante/i;
 const RE_AGATHYS = /armor of agathys|armadura de agathys/i;
 const castSpell = async (sp, direto = false) => {
   if (busy) return setStatus("Espere a rolagem anterior terminar (os dados ainda estão rolando).", true);
-  if (!direto && ehGrandeAntigo(sheet) && (await conjurarGrandeAntigo(sp))) return;
+  if (!direto && nivelBruxo(sheet) && (await conjurarBruxo(sp))) return;
   if (RE_SMITE.test(sp.name) && sp.attackBonus == null && sp.level > 0) return armarPelaMagia(sp);
   if (RE_LAMINA.test(sp.name)) {
     // Truque de ataque com arma: arma agora, o dano vem no próximo ataque com arma que acertar.
@@ -2561,7 +2589,7 @@ const castSpell = async (sp, direto = false) => {
     const nvUsado = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
     await useAndRoll0({ ...sp, damages: [] });
     // 2024: a Bruxaria dura mais com espaço maior (o bruxo de nível 3 só tem espaços de 2º).
-    const min = b.nome === "Bruxaria" && ehGrandeAntigo(sheet) && nvUsado >= 2 ? (nvUsado >= 5 ? 1440 : nvUsado >= 3 ? 480 : 240) : b.min;
+    const min = b.nome === "Bruxaria" && nivelBruxo(sheet) && nvUsado >= (recursoChave(sheet, "magicalCunning") ? 2 : 3) ? (nvUsado >= 5 ? 1440 : nvUsado >= 3 ? 480 : 240) : b.min;
     return ativarBuff({ ...b, min, marcado: { id: alvo.id, nome: alvo.text?.plainText?.trim() || alvo.name } });
   }
   if (b.alvos && OBR.isAvailable) {
@@ -2600,7 +2628,7 @@ const shareBtn = (verb, name, text) =>
 function spellCard(sp, combate = false) {
   if (sp.level > 0) sp = resolverSlot(sp, slotPara(sp.level)?.level || sp.level);
   if (RE_LAMINA.test(sp.name)) { const q = Math.floor(((sheet.level || 1) + 1) / 6); sp = { ...sp, damages: [], summary: sp.summary, lamina: `ataque com arma${q ? ` +${q}d8 trovejante` : ""}; se o alvo se mover, ${q + 1}d8 trovejante` }; }
-  const livre = RE_FOGO_FADAS.test(sp.name) && ehGrandeAntigo(sheet) ? recursoChave(sheet, "drowFaerieFire") : null;
+  const livre = RE_FOGO_FADAS.test(sp.name) && nivelBruxo(sheet) ? recursoChave(sheet, "drowFaerieFire") : null;
   const semEspaco = !(livre && poolValue(livre) > 0) && !!(sp.level > 0 && !sp.noSlot && sheet.spellSlots.length && !slotPara(sp.level));
   const noSlot = semEspaco && !sp.ritual;
   const meta = [

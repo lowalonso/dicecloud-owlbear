@@ -211,7 +211,7 @@ export function trTexto(t) {
     [/\bline\b/gi, "linha"], [/\bcylinder\b/gi, "cilindro"], [/\bemanation\b/gi, "emanação"],
     [/\b(\d+) rounds?\b/gi, (_, n) => `${n} rodada${n === "1" ? "" : "s"}`], [/\b(\d+) minutes?\b/gi, (_, n) => `${n} minuto${n === "1" ? "" : "s"}`],
     [/\b(\d+) hours?\b/gi, (_, n) => `${n} hora${n === "1" ? "" : "s"}`], [/\b(\d+) days?\b/gi, (_, n) => `${n} dia${n === "1" ? "" : "s"}`],
-    [/\b1 action\b/i, "1 ação"], [/\b1 bonus action\b/i, "1 ação bônus"], [/\b1 reaction\b/i, "1 reação"], [/\bor\b/gi, "ou"], [/\band\b/gi, "e"],
+    [/\b1 action\b/i, "1 ação"], [/\b1 bonus action\b/i, "1 ação bônus"], [/\b1 reaction\b/i, "1 reação"], [/\bbonus action\b/i, "ação bônus"], [/^reaction\b/i, "reação"], [/\bor\b/gi, "ou"], [/\band\b/gi, "e"],
   ];
   for (const [re, por] of troca) s = s.replace(re, por);
   s = s.replace(/(\d+(?:,\d+)? m) (cone|raio|esfera|cubo|linha|cilindro|emanação)/g, "$2 de $1");
