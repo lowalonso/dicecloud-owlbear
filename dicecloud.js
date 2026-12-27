@@ -115,7 +115,8 @@ function ferramentas(lista, abilities) {
   const vistas = new Map();
   for (const f of lista) {
     if (!(f.proficiency > 0)) continue;
-    for (const nome of f.ability ? [f.name] : f.name.split(/\s*[,;]\s*(?:e\s+)?/)) {
+    for (const parte of f.ability ? [f.name] : f.name.split(/\s*[,;]\s*(?:e\s+)?/)) {
+      const nome = parte.replace(/^(?=d[eoa]s? )/i, "Ferramentas ").replace(/^Ferramentas D/, "Ferramentas d"); // "De cartógrafo"
       if (!nome || vistas.has(nome.toLowerCase())) continue;
       const ability = f.ability || ATRIBUTO_FERRAMENTA.find(([re]) => re.test(nome))?.[1] || "";
       const soma = f.ability ? 0 : abilities.find((a) => a.key === ability)?.mod ?? 0;
