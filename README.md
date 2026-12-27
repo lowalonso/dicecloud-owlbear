@@ -121,6 +121,7 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 ## Grande Antigo (bruxo, regra de 2024)
 
 - Cartão com os espaços de pacto, Astúcia Mágica, Pérola do Poder (se tiver o item), Mente Desperta e a troca de dano das Magias Psíquicas.
+- As magias de combate aparecem também na aba Combate, em Ações e Ações bônus, com o efeito resumido. Gastam o mesmo espaço da aba Magias.
 - Sussurros Dissonantes, Riso Histérico, Força Fantasmagórica e Fogo das Fadas pedem a resistência ao mestre e põem o status em quem falhar.
   Quem brilha com o Fogo das Fadas (🎆) dá vantagem a todos os ataques feitos pela extensão. Com a linhagem drow, há um uso grátis por dia.
 - Invisibilidade põe o status no token, dá vantagem ao ataque e acaba sozinha. Armadura de Agathys devolve o frio com um botão.
@@ -128,8 +129,8 @@ O cartão **👥 Eco** aparece na aba Combate, mesmo se a ficha só trouxer a su
 
 ## Mestre Bêbado (monge, regra de 2024)
 
-- Cartão com os pontos de foco, Rajada de Golpes (golpe a golpe, com a Técnica Bêbada), soco extra, Defesa Paciente e Passo do Vento.
-- Defletir Ataques rola a redução e pode devolver o golpe; Metabolismo Sobrenatural enche o foco e cura.
+- Cartão com os pontos de foco. Em Ações bônus: Rajada de Golpes (golpe a golpe, com a Técnica Bêbada), Defesa Paciente, Passo do Vento e soco extra. Em Reações: Defletir Ataques e Devolver o ataque.
+- Metabolismo Sobrenatural enche o foco e cura.
 
 ## Ferramentas
 

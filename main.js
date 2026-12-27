@@ -2,11 +2,11 @@ import OBR, { buildShape } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.4.1";
-import { createSync } from "./ddp.js?v=2.4.1";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.4.1";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.4.1";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.4.1";
+} from "./dicecloud.js?v=2.4.2";
+import { createSync } from "./ddp.js?v=2.4.2";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.4.2";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.4.2";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.4.2";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -567,13 +567,15 @@ function tabAcoes(s) {
   }));
   // Bruxo do Grande Antigo: os truques de ataque são a arma principal e vêm antes.
   const truques = ehGrandeAntigo(s) ? s.spells.filter((x) => x.level === 0 && x.attackBonus != null) : [];
-  if (weapons.length || truques.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, truques.map(spellCard), weapons.map((a) => actionCard(a, "a")), laminaCards));
+  if (weapons.length || truques.length) out.push(sectionTitle("Armas e ataques"), el("div", { class: "list" }, truques.map((x) => spellCard(x)), weapons.map((a) => actionCard(a, "a")), laminaCards));
   const byType = new Map();
   for (const a of others) byType.set(a.actionType, [...(byType.get(a.actionType) || []), a]);
+  const extras = ehGrandeAntigo(s) ? bruxoAcoes(s) : mongeAcoes(s);
+  for (const tipo of Object.keys(extras)) if (!byType.has(tipo)) byType.set(tipo, []);
   const order = ["action", "bonus", "reaction", "free", "long"];
   for (const type of [...byType.keys()].sort((x, y) => order.indexOf(x) - order.indexOf(y))) {
     const title = { action: "Ações", bonus: "Ações bônus", reaction: "Reações", free: "Livres", long: "Ações longas" }[type] || "Outras ações";
-    out.push(sectionTitle(title), el("div", { class: "list" }, byType.get(type).map((a) => actionCard(a, "a"))));
+    out.push(sectionTitle(title), el("div", { class: "list" }, extras[type] || [], byType.get(type).map((a) => actionCard(a, "a"))));
   }
   return out;
 }
@@ -1667,7 +1669,40 @@ async function menteDesperta() {
   await announce(`abre a mente para ${nomeToken(alvo) || "alguém"}`, ["Mente Desperta", "Ação bônus", `${min} min`], "");
   render();
 }
-function bruxoCard(s) {
+// Magias de fora do combate: ficam só na aba Magias.
+const RE_FORA_COMBATE = /^(detect|identify|comprehend|message$|mage hand|minor illusion|dancing lights|guidance|prestidigitation|mending|disguise self|speak with|unseen servant|illusory script|tongues|find familiar|alarm)/i;
+/** O que a magia faz, em poucas palavras, para a aba Combate. */
+function efeitoCurto(sp) {
+  const cd = `CD ${cdMagia()}`, nv = sp.noSlot ? sp.level : slotPara(sp.level)?.level || sp.level;
+  const cfg = MAGIAS_SALVA.find((x) => x.re.test(sp.name));
+  const dano = sp.damages.find((d) => d.notation);
+  if (cfg?.sobe && dano) {
+    const jaSobe = sheet.spells.find((x) => x.id === sp.id)?.damages.some((d) => /slotLevel/i.test(d.amount));
+    return `${cfg.atr[0]} ${cd}: ${jaSobe ? dano.notation : somaDados(dano.notation, cfg.sobe * (nv - sp.level))} psíquico e foge`;
+  }
+  if (cfg?.semDano) return `${cfg.atr[0]} ${cd}: ${dano?.notation || "2d8"} psíquico por turno`;
+  if (RE_FOGO_FADAS.test(sp.name)) return `DES ${cd}: vantagem contra o alvo`;
+  if (cfg) return `${cfg.atr[0]} ${cd}: ${cfg.falha}`;
+  if (/^(hex|bruxaria)$/i.test(sp.name)) return "+1d6 necrótico nos seus ataques";
+  if (RE_AGATHYS.test(sp.name)) return `${5 * nv} PV temporários e frio de volta`;
+  if (RE_INVISIVEL.test(sp.name)) return "Some até atacar ou conjurar";
+  if (/^(misty step|passo nebuloso)$/i.test(sp.name)) return "Teleporta até 9 m";
+  return "";
+}
+/** Magias e poderes para as listas da aba Combate. As magias continuam na aba Magias e gastam o mesmo espaço. */
+function bruxoAcoes(s) {
+  const temPreparada = s.spells.some((x) => x.prepared);
+  const magias = s.spells.filter((x) => !(x.level === 0 && x.attackBonus != null) && !x.ritual && !RE_FORA_COMBATE.test(x.name) && (!temPreparada || x.prepared || x.level === 0));
+  const tipo = (x) => (/bonus|b[oô]nus/i.test(`${x.castingTime} ${x.actionType}`) ? "bonus" : /reaction|rea[cç]/i.test(`${x.castingTime} ${x.actionType}`) ? "reaction" : "action");
+  const cartas = (t) => magias.filter((x) => tipo(x) === t).map((x) => spellCard(x, true));
+  const reacoes = cartas("reaction"), acoes = cartas("action");
+  return {
+    ...(acoes.length && { action: acoes }),
+    bonus: [...cartas("bonus"), entryCard({ key: "b:mente", title: "Mente Desperta", sub: "Telepatia com alguém a até 9 m", use: el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta }) })],
+    ...(reacoes.length && { reaction: reacoes }),
+  };
+}
+function bruxoCard(s, naAbaMagias = false) {
   if (!ehGrandeAntigo(s)) return null;
   const pacto = espacoDePacto(s), ast = recursoChave(s, "magicalCunning"), per = recursoChave(s, "pearlOfPower");
   const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
@@ -1677,7 +1712,7 @@ function bruxoCard(s) {
     pacto && el("div", { class: "pool" }, el("div", { class: "name" }, `🐙 Espaços de pacto (${pacto.level}º círculo)`, el("small", { text: "voltam no descanso curto" })), counterFor(pacto, "Espaços de pacto")),
     ast && linha(`Astúcia Mágica (${poolValue(ast)}/${ast.total}): em 1 minuto, recupera ${Math.ceil((pacto?.total || 2) / 2)} espaço.`, botao(ast, astuciaMagica)),
     per && linha(`Pérola do Poder (${poolValue(per)}/${per.total}): recupera 1 espaço, uma vez por dia.`, botao(per, () => recuperarEspaco("pearlOfPower", 1, "Pérola do Poder"))),
-    linha("Mente Desperta: ação bônus, telepatia com alguém a até 9 m.", el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta })),
+    naAbaMagias && linha("Mente Desperta: ação bônus, telepatia com alguém a até 9 m.", el("button", { class: "use-btn", text: "Usar", onclick: menteDesperta })),
     linha("Magias Psíquicas: o dano das suas magias é", el("button", { class: `chip-btn${magiaPsiquica ? "" : " heal"}`, text: `${magiaPsiquica ? "" : "✓ "}Normal`, onclick: () => { magiaPsiquica = false; render(); } }),
       el("button", { class: `chip-btn${magiaPsiquica ? " heal" : ""}`, text: `${magiaPsiquica ? "✓ " : ""}Psíquico`, onclick: () => { magiaPsiquica = true; render(); } })));
 }
@@ -1775,21 +1810,50 @@ async function metabolismo() {
 }
 function mongeCard(s) {
   if (!ehMestreBebado(s)) return null;
-  const f = recursoFoco(s), n = f ? poolValue(f) : 0, met = recursoChave(s, "uncannyMetabolism"), ri = recursoChave(s, "relentlessEndurance");
+  const f = recursoFoco(s), met = recursoChave(s, "uncannyMetabolism"), ri = recursoChave(s, "relentlessEndurance");
   const linha = (texto, ...botoes) => el("div", { class: "linha" }, el("span", { class: "desc", text: texto }), ...botoes);
-  const b = (texto, fn, forte, off) => el("button", { class: forte ? "use-btn" : "chip-btn", text: texto, disabled: !!off, onclick: fn });
-  const golpes = nivelMonge(s) >= 10 ? 3 : 2;
-  return el("div", { class: `card smite${rajadaResta ? " armada" : ""}` },
+  return el("div", { class: "card smite" },
     f && el("div", { class: "pool" }, el("div", { class: "name" }, "👊 Pontos de foco", el("small", { text: `voltam no descanso curto · CD ${cdFoco(s)}` })), counterFor(f, "Pontos de foco")),
-    rajadaResta ? linha(`Rajada de Golpes: falta${rajadaResta > 1 ? "m" : ""} ${rajadaResta}. Escolha o alvo no mapa.`, b(`Golpear (${rajadaResta})`, golpeDaRajada, true), b("Parar", () => { rajadaResta = 0; render(); }))
-      : linha(`Rajada de Golpes: ${golpes} socos na ação bônus. Bêbado: sem ataques de oportunidade e +3 m.`, b("1 foco", rajadaDeGolpes, true, n <= 0)),
-    linha("Artes Marciais: 1 soco na ação bônus.", b("Soco extra", async () => { const a = golpeExtra("ação bônus"); if (a) await useAction(a); }, true)),
-    linha("Defesa Paciente: Desengajar. Com foco, também Esquivar.", b("Grátis", () => manobraDeFoco("Defesa Paciente", false)), b("1 foco", () => manobraDeFoco("Defesa Paciente", true), false, n <= 0)),
-    linha("Passo do Vento: Disparada. Com foco, também Desengajar.", b("Grátis", () => manobraDeFoco("Passo do Vento", false)), b("1 foco", () => manobraDeFoco("Passo do Vento", true), false, n <= 0)),
-    linha(`Defletir Ataques (reação): reduz 1d10+${Math.max(0, modDe(s, "dexterity")) + nivelMonge(s)} do dano.`, b("Defletir", defletir, true)),
-    deflexao && Date.now() - deflexao.em < 5 * 60000 && linha(`Reduziu ${deflexao.reduz}. Se zerou o dano, devolva: 2${dadoMarcial(s)}+${modDe(s, "dexterity")}.`, b("Devolver (1 foco)", devolverGolpe, true, n <= 0), b("Não zerou", () => { deflexao = null; render(); })),
-    met && linha(`Metabolismo Sobrenatural (${poolValue(met)}/${met.total}): ao rolar iniciativa, enche o foco e cura 1${dadoMarcial(s)}+${nivelMonge(s)}.`, b("Usar", metabolismo, true, poolValue(met) <= 0)),
+    f && el("p", { class: "desc", text: "Os golpes de foco estão em Ações bônus e Reações, abaixo das armas." }),
+    met && linha(`Metabolismo Sobrenatural (${poolValue(met)}/${met.total}): ao rolar iniciativa, enche o foco e cura 1${dadoMarcial(s)}+${nivelMonge(s)}.`,
+      el("button", { class: "use-btn", text: "Usar", disabled: poolValue(met) <= 0, onclick: metabolismo })),
     ri && el("p", { class: "desc", text: `🛡️ Resistência Implacável (${poolValue(ri)}/${ri.total}): ao cair a 0 PV aqui no painel, fica com 1 sozinho.` }));
+}
+/** Ações de monge para as listas da aba Combate: { bonus: [...], reaction: [...] }. */
+function mongeAcoes(s) {
+  if (!ehMestreBebado(s)) return {};
+  const f = recursoFoco(s), n = f ? poolValue(f) : 0, des = modDe(s, "dexterity"), golpes = nivelMonge(s) >= 10 ? 3 : 2;
+  const b = (texto, fn, { forte = false, off = false, title = "" } = {}) => el("button", { class: forte ? "use-btn" : "chip-btn", text: texto, title, disabled: off, onclick: fn });
+  const botoes = (...x) => el("div", { class: "actions" }, ...x.filter(Boolean));
+  const p = (text) => el("p", { class: "desc", text });
+  const custo = { text: "1 foco", cls: n > 0 ? "accent" : "" };
+  const devolver = `2${dadoMarcial(s)}${des ? fmtMod(des) : ""}`;
+  const manobra = (nome) => botoes(
+    b("1 foco", () => manobraDeFoco(nome, true), { forte: true, off: n <= 0, title: n <= 0 ? "Sem pontos de foco" : "" }),
+    b("Grátis", () => manobraDeFoco(nome, false)));
+  return {
+    bonus: [
+      entryCard({ key: "m:rajada", title: "Rajada de Golpes", tags: [custo],
+        sub: rajadaResta ? `Falta${rajadaResta > 1 ? "m" : ""} ${rajadaResta}: escolha o alvo no mapa e golpeie` : `${golpes} socos, sem ataque de oportunidade e +3 m`,
+        use: rajadaResta ? botoes(b(`Golpear (${rajadaResta})`, golpeDaRajada, { forte: true }), b("Parar", () => { rajadaResta = 0; render(); }))
+          : b("Usar", rajadaDeGolpes, { forte: true, off: n <= 0, title: n <= 0 ? "Sem pontos de foco" : "" }),
+        body: [p(`Gasta 1 foco e dá ${golpes} socos, no mesmo alvo ou em alvos diferentes. Com a Técnica Bêbada, você também se afasta sem levar ataques de oportunidade e anda 3 m a mais neste turno.`)] }),
+      entryCard({ key: "m:defesa", title: "Defesa Paciente", sub: "Desengajar e Esquivar", use: manobra("Defesa Paciente"),
+        body: [p("Com 1 foco, Desengajar e Esquivar juntos: até o seu próximo turno, quem ataca você tem desvantagem, e você tem vantagem em resistências de Destreza. Sem gastar foco, só Desengajar.")] }),
+      entryCard({ key: "m:passo", title: "Passo do Vento", sub: "Desengajar, Disparada e pulo", use: manobra("Passo do Vento"),
+        body: [p("Com 1 foco, Desengajar e Disparada juntos, e a distância do seu pulo dobra neste turno. Sem gastar foco, só Disparada.")] }),
+      socoDe(s) && entryCard({ key: "m:soco", title: "Soco extra (Artes Marciais)", sub: "1 soco, sem gastar foco",
+        use: b("Usar", async () => { const a = golpeExtra("ação bônus"); if (a) await useAction(a); }, { forte: true }) }),
+    ].filter(Boolean),
+    reaction: [
+      entryCard({ key: "m:defletir", title: "Defletir Ataques", sub: deflexao ? `Reduziu ${deflexao.reduz}. Se zerou o dano, devolva` : `Reduz 1d10${fmtMod(Math.max(0, des) + nivelMonge(s))} do dano de um ataque`,
+        use: b("Defletir", defletir, { forte: !deflexao }),
+        body: [p("Quando um ataque com dano contundente, cortante ou perfurante acertar você, use a reação para reduzir o dano. Se zerar, pode devolver o golpe.")] }),
+      entryCard({ key: "m:devolver", title: "Devolver o ataque", tags: [custo], sub: `Se zerou o dano: Destreza CD ${cdFoco(s)} ou ${devolver}`,
+        use: b("Devolver", devolverGolpe, { forte: !!deflexao, off: n <= 0, title: n <= 0 ? "Sem pontos de foco" : "" }),
+        body: [p(`Parte da mesma reação, quando Defletir Ataques zera o dano. Gasta 1 foco: o alvo faz resistência de Destreza CD ${cdFoco(s)} ou leva ${devolver}, do mesmo tipo do ataque. Alcance de 1,5 m se o ataque foi corpo a corpo, ou 18 m se foi à distância.`)] }),
+    ],
+  };
 }
 
 // ---------- Bastão Imóvel (item): travar e soltar ----------
@@ -2533,7 +2597,7 @@ const useAndRoll0b = (sp, nv) => useAndRoll(
 const shareBtn = (verb, name, text) =>
   el("button", { class: "chip-btn", text: "Mostrar a todos", onclick: () => announce(`${verb} ${name}`, [], text) });
 
-function spellCard(sp) {
+function spellCard(sp, combate = false) {
   if (sp.level > 0) sp = resolverSlot(sp, slotPara(sp.level)?.level || sp.level);
   if (RE_LAMINA.test(sp.name)) { const q = Math.floor(((sheet.level || 1) + 1) / 6); sp = { ...sp, damages: [], summary: sp.summary, lamina: `ataque com arma${q ? ` +${q}d8 trovejante` : ""}; se o alvo se mover, ${q + 1}d8 trovejante` }; }
   const livre = RE_FOGO_FADAS.test(sp.name) && ehGrandeAntigo(sheet) ? recursoChave(sheet, "drowFaerieFire") : null;
@@ -2549,8 +2613,8 @@ function spellCard(sp) {
   return entryCard({
     key: `s:${sp.id}`,
     title: sp.name,
-    tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp), livre && poolValue(livre) > 0 && { text: "1 grátis", cls: "accent" }],
-    sub: sp.lamina || rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
+    tags: [sp.concentration && { text: "C", cls: "accent" }, sp.ritual && { text: "R" }, usesTag(sp), livre && poolValue(livre) > 0 ? { text: "1 grátis", cls: "accent" } : combate && sp.level > 0 && { text: "1 espaço", cls: semEspaco ? "" : "accent" }],
+    sub: (combate && efeitoCurto(sp)) || sp.lamina || rollSummary(sp) || [CAST_PT[sp.castingTime] || trTexto(sp.castingTime), trTexto(sp.range)].filter(Boolean).join(" · "),
     use: el("button", {
       class: "use-btn", text: semEspaco && sp.ritual ? "Ritual" : "Conjurar",
       title: noSlot ? "Sem espaços deste círculo" : "",
@@ -2570,7 +2634,7 @@ function tabMagias(s) {
   const out = [];
   const cc = concentracaoCard();
   if (cc) out.push(cc);
-  const brc = bruxoCard(s);
+  const brc = bruxoCard(s, true);
   if (brc) out.push(brc);
   const bf = buffsCard(); // concentração e efeitos ativos também aparecem aqui
   if (bf) out.push(bf);
@@ -2607,7 +2671,7 @@ function tabMagias(s) {
     if (slot && poolValue(slot) === 0) out.push(el("p", { class: "note small", text: "Espaços deste círculo gastos. Voltam no Descanso longo (aba Ficha) ou clicando nas bolinhas. Rituais ainda podem ser conjurados." }));
     const spells = visible.filter((x) => x.level === level);
     out.push(spells.length
-      ? el("div", { class: "list" }, spells.map(spellCard))
+      ? el("div", { class: "list" }, spells.map((x) => spellCard(x)))
       : el("p", { class: "note small", text: "Nenhuma magia preparada deste círculo." }));
   });
   return out;
