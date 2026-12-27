@@ -120,6 +120,13 @@ Todo ladino tem Ação Ardilosa (nível 2) e golpe desarmado, e Mira Firme se a 
 - **Maestria**: as escolhas anotadas pelo criador ("Tipos escolhidos") valem mesmo sem a arma no inventário.
 - O que a ficha não tiver (dados, lâminas, ações) a extensão completa com contadores locais.
 
+## Druida
+
+- **Forma Selvagem**: 83 animais do SRD 5.1 (`feras.js`), filtrados por nível (ND, voo e Círculo da Lua), com busca, ficha e estrela para marcar as formas conhecidas. Ao virar, gasta 1 uso, dá os PV temporários, troca CA, Força, Destreza e Constituição, põe o token do tamanho do animal com o status 🐾 e mostra os ataques dele. Transformado, só conjura o que a regra permite.
+- **Regra**: 2024 por padrão. Se a Forma Selvagem da ficha é ação ou volta toda no descanso curto, segue a de 2014 (os PV do animal entram como temporários, e a forma acaba com eles).
+- **Círculos**: Terra (Auxílio da Terra), Lua, Mar (Ira do Mar), Estrelas (Forma Estrelada, Raio Guia grátis), Esporos (Halo, Entidade Simbiótica), Fogo Selvagem (token do espírito), Pastor (Totem) e Sonhos (Bálsamo).
+- **Magias com resistência** (Constrição, Onda Trovejante, Raio Lunar, Esquentar Metal…): o mestre rola pela Mesa. Valem também para o bruxo.
+
 ## Bruxo
 
 Vale para todo bruxo; Mente Desperta e Magias Psíquicas são só do Grande Antigo (2024).
