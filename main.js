@@ -2,13 +2,13 @@ import OBR, { buildCurve, buildImage, buildShape } from "https://esm.sh/@owlbear
 import {
   CHANNEL, LOG_KEY, extractCreatureId, fetchCreatureText, parseCreature, login,
   rollD20, d20Result, rollNotation, fmtMod, clip, toNotation, progressoXp,
-} from "./dicecloud.js?v=2.9.2";
-import { createSync } from "./ddp.js?v=2.9.2";
-import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.9.2";
-import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.9.2";
-import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.9.2";
-import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.9.2";
-import { FERAS } from "./feras.js?v=2.9.2";
+} from "./dicecloud.js?v=2.10.0";
+import { createSync } from "./ddp.js?v=2.10.0";
+import { tr, trTexto, paragrafoPt, traducaoLigada, setTraducao } from "./pt.js?v=2.10.0";
+import { tamanhoToken, infoDe, receitaPara, instrucoes, instrucoesResultado, instrucoesBuff, enviar, embersAtivo, setEmbersAtivo, itensSelecionados } from "./embers.js?v=2.10.0";
+import { ALCANCE_ECO, ehEco, ecoDaFicha, quadrados, brilho, invocarEco, trocarComEco, eliminarEco } from "./eco.js?v=2.10.0";
+import { areaPeloNome, areaPeloTexto, ancoraDaArea, centroDaArea, pesEmPixels, pontosDaArea, tokenNaArea } from "./areas.js?v=2.10.0";
+import { FERAS } from "./feras.js?v=2.10.0";
 
 const CFG_KEY = "dicecloud-roller/config";
 const OVR_KEY = "dicecloud-roller/counters";
@@ -75,6 +75,38 @@ const ICONS = {
   d20: '<path d="M12 2l8.66 5v10L12 22l-8.66-5V7z"/><path d="M12 2v6m0 0l8.66-1M12 8L3.34 7M12 8l5.2 9M12 8l-5.2 9m0 0h10.4M3.34 17l3.46 0M20.66 17h-3.46M12 22v-5"/>',
 };
 const icon = (name, cls = "") => el("span", { class: `ico ${cls}`, html: `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[name]}</svg>` }).firstChild;
+
+// ---------- Tablet: toque e tamanho do painel ----------
+const LARGO_KEY = "dicecloud-roller/painel-largo";
+const telaDeToque = matchMedia("(pointer: coarse)").matches;
+let ultimoFoiToque = telaDeToque; // o último ponteiro usado no painel (tablet com mouse alterna entre os dois)
+let mirandoComToque = false;
+document.documentElement.classList.toggle("toque", telaDeToque);
+document.addEventListener("pointerdown", (e) => {
+  ultimoFoiToque = e.pointerType !== "mouse";
+  if (ultimoFoiToque && !document.documentElement.classList.contains("toque")) {
+    document.documentElement.classList.add("toque");
+    ajustarPainel();
+  }
+}, { capture: true, passive: true });
+
+/** Tablet: usa a altura livre da tela e, se o jogador quiser, a largura. No computador e no celular vale o manifest. */
+async function ajustarPainel() {
+  if (!OBR.isAvailable || !OBR.isReady || !document.documentElement.classList.contains("toque")) return;
+  try {
+    const [vw, vh] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+    if (mirandoComToque) return void (await OBR.action.setHeight(190));
+    const tablet = Math.min(vw, vh) >= 600;
+    const largo = tablet && store.get(LARGO_KEY, false);
+    $("larguraPainel").hidden = !tablet;
+    $("larguraPainel").setAttribute("aria-pressed", String(largo));
+    const rotulo = largo ? "Estreitar o painel" : "Alargar o painel";
+    $("larguraPainel").title = rotulo;
+    $("larguraPainel").setAttribute("aria-label", rotulo);
+    if (tablet) await OBR.action.setWidth(largo ? Math.min(760, vw - 32) : 440);
+    await OBR.action.setHeight(tablet ? Math.max(420, Math.min(960, vh - 96)) : 720); // 720: a altura do manifest
+  } catch (err) { console.warn("[painel]", err); }
+}
 
 let statusTimer;
 function setStatus(text, isError = false, html = null) {
@@ -652,23 +684,43 @@ async function meuToken(selecao) {
 /** Dispara o efeito da ação/magia: do seu token até os tokens selecionados. Devolve o contexto para o marcador de resultado. */
 let ultimoEfeito = null;
 const emMetros = (pes) => String(Math.round(pes * 0.3 * 10) / 10).replace(".", ",");
+/** Toque: barra com Confirmar e Cancelar no lugar do clique e do Esc. O painel encolhe para não tapar o mapa. */
+function barraDaMira(texto, enviar) {
+  const barra = el("section", { class: "mira-barra", "aria-label": "Mirar a magia" },
+    el("p", { text: texto }),
+    el("div", { class: "row" },
+      el("button", { class: "btn", text: "Cancelar", onclick: () => enviar("cancelar") }),
+      el("button", { class: "btn primary", text: "Confirmar aqui", onclick: () => enviar("confirmar") })));
+  mirandoComToque = true;
+  document.body.append(barra);
+  ajustarPainel();
+  return () => { barra.remove(); mirandoComToque = false; ajustarPainel(); };
+}
 /** Pede ao segundo plano um círculo que segue o mouse; devolve o ponto clicado, null se cancelou, ou undefined se a mira não está disponível. */
 function mirarArea(pedido) {
   return new Promise((resolve) => {
     let feito = false;
-    const fim = (v) => { if (feito) return; feito = true; desliga?.(); clearTimeout(t); resolve(v); };
+    const toque = ultimoFoiToque;
+    let fecharBarra = null;
+    const fim = (v) => { if (feito) return; feito = true; desliga?.(); clearTimeout(t); fecharBarra?.(); resolve(v); };
+    const mandar = (dados) => OBR.broadcast.sendMessage("dicecloud-roller/mira", dados, { destination: "LOCAL" });
     let comecou = false;
     let t = setTimeout(() => fim(undefined), 2500); // se a mira não começar logo (ferramenta indisponível), segue sem ela
     const id = Math.random().toString(36).slice(2);
     const desliga = OBR.broadcast.onMessage("dicecloud-roller/mira", (ev) => {
       if (ev.data?.id && ev.data.id !== id) return; // resposta de uma mira anterior
-      if (ev.data?.iniciada) { comecou = true; clearTimeout(t); t = setTimeout(() => fim(null), 90000); }
+      if (ev.data?.iniciada) {
+        comecou = true;
+        clearTimeout(t);
+        t = setTimeout(() => { mandar({ cancelar: id }).catch(() => {}); fim(null); }, 90000);
+        if (toque && !feito) fecharBarra ||= barraDaMira(`${pedido.nome}: toque no mapa ${onde}. Toque em outro ponto para mudar.`, (acao) => mandar({ [acao]: id }).catch(() => fim(null)));
+      }
       if ("resultado" in (ev.data || {})) fim(ev.data.resultado ?? (comecou ? null : undefined));
     });
     const m = emMetros(pedido.pes);
     const onde = { circulo: `no centro da área (${m} m de raio)`, quadrado: `no centro da área (quadrado de ${m} m)`, cone: `na direção do cone (${m} m)`, linha: `na direção da linha (${m} m)`, cubo: `do lado onde sai o cubo (${m} m)` }[pedido.forma];
-    setStatus(`${pedido.nome}: mova o mouse no mapa e clique ${onde}. Esc cancela sem gastar nada.`);
-    OBR.broadcast.sendMessage("dicecloud-roller/mira", { pedir: { ...pedido, id } }, { destination: "LOCAL" }).catch(() => fim(undefined));
+    if (!toque) setStatus(`${pedido.nome}: mova o mouse no mapa e clique ${onde}. Esc cancela sem gastar nada.`);
+    mandar({ pedir: { ...pedido, toque, id } }).catch(() => fim(undefined));
   });
 }
 
@@ -4472,7 +4524,7 @@ function setupUi() {
 
   const openSettings = (open) => {
     $("settings").hidden = !open;
-    if (open) $("link").focus();
+    if (open && !ultimoFoiToque) $("link").focus(); // no tablet, o foco abriria o teclado por cima das opções
   };
   $("openSettings").addEventListener("click", () => openSettings(true));
   $("closeSettings").addEventListener("click", () => openSettings(false));
@@ -4486,6 +4538,7 @@ function setupUi() {
     openSettings(false);
     saveLink($("link").value);
   });
+  $("larguraPainel").addEventListener("click", () => { store.set(LARGO_KEY, !store.get(LARGO_KEY, false)); ajustarPainel(); });
   $("reload").addEventListener("click", () => { lastText = ""; loadSheet(); });
 
   $("embersOn").checked = embersAtivo();
@@ -4588,6 +4641,9 @@ setInterval(() => { if (!document.hidden) loadSheet({ silent: true }); }, REFRES
 if (OBR.isAvailable) {
   OBR.onReady(async () => {
     const applyTheme = (theme) => (document.documentElement.dataset.theme = theme.mode === "LIGHT" ? "light" : "dark");
+    ajustarPainel();
+    OBR.action.onOpenChange((aberto) => { if (aberto) ajustarPainel(); });
+    screen.orientation?.addEventListener?.("change", () => setTimeout(ajustarPainel, 300)); // espera o Owlbear redesenhar o mapa
     applyTheme(await OBR.theme.getTheme());
     OBR.theme.onChange(applyTheme);
     OBR.broadcast.onMessage(CHANNEL, (event) => addToLog(event.data));

@@ -1,12 +1,12 @@
 // Roda em segundo plano para todo mundo na sala: mostra cada rolagem ou uso como um
 // cartão no topo da tela e guarda o histórico, mesmo com o painel da extensão fechado.
 import OBR, { buildShape, buildCurve } from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.9.2";
-import { pesEmPixels, pontosDaArea } from "./areas.js?v=2.9.2";
-import { vigiarEcos } from "./eco.js?v=2.9.2";
+import { CHANNEL, LOG_KEY, TOAST_ID, formatRoll } from "./dicecloud.js?v=2.10.0";
+import { pesEmPixels, pontosDaArea } from "./areas.js?v=2.10.0";
+import { vigiarEcos } from "./eco.js?v=2.10.0";
 
 const TOAST_MS = 7000;
-const TOAST_URL = new URL("./toast.html?v=2.9.2", location.href).href;
+const TOAST_URL = new URL("./toast.html?v=2.10.0", location.href).href;
 let recent = [];
 let closeTimer;
 
@@ -62,7 +62,7 @@ const MIRA_CANAL = "dicecloud-roller/mira";
 const MIRA_TOOL = "dicecloud-roller/mira-tool";
 const MIRA_MODE = "dicecloud-roller/mira-mode";
 const MIRA_ICON = new URL("./mira.svg", location.href).href;
-let mira = null; // { id, anterior, movendo, forma, origem, px, ultimo }
+let mira = null; // { id, anterior, movendo, forma, origem, px, ultimo, toque, ponto, tocadoEm }
 const estilo = (b) => b.fillColor("#7c3aed").fillOpacity(0.22).strokeColor("#c4b5fd").strokeOpacity(0.9).strokeWidth(4).layer("DRAWING").locked(true).disableHit(true);
 async function fimMira(ponto) {
   if (!mira) return;
@@ -72,7 +72,7 @@ async function fimMira(ponto) {
   if (m.anterior && m.anterior !== MIRA_TOOL) await OBR.tool.activateTool(m.anterior).catch(() => {});
   await OBR.broadcast.sendMessage(MIRA_CANAL, { resultado: ponto, id: m.pedido }, { destination: "LOCAL" });
 }
-async function iniciarMira({ forma = "circulo", pes = 15, origem = null, borda = 0, largura = 5, nome = "", id: pedido }) {
+async function iniciarMira({ forma = "circulo", pes = 15, origem = null, borda = 0, largura = 5, nome = "", toque = false, id: pedido }) {
   if (mira) await fimMira(null);
   const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
   const px = pesEmPixels(pes, dpi, escala); // círculo: raio; as outras: comprimento
@@ -86,11 +86,24 @@ async function iniciarMira({ forma = "circulo", pes = 15, origem = null, borda =
     item = estilo(buildCurve().points(pontosDaArea(m, { x: m.origem.x + 1, y: m.origem.y })).tension(0).closed(true).position(m.origem)).name(`Área: ${nome}`).build();
   }
   await OBR.scene.local.addItems([item]);
-  mira = { ...m, id: item.id, anterior: await OBR.tool.getActiveTool().catch(() => null) };
+  const ponto = /^(circulo|quadrado)$/.test(forma) ? m.origem : { x: m.origem.x + 1, y: m.origem.y }; // onde a prévia nasce
+  mira = { ...m, toque, ponto, tocadoEm: 0, id: item.id, anterior: await OBR.tool.getActiveTool().catch(() => null) };
   await OBR.tool.activateTool(MIRA_TOOL);
   await OBR.broadcast.sendMessage(MIRA_CANAL, { iniciada: true, id: pedido }, { destination: "LOCAL" });
 }
+/** Mouse: o clique escolhe. Dedo: não há prévia antes de tocar, então o toque só posiciona; confirma no painel ou tocando de novo no mesmo ponto. */
+async function clicarMira(p) {
+  if (!mira?.toque) return fimMira(p);
+  const m = mira, dpi = await OBR.scene.grid.getDpi().catch(() => 150);
+  if (mira !== m) return;
+  const agora = Date.now(), perto = Math.hypot(p.x - m.ponto.x, p.y - m.ponto.y) < dpi / 2;
+  // O intervalo mínimo evita que um toque duplo sem querer já confirme.
+  if (m.tocadoEm && perto && agora - m.tocadoEm > 400) return fimMira(m.ponto);
+  m.tocadoEm = agora;
+  moverMira(p);
+}
 function moverMira(p) {
+  if (mira) mira.ponto = p;
   if (!mira || mira.movendo) { if (mira) mira.ultimo = p; return; }
   mira.movendo = true;
   const m = mira;
@@ -110,7 +123,8 @@ OBR.onReady(async () => {
     cursors: [{ cursor: "crosshair" }],
     preventDrag: { dragging: true },
     onToolMove: (_, e) => moverMira(e.pointerPosition),
-    onToolClick: (_, e) => { fimMira(e.pointerPosition); return false; },
+    onToolDragMove: (_, e) => moverMira(e.pointerPosition),
+    onToolClick: (_, e) => { clicarMira(e.pointerPosition); return false; },
     onKeyDown: (_, e) => { if (e.key === "Escape") fimMira(null); },
     onDeactivate: () => { if (mira) fimMira(null); },
   });
@@ -120,5 +134,10 @@ OBR.onReady(async () => {
     icons: [{ icon: MIRA_ICON, label: "Encerrar magia (apagar área)", filter: { every: [{ key: ["metadata", "dicecloud-roller/area"], operator: "!=", value: undefined }] } }],
     onClick: (ctx) => OBR.scene.items.deleteItems(ctx.items.map((i) => i.id)),
   });
-  OBR.broadcast.onMessage(MIRA_CANAL, (ev) => { if (ev.data?.pedir) iniciarMira(ev.data.pedir).catch(() => fimMira(null)); });
+  OBR.broadcast.onMessage(MIRA_CANAL, (ev) => { 
+    const d = ev.data || {};
+    if (d.pedir) iniciarMira(d.pedir).catch(() => fimMira(null));
+    else if (mira && d.confirmar === mira.pedido) fimMira(mira.ponto);
+    else if (mira && d.cancelar === mira.pedido) fimMira(null);
+  });
 });

@@ -88,7 +88,7 @@ h1 { margin: 0; font: 600 18px/1.2 var(--serif); letter-spacing: 0.01em; white-s
   width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent;
   display: grid; place-items: center; color: var(--muted);
 }
-.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (hover: hover) { .icon-btn:hover { background: var(--surface-2); color: var(--text); } }
 .icon-btn.spin svg { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -101,7 +101,7 @@ h1 { margin: 0; font: 600 18px/1.2 var(--serif); letter-spacing: 0.01em; white-s
 }
 .stat b { display: block; font-size: 18px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { display: block; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button.stat:hover { background: var(--surface-2); border-color: var(--accent); }
+@media (hover: hover) { button.stat:hover { background: var(--surface-2); border-color: var(--accent); } }
 button.stat b { color: var(--accent); }
 
 /* Abas */
@@ -111,14 +111,14 @@ button.stat b { color: var(--accent); }
   display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px;
   border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
-.tabs button:hover { color: var(--text); }
+@media (hover: hover) { .tabs button:hover { color: var(--text); } }
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 .tabs button.active svg { color: var(--accent); }
 
 /* Vantagem / desvantagem */
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; gap: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
 .modes button { border: 0; background: none; border-radius: 7px; padding: 5px 0; font-size: 12px; color: var(--muted); }
-.modes button:hover { color: var(--text); }
+@media (hover: hover) { .modes button:hover { color: var(--text); } }
 .modes button.active { background: var(--surface-3); color: var(--text); font-weight: 600; }
 .modes button[data-mode="adv"].active { background: var(--good-soft); color: var(--good); }
 .modes button[data-mode="dis"].active { background: var(--bad-soft); color: var(--bad); }
@@ -142,9 +142,9 @@ button.stat b { color: var(--accent); }
   border: 1px solid var(--border); background: var(--surface-2); border-radius: 9px;
   padding: 7px 12px; font-weight: 500;
 }
-.btn:hover { background: var(--surface-3); }
+@media (hover: hover) { .btn:hover { background: var(--surface-3); } }
 .btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
-.btn.primary:hover { filter: brightness(1.08); }
+@media (hover: hover) { .btn.primary:hover { filter: brightness(1.08); } }
 .btn.ghost { background: transparent; }
 .btn.wide { width: 100%; }
 .btn:disabled { opacity: 0.45; cursor: default; }
@@ -183,7 +183,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .hp-grid .hurt { background: var(--bad-soft); color: var(--bad); }
 .hp-grid .heal { background: var(--good-soft); color: var(--good); }
 .hp-grid.temp .heal { background: var(--temp-soft); color: var(--temp); }
-.hp-grid button:hover { border-color: currentColor; }
+@media (hover: hover) { .hp-grid button:hover { border-color: currentColor; } }
 .hp-grid button:active { transform: scale(0.96); }
 
 /* ---------- Atributos ---------- */
@@ -197,13 +197,13 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
   border: 0; background: none; border-radius: 9px; padding: 2px 0;
   font-size: 24px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums;
 }
-.ability .check:hover { background: var(--accent-soft); color: var(--accent); }
+@media (hover: hover) { .ability .check:hover { background: var(--accent-soft); color: var(--accent); } }
 .ability .score { font-size: 11px; color: var(--faint); margin-top: -3px; }
 .ability .save {
   border: 1px solid var(--border); background: var(--surface-2); border-radius: 7px; padding: 3px 0;
   font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.ability .save:hover { color: var(--text); border-color: var(--accent); }
+@media (hover: hover) { .ability .save:hover { color: var(--text); border-color: var(--accent); } }
 .ability .save.prof { color: var(--text); }
 .ability .save.prof::before { content: "● "; color: var(--accent); font-size: 9px; vertical-align: 1px; }
 
@@ -213,7 +213,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
   display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 6px;
   border: 0; background: none; text-align: left; padding: 5px 6px; border-radius: 8px; min-width: 0;
 }
-.skill:hover { background: var(--surface-2); }
+@media (hover: hover) { .skill:hover { background: var(--surface-2); } }
 .skill .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--faint); }
 .skill .dot.half { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
 .skill .dot.full { border-color: var(--accent); background: var(--accent); }
@@ -235,10 +235,10 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
   border: 2px solid var(--accent); background: var(--accent);
 }
 .pip.used { background: transparent; border-color: var(--faint); }
-.pip:hover { transform: scale(1.15); }
+@media (hover: hover) { .pip:hover { transform: scale(1.15); } }
 .stepper { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border-radius: 9px; padding: 2px; }
 .stepper button { width: 26px; height: 26px; border: 0; background: none; border-radius: 7px; font-weight: 700; font-size: 15px; color: var(--muted); }
-.stepper button:hover { background: var(--surface-3); color: var(--text); }
+@media (hover: hover) { .stepper button:hover { background: var(--surface-3); color: var(--text); } }
 .stepper b { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
 .rests { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
 .sync-note { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--faint); margin-top: 8px; }
@@ -269,14 +269,14 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
   display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--surface-2);
   border-radius: 999px; padding: 5px 11px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
-.chip-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .chip-btn:hover { border-color: var(--accent); background: var(--accent-soft); } }
 .chip-btn small { font-weight: 500; color: var(--muted); }
 .chip-btn.heal { color: var(--good); }
 .use-btn {
   flex: none; border: 0; border-radius: 9px; padding: 7px 12px; font-weight: 700; font-size: 12.5px;
   background: var(--accent); color: var(--accent-text);
 }
-.use-btn:hover { filter: brightness(1.08); }
+@media (hover: hover) { .use-btn:hover { filter: brightness(1.08); } }
 .use-btn:disabled { background: var(--surface-3); color: var(--faint); cursor: default; filter: none; }
 .desc { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin-top: 10px; font-size: 12px; }
@@ -379,7 +379,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .progresso { display: grid; gap: 6px; }
 .progresso:empty { display: none; }
 .xp { display: block; width: 100%; padding: 6px 10px 7px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.xp:hover { background: var(--surface-2); border-color: var(--accent); }
+@media (hover: hover) { .xp:hover { background: var(--surface-2); border-color: var(--accent); } }
 .xp-texto { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }
 .xp-texto span { color: var(--muted); }
 .xp .bar { display: block; height: 6px; margin: 5px 0 0; }
@@ -398,3 +398,69 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 /* Aviso de versão nova da extensão */
 .versao-nova { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
 .versao-nova[hidden] { display: none; }
+
+/* ---------- Toque (tablet e celular) ----------
+   A classe .toque entra quando a tela é de toque ou no primeiro toque no painel (main.js). */
+button, summary, .check-row, .alvo-opcao { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+main, .sheet-overlay { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.toque button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.toque button:not(:disabled):active { filter: brightness(1.3); }
+/* Com letra menor que 16px o iPad dá zoom sozinho ao tocar no campo. */
+.toque input:not([type="checkbox"]), .toque select { font-size: 16px !important; min-height: 44px; }
+.toque .check-row { min-height: 44px; font-size: 14px; }
+.toque .check-row input { width: 22px; height: 22px; }
+.toque .icon-btn { width: 44px; height: 44px; }
+.toque .icon-btn svg { width: 22px; height: 22px; }
+.toque .hero { gap: 4px; }
+.toque .hero .who { margin-left: 6px; }
+.toque .tabs button { min-height: 48px; justify-content: center; font-size: 12px; }
+.toque .modes button { min-height: 40px; font-size: 13.5px; }
+.toque .btn, .toque .use-btn { min-height: 44px; font-size: 14px; }
+.toque .use-btn { min-width: 64px; }
+.toque .chip-btn { min-height: 40px; padding: 5px 14px; font-size: 13.5px; }
+.toque .actions, .toque .card.smite .linha { gap: 8px; }
+.toque .hp-grid { gap: 7px; }
+.toque .hp-grid button { min-height: 48px; font-size: 16px; }
+.toque .hp-target button, .toque .filter button { min-height: 38px; padding: 3px 14px; font-size: 13px; }
+.toque .ability .check { min-height: 44px; font-size: 26px; }
+.toque .ability .save { min-height: 40px; font-size: 13px; }
+.toque .skills { gap: 2px 6px; }
+.toque .skill { min-height: 44px; }
+.toque .skill .name { font-size: 14px; }
+.toque .pool { min-height: 48px; }
+.toque .pool .name { font-size: 14px; }
+.toque .pips { gap: 0; }
+/* A bolinha aumenta pouco, mas a área que aceita o toque é o quadrado de 36px em volta. */
+.toque .pip { width: 36px; height: 36px; border: 0; background: none; display: grid; place-items: center; }
+.toque .pip::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--accent); background: var(--accent); }
+.toque .pip.used::before { background: transparent; border-color: var(--faint); }
+.toque .stepper button { width: 44px; height: 44px; font-size: 20px; }
+.toque .entry-head { padding: 4px 10px; min-height: 54px; }
+.toque .entry-main { min-height: 46px; justify-content: center; }
+.toque .entry-sub, .toque .desc, .toque .note { font-size: 13px; }
+.toque .note.small, .toque .sync-note { font-size: 12.5px; }
+.toque .advanced summary { min-height: 40px; display: flex; align-items: center; }
+.toque .alvo-opcao { min-height: 52px; }
+.toque .alvo-opcao img { width: 38px; height: 38px; }
+.toque .xp { min-height: 44px; }
+
+/* Tablet deitado: menos altura para o topo, mais para a ficha. */
+@media (max-height: 760px) {
+  .toque .top { padding-top: 6px; gap: 6px; }
+  .toque .quick .stat { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 2px 4px; }
+  .toque .quick .stat span { font-size: 9.5px; letter-spacing: 0; }
+}
+
+/* Painel largo: a ficha usa a largura em vez de esticar. */
+@media (min-width: 640px) {
+  .abilities { grid-template-columns: repeat(6, 1fr); }
+  .skills { grid-template-columns: repeat(3, 1fr); }
+  .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .alvos .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .snackbar { left: 50%; right: auto; transform: translateX(-50%); width: min(480px, calc(100% - 24px)); animation: none; }
+}
+
+/* Mira de magia de área com o dedo: o painel encolhe para esta barra enquanto o jogador posiciona a área. */
+.mira-barra { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 12px; background: var(--bg); }
+.mira-barra p { margin: 0; font-size: 14px; }
+.mira-barra .row > * { flex: 1; }

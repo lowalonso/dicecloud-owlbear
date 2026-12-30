@@ -180,6 +180,13 @@ se ela só tiver a proficiência, vale o do livro de 2024 (ladrão com Destreza,
 
 O Owlbear guarda a versão com que a sala abriu. Se sair outra, o painel avisa e o botão **Atualizar** troca na hora.
 
+## Tablet e toque
+
+- Em tela de toque, os botões, abas, bolinhas e campos ficam maiores. Tocar rápido em −1 ou +1 não dá zoom na página.
+- O painel usa a altura livre do tablet. O botão **↔** no topo alterna entre estreito e largo; no largo, a ficha se arruma em mais colunas. A escolha fica salva no aparelho.
+- **Magia de área com o dedo:** o painel encolhe, o toque no mapa posiciona a área (dá para tocar em outro ponto ou arrastar) e **Confirmar aqui** conjura.
+  Tocar de novo no mesmo ponto também confirma. **Cancelar** não gasta nada. Com mouse nada muda: um clique escolhe e Esc cancela.
+
 ## XP e inspiração
 
 - **XP:** a barra no topo mostra o XP, a meta e quanto falta para o próximo nível (tabela do 5e). Toque nela para somar ou tirar.
